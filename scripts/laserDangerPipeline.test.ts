@@ -217,6 +217,63 @@ async function main(): Promise<void> {
     unsubscribe();
   }
 
+  // G. Đợt sửa 3.6, LỖI 4 — CHỈ 1/3 tia ON, thấu kính dí sát đèn: PHẢI cảnh
+  // báo. Mô hình case B tính cường độ THEO TỪNG TIA (5 mW / (π × 0,12²) ≈
+  // 110 mW/cm² > ngưỡng 100), không phụ thuộc số tia đang bật — nên 1 tia
+  // cũng đủ ngưỡng khi thấu kính < 4 cm từ đầu vòi ĐANG BẬT. Nếu case này
+  // trượt thì mô hình hoặc pipeline đã đứt, không phải "1 tia không đủ".
+  {
+    const bench = buildBench(0.065, [true, false, false]);
+    const danger = stepAll(bench);
+    check(
+      'G. Chỉ 1/3 tia ON, thấu kính sát đèn → PHẢI cảnh báo near-laser (I ≈ 110 mW/cm²)',
+      danger !== null &&
+        danger.kind === 'near-laser' &&
+        danger.intensityMwPerCm2 > 100,
+      danger
+        ? `kind=${danger.kind} I=${danger.intensityMwPerCm2.toFixed(0)} mW/cm²`
+        : 'focusDanger=null',
+    );
+  }
+
+  // H. Đợt sửa 3.6, LỖI 4 — CHỈ 1/3 tia ON, thấu kính thứ hai tại tiêu
+  // điểm F' của thấu kính nguồn: PHẢI cảnh báo focus. Công suất tại tiêu
+  // điểm tỉ lệ với số tia TRÚNG thấu kính nguồn (1 tia → 5 mW), nhưng tại
+  // đúng tiêu điểm chùm hội tụ về waist 0,02 cm nên cường độ vẫn vượt xa
+  // ngưỡng; bán kính nguy hiểm thu lại còn ~1,11 cm (3 tia: ~1,9 cm).
+  {
+    const root = createLaserWorldRaysRoot();
+    const laser = buildLaserSourceModel(false);
+    laser.position.set(0, BENCH_SURFACE_Y, 0);
+    laser.rotation.y = 0;
+    const lens1 = buildOpticElementModel('converging');
+    lens1.position.set(0.15, BENCH_SURFACE_Y, 0);
+    lens1.rotation.y = 0;
+    const lens2 = buildOpticElementModel('converging');
+    const fUnits = computeLensFocalLength('converging', 1.5);
+    const fMeters = fUnits * LASER_OPTICS_WORLD_SCALE;
+    lens2.position.set(0.15 + fMeters, BENCH_SURFACE_Y, 0);
+    lens2.rotation.y = 0;
+    syncLaserSourceFromInstanceState(laser, {
+      laserBeams: [true, false, false],
+    } as SceneInstance['instanceState']);
+    stepLaserOpticsWorld(
+      root,
+      [{ instance: fakeInstance('laser-1'), object: laser as THREE.Object3D }],
+      [
+        { instance: fakeInstance('lens-1'), object: lens1 as THREE.Object3D },
+        { instance: fakeInstance('lens-2'), object: lens2 as THREE.Object3D },
+      ],
+      0.016,
+    );
+    const danger = getLatestWorldSimulation().focusDanger ?? null;
+    check(
+      "H. Chỉ 1/3 tia ON, thấu kính thứ hai tại tiêu điểm F' → PHẢI cảnh báo focus",
+      danger !== null && danger.kind === 'focus',
+      danger ? `kind=${danger.kind} d=${danger.distanceCm.toFixed(2)}cm` : 'focusDanger=null',
+    );
+  }
+
   console.log(`\n${checks - failures}/${checks} đạt.`);
   if (failures > 0) {
     console.log('KẾT LUẬN: pipeline thật CÓ mắt xích đứt — xem các ✗ ở trên.');

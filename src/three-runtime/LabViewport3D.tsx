@@ -1576,6 +1576,10 @@ interface LabViewport3DProps {
   /** Đợt sửa 3.4, LỖI 4: báo lên App bình vừa phản ứng xong (để bước "4 Kết
       quả" trên thanh đầu trang mở được thẻ kết quả của đúng bình đó). */
   onReactionCompletedChange?: (instanceId: string | null) => void;
+  /** Đợt sửa 3.6, LỖI 3: mở rộng bảng Inspector bên phải (mặc định thu gọn)
+      khi người dùng mở thẻ kết quả từ băng-rôn "đã kết thúc" — chỉ chọn
+      bình thôi thì thẻ không hiện nếu bảng đang thu gọn. */
+  onRequestExpandInspector?: () => void;
   onUpdateInstanceTransform: (
     instanceId: string,
     positionM: [number, number, number],
@@ -4302,6 +4306,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   equipmentCount = 28,
   onSelectInstance,
   onReactionCompletedChange,
+  onRequestExpandInspector,
   onUpdateInstanceTransform,
   onPhysicalDockInteraction,
   onQuickLabAction,
@@ -8118,25 +8123,27 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
     const isInitialPortraitMobile = width < 768 && width < height;
     const camera = new THREE.PerspectiveCamera(
-      isInitialPortraitMobile ? 50 : 42,
+      isInitialPortraitMobile ? 50 : 54,
       width / height,
       0.02,
       40,
     );
     // Góc nhìn chuẩn bao quát mặt bàn gỗ, tủ kính 2 tầng, kệ gỗ 2 bên & bảng đen (tự điều chỉnh khoảng cách rõ nét cho màn hình dọc điện thoại)
-    // Đợt sửa 3.5, LỖI 3: camera desktop lùi ra xa và hạ điểm ngắm xuống để
-    // khung hình bao gồm cả sàn phía trước bàn (thấy nắp đồng của ổ điện âm
-    // sàn ở (0,30, 0, +0,28)). Camera cũ (0, +0,72, 1,08) ngắm (0, +0,06,
-    // −0,08) làm ổ lệch khỏi trục nhìn ~34° trong khi nửa góc nhìn dọc chỉ
-    // 21° nên ổ hoàn toàn ngoài khung hình, mép trước bàn cũng bị cắt (lệch
-    // 21,5°). Camera mới: ổ lệch ~17,4° (trong khung), toàn bộ mặt bàn vẫn
-    // trong khung (mép sau 17,6°, giữa 10,6°, mép trước 1,6°). Mobile dọc
-    // giữ nguyên vị trí camera — với điểm ngắm mới, ổ lệch ~16° < nửa fov
-    // 25° nên cũng thấy. Xem scripts/round35Fixes.test.ts.
+    // Đợt sửa 3.6, THÊM: camera desktop lùi xa và nâng điểm ngắm lên để
+    // khung hình vừa thấy nắp đồng ổ điện âm sàn (0,30, 0, +0,28) vừa thấy
+    // TOÀN BỘ bảng đen phía sau (tâm (0, 1,80, −3,715), mép trên 2,265).
+    // Camera 3.5 (0, 1,62, 1,38) ngắm (0, 0,52, +0,10) fov 42: ổ lệch
+    // 17,3° (trong khung) nhưng tâm bảng đen lệch tới 42,7° — hoàn toàn
+    // ngoài khung (nửa fov chỉ 21°). Camera mới (0, 2,05, 2,30) ngắm
+    // (0, 0,88, −0,45) fov 54: ổ lệch 23,0°, tâm bảng 20,7°, mép trên
+    // bảng 25,1°, mép dưới 16,3° — tất cả < nửa fov 27°; toàn bộ mặt bàn
+    // vẫn trong khung (giữa 5,1°, mép sau 0,7°, mép trước 11,3°). Mobile
+    // dọc giữ nguyên vị trí camera và fov 50 — với điểm ngắm mới, ổ lệch
+    // ~16° < nửa fov 25° nên cũng thấy. Xem scripts/round36Fixes.test.ts.
     if (isInitialPortraitMobile) {
       camera.position.set(0.0, BENCH_SURFACE_Y + 0.88, 1.62);
     } else {
-      camera.position.set(0.0, BENCH_SURFACE_Y + 0.8, 1.38);
+      camera.position.set(0.0, BENCH_SURFACE_Y + 1.23, 2.3);
     }
     cameraRef.current = camera;
 
@@ -8484,10 +8491,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     orbit.maxDistance = 8.5;
     orbit.minPolarAngle = 0.05;
     orbit.maxPolarAngle = Math.PI / 2 + 0.14;
-    // Đợt sửa 3.5, LỖI 3: hạ điểm ngắm xuống (0,82 − 0,30, +0,10) để khung
-    // hình mặc định bao gồm sàn phía trước bàn và ổ điện âm sàn — xem ghi
-    // chú ở chỗ đặt camera phía trên.
-    orbit.target.set(0, BENCH_SURFACE_Y - 0.3, 0.1);
+    // Đợt sửa 3.6, THÊM: điểm ngắm desktop nâng lên (0,82 + 0,06, −0,45)
+    // để khung hình mặc định vừa thấy ổ điện âm sàn vừa thấy toàn bộ bảng
+    // đen — xem ghi chú ở chỗ đặt camera phía trên. Mobile dọc giữ điểm
+    // ngắm cũ (0,82 − 0,30, +0,10).
+    if (isInitialPortraitMobile) {
+      orbit.target.set(0, BENCH_SURFACE_Y - 0.3, 0.1);
+    } else {
+      orbit.target.set(0, BENCH_SURFACE_Y + 0.06, -0.45);
+    }
     orbit.update();
     orbitRef.current = orbit;
 
@@ -9625,6 +9637,81 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           const activeTransformObj = transformControls.dragging
             ? transformControls.object
             : null;
+          // Đợt sửa 3.6, LỖI 1 — Vật đang kéo PHẢI được loại khỏi vòng
+          // "smoothly settle" này: vòng lặp kéo MỌI instance về transform
+          // trong state React, mà state chỉ commit khi thả chuột, nên mỗi
+          // khung hình nó kéo ngược vật về điểm cũ (damp λ=14, dt kẹp
+          // 0,05 s → mỗi khung kéo ngược ~50% quãng còn lại; sau 2 khung
+          // chỉ còn ~25% quãng kéo — khớp đúng số đo Preview: kéo nhanh
+          // 305 px mà khung cuối vật chỉ đi được ~82 px ≈ 27%), triệt tiêu
+          // vị trí trực tiếp mà handler pointermove vừa đặt — kể cả giữa
+          // các bước kéo cách nhau vài giây (các khung hình vẫn chạy và
+          // vẫn kéo vật về điểm cũ), nhưng thả xong lại đứng đúng điểm
+          // (state commit đúng điểm thả). Chú thích trên đã nói
+          // "non-dragged objects" nhưng code chưa loại thật — cả hai đường
+          // kéo (ma sát lẫn ds) đều đặt trực tiếp trong pointermove mà vẫn
+          // tụt lại chính vì vòng này. Từ đây, vật đang trong bất kỳ phiên
+          // kéo nào cũng giữ nguyên vị trí trực tiếp cho tới khi thả (lúc
+          // đó state commit điểm thả và settle lại tiếp quản như thường).
+          const draggedInstanceIds = new Set<string>();
+          const dsNow = dragStateRef.current;
+          if (dsNow?.isDragging && dsNow.instanceId) {
+            draggedInstanceIds.add(dsNow.instanceId);
+            for (const childInfo of dsNow.attachedChildOffsets) {
+              draggedInstanceIds.add(childInfo.instanceId);
+            }
+          }
+          if (activeFrictionDrag) {
+            draggedInstanceIds.add(activeFrictionDrag.instanceId);
+          }
+          if (activeLaserOpticsDrag) {
+            draggedInstanceIds.add(activeLaserOpticsDrag.instanceId);
+          }
+          if (activeRotateRingDrag) {
+            draggedInstanceIds.add(activeRotateRingDrag.instanceId);
+          }
+          if (activeSupportDrag) {
+            draggedInstanceIds.add(activeSupportDrag.instanceId);
+          }
+          if (activeDynStbDrag) {
+            draggedInstanceIds.add(activeDynStbDrag.instanceId);
+          }
+          if (activeMomentDrag) {
+            draggedInstanceIds.add(activeMomentDrag.boxInstanceId);
+            if (activeMomentDrag.weightId) {
+              draggedInstanceIds.add(activeMomentDrag.weightId);
+            }
+          }
+          if (activeRobervalDrag) {
+            draggedInstanceIds.add(activeRobervalDrag.instanceId);
+          }
+          if (activeMagneticDrag) {
+            draggedInstanceIds.add(activeMagneticDrag.instanceId);
+          }
+          if (activeAcousticDrag) {
+            draggedInstanceIds.add(activeAcousticDrag.instanceId);
+          }
+          if (activeGizmoDrag) {
+            draggedInstanceIds.add(activeGizmoDrag.instanceId);
+          }
+          if (activePascalWeightDrag) {
+            draggedInstanceIds.add(activePascalWeightDrag.instanceId);
+          }
+          if (activeDigitalTimerPlugDrag) {
+            draggedInstanceIds.add(activeDigitalTimerPlugDrag.instanceId);
+          }
+          if (activeOpticalLampKnobDrag) {
+            draggedInstanceIds.add(activeOpticalLampKnobDrag.instanceId);
+          }
+          if (activeRheostatDrag) {
+            draggedInstanceIds.add(activeRheostatDrag.instanceId);
+          }
+          if (pendingGrab) {
+            draggedInstanceIds.add(pendingGrab.instanceId);
+          }
+          if (pendingSupportGrab) {
+            draggedInstanceIds.add(pendingSupportGrab.instanceId);
+          }
           for (const inst of instancesRef.current) {
             if (
               activePourAnimRef.current?.sourceId === inst.instanceId ||
@@ -9633,6 +9720,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             ) {
               continue;
             }
+            // Đợt sửa 3.6, LỖI 1: vật đang kéo giữ vị trí trực tiếp, không
+            // bị settle kéo ngược về state cũ.
+            if (draggedInstanceIds.has(inst.instanceId)) continue;
             const obj = instanceObjectsRef.current.get(inst.instanceId);
             if (!obj || !inst.visible) continue;
             if (activeTransformObj === obj) continue;
@@ -13543,6 +13633,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
       if (e.button !== 0) return;
 
+      // Đợt sửa 3.6, LỖI 2: ghi lại điểm chạm ngay từ đầu pointerdown, KHÔNG
+      // phụ thuộc nhánh raycast phía dưới — trước đây chỉ ghi trong nhánh
+      // "không trúng thiết bị nào" nên bất cứ nhánh nào chạy trước (vành
+      // xoay, quang học, gizmo, ổ điện) cũng làm mất dấu tap và bấm bàn
+      // trống không còn bỏ chọn được. Quyết định bỏ chọn ở pointerup chỉ
+      // còn dựa vào việc tap có trúng THÂN thiết bị hay không (kiểm tra lại
+      // bằng raycast ở pointerup), nên ghi sớm ở đây là an toàn: tap lên
+      // thiết bị vẫn được nhánh pendingGrab / kéo xử lý và return trước.
+      emptyTapStart = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+      };
+
       const rect = renderer.domElement.getBoundingClientRect();
       mouseNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       mouseNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -13747,7 +13851,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       }
 
       if (hits.length > 0) {
-        emptyTapStart = null;
+        // Đợt sửa 3.6, LỖI 2: không xóa emptyTapStart ở đây nữa — điểm chạm
+        // đã ghi từ đầu pointerdown; quyết định bỏ chọn ở pointerup dựa
+        // vào raycast lại tại điểm thả (tap lên thân thiết bị thì giữ chọn).
         let curr: THREE.Object3D | null = hits[0].object;
         let detectedTerminalId: CircuitTerminalId | null = null;
         let detectedRheostatWiper = false;
@@ -15198,11 +15304,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           setDualAxisGizmoInstanceId(null);
         }
         pendingGrab = null;
-        emptyTapStart = {
-          pointerId: e.pointerId,
-          startClientX: e.clientX,
-          startClientY: e.clientY,
-        };
+        // Đợt sửa 3.6, LỖI 2: emptyTapStart đã ghi từ đầu pointerdown nên
+        // không cần ghi lại ở đây nữa.
       }
     };
 
@@ -18829,6 +18932,29 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             return;
           }
 
+          // Đợt sửa 3.6, LỖI 2: kiểm tra lại bằng raycast tại điểm thả —
+          // chỉ bỏ chọn khi tap thật sự không trúng THÂN thiết bị nào.
+          // Nhờ vậy tap lên vành vòng / gần thiết bị vẫn bỏ chọn, còn tap
+          // lên thân thiết bị thì giữ chọn như cũ (raycaster ở đây vẫn là
+          // tia tại điểm thả đã đặt ở đầu khối này).
+          const tapPickables: THREE.Object3D[] = [];
+          instanceObjectsRef.current.forEach((group, instId) => {
+            const inst = instancesRef.current.find(
+              (i) => i.instanceId === instId,
+            );
+            if (inst && inst.visible) {
+              tapPickables.push(group);
+            }
+          });
+          if (floorOutletRef.current) {
+            tapPickables.push(floorOutletRef.current.group);
+          }
+          if (intersectEquipmentPrecisely(tapPickables).length > 0) {
+            updateProjectedOverlays();
+            requestRender();
+            return;
+          }
+
           if (selectedInstanceIdRef.current) {
             selectedInstanceIdRef.current = null;
             onSelectInstanceRef.current(null);
@@ -20024,7 +20150,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       for (const entry of entries) {
         const { width: w, height: h } = entry.contentRect;
         if (w > 0 && h > 0) {
-          camera.fov = w < 768 && w < h ? 50 : 42;
+          camera.fov = w < 768 && w < h ? 50 : 54;
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           renderer.setSize(w, h);
@@ -20514,18 +20640,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         0.0,
       );
     } else {
-      // Đợt sửa 3.5, LỖI 3: về góc nhìn chuẩn mới (camera desktop lùi ra
-      // (0, +0,80, 1,38), điểm ngắm hạ xuống (0, −0,30, +0,10)) để thấy ổ
-      // điện âm sàn — đồng bộ với camera mặc định lúc khởi tạo.
+      // Đợt sửa 3.6, THÊM: về góc nhìn chuẩn mới (camera desktop (0, +1,23,
+      // 2,30), điểm ngắm (0, +0,06, −0,45)) để vừa thấy ổ điện âm sàn vừa
+      // thấy toàn bộ bảng đen — đồng bộ với camera mặc định lúc khởi tạo.
       cameraGoalPosRef.current = new THREE.Vector3(
         0.0,
-        BENCH_SURFACE_Y + 0.8,
-        1.38,
+        BENCH_SURFACE_Y + 1.23,
+        2.3,
       );
       cameraGoalTargetRef.current = new THREE.Vector3(
         0.0,
-        BENCH_SURFACE_Y - 0.3,
-        0.1,
+        BENCH_SURFACE_Y + 0.06,
+        -0.45,
       );
     }
     requestRenderRef.current();
@@ -20551,19 +20677,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           'info',
         );
       } else {
-        // Đợt sửa 3.5, LỖI 3: "Góc Nhìn Chuẩn" dùng camera mặc định mới
-        // (desktop (0, +0,80, 1,38), điểm ngắm (0, −0,30, +0,10)) để thấy
-        // ổ điện âm sàn — đồng bộ với camera lúc khởi tạo. Mobile dọc giữ
-        // nguyên vị trí (0, +0,88, 1,62).
+        // Đợt sửa 3.6, THÊM: "Góc Nhìn Chuẩn" dùng camera mặc định mới
+        // (desktop (0, +1,23, 2,30), điểm ngắm (0, +0,06, −0,45)) để vừa
+        // thấy ổ điện âm sàn vừa thấy toàn bộ bảng đen — đồng bộ với
+        // camera lúc khởi tạo. Mobile dọc giữ nguyên vị trí (0, +0,88,
+        // 1,62) và điểm ngắm cũ (0, −0,30, +0,10).
         cameraGoalPosRef.current = new THREE.Vector3(
           0.0,
-          BENCH_SURFACE_Y + (isPortraitMobile ? 0.88 : 0.8),
-          isPortraitMobile ? 1.62 : 1.38,
+          BENCH_SURFACE_Y + (isPortraitMobile ? 0.88 : 1.23),
+          isPortraitMobile ? 1.62 : 2.3,
         );
         cameraGoalTargetRef.current = new THREE.Vector3(
           0.0,
-          BENCH_SURFACE_Y - 0.3,
-          0.1,
+          BENCH_SURFACE_Y + (isPortraitMobile ? -0.3 : 0.06),
+          isPortraitMobile ? 0.1 : -0.45,
         );
         onNotify(
           'Đã đưa camera về Góc Nhìn Chuẩn bao quát bàn gỗ & tủ kính 2 tầng.',
@@ -21499,6 +21626,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             // Đợt sửa 3.4, LỖI 4: từ băng-rôn "đã kết thúc" mở thẳng thẻ Kết
             // Quả Phản Ứng đầy đủ (phương trình + hiện tượng + tỏa nhiệt)
             // trong bảng thông tin của bình chứa.
+            // Đợt sửa 3.6, LỖI 3: bảng Inspector mặc định thu gọn và việc
+            // chọn bình không tự mở bảng — nên phải mở rộng bảng trước rồi
+            // mới chọn bình, nếu không thẻ kết quả không hiện ra.
+            onRequestExpandInspector?.();
             selectedInstanceIdRef.current = instanceId;
             onSelectInstanceRef.current(instanceId);
           }}

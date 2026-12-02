@@ -35,6 +35,10 @@
  * mặt bàn vẫn trong khung (mép sau 17,6°, giữa 10,6°, mép trước 1,6°).
  * Mobile dọc giữ nguyên vị trí camera (0, 0,82+0,88, 1,62) — với điểm
  * ngắm mới, ổ lệch ~16° < nửa fov 25° nên cũng thấy.
+ * (Đợt sửa 3.6, THÊM: camera desktop đổi tiếp thành (0, 2,05, 2,30) ngắm
+ * (0, 0,88, −0,45) fov 54 để vừa thấy ổ vừa thấy toàn bộ bảng đen —
+ * camera 3.5 giữ một kiểm tra riêng (bảng đen ngoài khung); chi tiết xem
+ * scripts/round36Fixes.test.ts.)
  *
  * THÊM — Bước "4 Kết quả": completedReactionVesselId trước đây bị XÓA khi
  * người dùng đóng băng-rôn "đã kết thúc" (onDismiss gọi
@@ -215,14 +219,25 @@ console.log('LỖI 3 — camera mặc định thấy được ổ điện âm s�
   const bench = { widthM: 2.0, depthM: 1.0, topY: 0.82 };
   const outlet = new THREE.Vector3(0.3, 0, 0.28);
 
+  // Đợt sửa 3.6, THÊM: camera mặc định desktop đổi thành (0, 2,05, 2,30)
+  // ngắm (0, 0,88, −0,45) fov 54 để vừa thấy ổ điện vừa thấy toàn bộ bảng
+  // đen (xem scripts/round36Fixes.test.ts) — cập nhật số liệu ở đây cho
+  // khớp camera hiện tại. "Camera cũ" trong các kiểm tra dưới vẫn là camera
+  // 3.4 (ổ ngoài khung); camera 3.5 chỉ thêm một kiểm tra riêng (bảng đen
+  // ngoài khung — lý do đổi camera lần này).
   const oldDesktop = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 100);
   oldDesktop.position.set(0, 0.82 + 0.72, 1.08);
   oldDesktop.lookAt(0, 0.88, -0.08);
   oldDesktop.updateMatrixWorld(true);
 
-  const newDesktop = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 100);
-  newDesktop.position.set(0, 0.82 + 0.8, 1.38);
-  newDesktop.lookAt(0, 0.82 - 0.3, 0.1);
+  const cam35Desktop = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 100);
+  cam35Desktop.position.set(0, 0.82 + 0.8, 1.38);
+  cam35Desktop.lookAt(0, 0.82 - 0.3, 0.1);
+  cam35Desktop.updateMatrixWorld(true);
+
+  const newDesktop = new THREE.PerspectiveCamera(54, 16 / 9, 0.1, 100);
+  newDesktop.position.set(0, 0.82 + 1.23, 2.3);
+  newDesktop.lookAt(0, 0.82 + 0.06, -0.45);
   newDesktop.updateMatrixWorld(true);
 
   const newMobile = new THREE.PerspectiveCamera(50, 9 / 16, 0.1, 100);
@@ -236,14 +251,15 @@ console.log('LỖI 3 — camera mặc định thấy được ổ điện âm s�
     `${cameraOffAxisAngleDeg(oldDesktop, outlet).toFixed(1)}° > 21°`,
   );
   check(
-    'camera CŨ: mép trước bàn cũng bị cắt (lệch quá nửa fov)',
-    cameraOffAxisAngleDeg(oldDesktop, new THREE.Vector3(0, 0.82, 0.5)) >
-      oldDesktop.fov / 2,
+    'camera 3.5: tâm bảng đen ngoài khung hình (khớp lỗi 3.6 — bàn chiếm hết khung)',
+    cameraOffAxisAngleDeg(cam35Desktop, new THREE.Vector3(0, 1.8, -3.715)) >
+      cam35Desktop.fov / 2,
+    `${cameraOffAxisAngleDeg(cam35Desktop, new THREE.Vector3(0, 1.8, -3.715)).toFixed(1)}° > 21°`,
   );
   check(
     'camera MỚI desktop: ổ trong khung hình (lệch < nửa fov)',
     cameraOffAxisAngleDeg(newDesktop, outlet) < newDesktop.fov / 2,
-    `${cameraOffAxisAngleDeg(newDesktop, outlet).toFixed(1)}° < 21°`,
+    `${cameraOffAxisAngleDeg(newDesktop, outlet).toFixed(1)}° < 27°`,
   );
   check(
     'camera MỚI desktop: ổ không bị mặt bàn che',

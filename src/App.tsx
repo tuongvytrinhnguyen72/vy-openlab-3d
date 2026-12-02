@@ -46,6 +46,7 @@ import {
 } from './three-runtime/LabViewport3D';
 import { computePascalSimulationMetrics } from './three-runtime/ProceduralLabModels';
 import { computeCopperReactionInfo } from './three-runtime/ChemicalLabModels3D';
+import { resolveCompletedReactionVessel } from './three-runtime/completedReactionVessel';
 import { MIC_YOKE_LOCAL_Y_M } from './three-runtime/AcousticLab3D';
 import {
   getStandSlotLocalOffsetM,
@@ -4050,13 +4051,21 @@ export default function App() {
         // (Cùng với việc onDismiss của băng-rôn "đã kết thúc" không còn xóa
         // completedReactionVesselId nữa — xem LabViewport3D.tsx — nên bước
         // này vẫn mở được thẻ kết quả cả sau khi người dùng đã đóng băng-rôn.)
-        const completedVesselStillOnScene =
-          completedReactionVesselId &&
-          scene.instances.some(
-            (i) => i.instanceId === completedReactionVesselId && i.visible,
-          );
-        if (completedVesselStillOnScene) {
-          handleSelectSceneInstance(completedReactionVesselId);
+        // Đợt sửa 3.6, LỖI 3: chọn bình bằng resolveCompletedReactionVessel
+        // — ưu tiên id đã ghi khi phản ứng kết thúc; nếu id đã cũ/mất hoặc
+        // bình đó đã bị cất/ẩn thì dự phòng tìm bình khác còn trên bàn mà
+        // phản ứng đã kết thúc (khí: tiến độ ≥ 0,999; lỏng: đã xuất hiện),
+        // thay vì rơi thẳng về flow khối lượng riêng. Và PHẢI mở rộng bảng
+        // Inspector trước khi chọn bình: bảng mặc định thu gọn và việc chọn
+        // bình không tự mở bảng, nên trước đây bấm bước 4 chỉ "chọn" mà
+        // thẻ kết quả không hiện ra.
+        const completedVessel = resolveCompletedReactionVessel(
+          scene.instances,
+          completedReactionVesselId,
+        );
+        if (completedVessel) {
+          setIsRightPanelCollapsed(false);
+          handleSelectSceneInstance(completedVessel.instanceId);
         } else {
           handleChangeStudentGuidedStep(5);
         }
@@ -6515,6 +6524,9 @@ export default function App() {
                       equipmentCount={filteredAssets.length}
                       onSelectInstance={handleSelectSceneInstance}
                       onReactionCompletedChange={setCompletedReactionVesselId}
+                      onRequestExpandInspector={() =>
+                        setIsRightPanelCollapsed(false)
+                      }
                       onUpdateInstanceTransform={(id, pos, rot) =>
                         handleUpdateInstanceTransform(id, pos, rot)
                       }
@@ -6674,6 +6686,7 @@ export default function App() {
               equipmentCount={filteredAssets.length}
               onSelectInstance={handleSelectSceneInstance}
               onReactionCompletedChange={setCompletedReactionVesselId}
+              onRequestExpandInspector={() => setIsRightPanelCollapsed(false)}
               onUpdateInstanceTransform={(id, pos, rot) =>
                 handleUpdateInstanceTransform(id, pos, rot)
               }
