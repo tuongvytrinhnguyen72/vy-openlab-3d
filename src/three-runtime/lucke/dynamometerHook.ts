@@ -191,3 +191,38 @@ export function computeHookedWeightTargetPos(
   );
   return out;
 }
+
+/**
+ * Khoảng cách bắt dính móc lực kế, tính ĐÚNG THỊ SAI (đợt sửa 3.3, LỖI 3).
+ *
+ * Người dùng ngắm thẳng vào MÓC treo lơ lửng trên cao (móc dưới của lực kế
+ * STB đang treo trên giá cao hơn mặt bàn ~20 cm), nhưng vị trí kéo-thả
+ * (worldX/worldZ) là giao của tia chuột với MẶT BÀN — tia này chiếu xuống
+ * mặt bàn bị lệch ngang khoảng `chiều cao móc / tan(góc tia)` so với tâm
+ * lực kế. Ở góc nhìn phối cảnh mặc định, độ lệch ~0,2 m, gấp đôi bán kính
+ * snap 0,105 m, nên ngắm đúng móc vẫn không bao giờ dock (đây là lý do
+ * móc quả cân 50 g vào lực kế STB 1 N thất bại sau ~10 lần kéo, trong khi
+ * dock lực kế 5N cũ vẫn đạt — dock cũ đặt vật NGAY MẶT BÀN cạnh lực kế
+ * nên đo mặt bàn là đúng, không bị thị sai).
+ *
+ * Cách tính: lấy min của (a) khoảng cách mặt bàn từ điểm kéo tới tâm móc
+ * và (b) khoảng cách trên mặt phẳng ngang qua móc (giao tia chuột với mặt
+ * phẳng y = hookWorld.y) tới tâm móc. Cùng cách khối 2.96b (treo lực kế
+ * lên giá đỡ) đã làm trong LabViewport3D. `elevatedX/Z = null` khi tia
+ * song song mặt phẳng (không có giao điểm) thì chỉ dùng khoảng cách mặt bàn.
+ * Độ lệch đo được bằng test hình học (scripts/round33DragHook.test.ts):
+ * ngắm thẳng vào móc cao 20 cm, đo mặt bàn lệch tới 45,7 cm — gấp 4 lần
+ * bán kính snap 0,105 m.
+ */
+export function hookSnapDistanceM(
+  groundX: number,
+  groundZ: number,
+  hookX: number,
+  hookZ: number,
+  elevatedX: number | null,
+  elevatedZ: number | null,
+): number {
+  const groundDist = Math.hypot(groundX - hookX, groundZ - hookZ);
+  if (elevatedX === null || elevatedZ === null) return groundDist;
+  return Math.min(groundDist, Math.hypot(elevatedX - hookX, elevatedZ - hookZ));
+}

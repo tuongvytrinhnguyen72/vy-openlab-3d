@@ -211,6 +211,7 @@ import {
   DYNAMOMETER_HOOK_SNAP_RADIUS_M,
   evaluateDynamometerHookLoad,
   getDynamometerMaxForceNByArchetype,
+  hookSnapDistanceM,
 } from './lucke/dynamometerHook';
 import { type DynamometerId as DynamometerStbId } from './lucke/dynamometerConfig';
 import { DynamometerStbControls } from '../components/viewport/DynamometerStbControls';
@@ -245,7 +246,9 @@ import {
 } from '../components/viewport/ReactionInProgressBanner';
 import {
   LIQUID_REACTIONS,
+  SAMPLE_EXPERIMENTS,
   TUBE_REACTIONS,
+  resolveTubeReaction,
 } from './hoachat/reactionSimulator';
 import { LaserOpticsControls } from '../components/viewport/LaserOpticsControls';
 import { htmlEquipmentModuleRegistry } from './HtmlEquipmentModuleRegistry';
@@ -7537,6 +7540,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const [deviceSheetMode, setDeviceSheetMode] = useState<
     'collapsed' | 'compact' | 'detail'
   >('collapsed');
+  // Đợt sửa 3.3, LỖI 2a: menu "Chạy nhanh thí nghiệm mẫu" ở thanh công cụ
+  // trên cùng — LUÔN THẤY ĐƯỢC, không phụ thuộc trạng thái chọn thiết bị.
+  const [isSampleMenuOpen, setIsSampleMenuOpen] = useState<boolean>(false);
   const [active360Panel, setActive360Panel] = useState<
     'none' | 'usage-guide' | 'calibration'
   >('none');
@@ -7593,6 +7599,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       isMobileToolsOpen ||
       isCompassHudExpanded ||
       active360Panel !== 'none' ||
+      isSampleMenuOpen ||
       deviceSheetMode === 'detail';
 
     if (!hasAnyOpenPopup) return;
@@ -7600,6 +7607,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const handleGlobalPointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
       if (!target) return;
+
+      // Đợt sửa 3.3, LỖI 2a: đóng menu thí nghiệm mẫu khi bấm ra ngoài —
+      // nút bật/tắt và bảng menu đều mang data-sample-menu, bấm trong hai
+      // vùng đó thì không đóng.
+      if (
+        isSampleMenuOpen &&
+        target instanceof HTMLElement &&
+        !target.closest('[data-sample-menu]')
+      ) {
+        setIsSampleMenuOpen(false);
+      }
 
       if (
         viewportContextMenu &&
@@ -7662,12 +7680,31 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // Đợt sửa 3.3, LỖI 2b: Escape bỏ chọn thiết bị — trước đây Escape chỉ
+      // thu gọn thanh dưới, lựa chọn vẫn giữ nguyên (cộng với fallback
+      // "chọn hộ" ở activeInstance) nên người dùng không bao giờ bỏ chọn
+      // được bằng phím. Nếu đang mở popup nào thì Escape chỉ đóng popup,
+      // không bỏ chọn cùng lúc.
+      const hadPopup =
+        viewportContextMenu ||
+        isWaterValveOpenUI ||
+        isCabinetDrawerOpen ||
+        isMobileToolsOpen ||
+        isCompassHudExpanded ||
+        active360Panel !== 'none' ||
+        deviceSheetMode === 'detail' ||
+        isSampleMenuOpen;
       if (viewportContextMenu) setViewportContextMenu(null);
       if (isWaterValveOpenUI) setIsWaterValveOpenUI(false);
       if (isCabinetDrawerOpen) setIsCabinetDrawerOpen(false);
       if (isMobileToolsOpen) setIsMobileToolsOpen(false);
       if (isCompassHudExpanded) setIsCompassHudExpanded(false);
       if (active360Panel !== 'none') setActive360Panel('none');
+      if (isSampleMenuOpen) setIsSampleMenuOpen(false);
+      if (!hadPopup && selectedInstanceIdRef.current) {
+        selectedInstanceIdRef.current = null;
+        onSelectInstanceRef.current(null);
+      }
       if (deviceSheetMode !== 'collapsed') setDeviceSheetMode('collapsed');
     };
 
@@ -7685,6 +7722,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     isCompassHudExpanded,
     active360Panel,
     deviceSheetMode,
+    isSampleMenuOpen,
   ]);
 
   const updateProjectedOverlays = useCallback(() => {
@@ -12464,13 +12502,41 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             parseDynStandSlotIndex(other.instanceState.attachmentSlot) !==
               null;
           if (dynMounted) {
-            const dist = Math.hypot(worldX - ox, worldZ - oz);
+            // Đợt sửa 3.3, LỖI 3: khoảng cách bắt dính tính ĐÚNG THỊ SAI
+            // bằng hookSnapDistanceM (xem dynamometerHook.ts) — lấy min của
+            // khoảng cách mặt bàn và khoảng cách trên mặt phẳng ngang qua
+            // móc. Trước đây chỉ đo mặt bàn, nhưng người dùng ngắm thẳng
+            // vào móc treo lơ lửng ~20 cm trên mặt bàn nên tia chuột chiếu
+            // xuống mặt bàn lệch ngang tới 45,7 cm (đo bằng test hình học,
+            // gấp 4 lần bán kính snap 0,105 m) — ngắm đúng móc vẫn không
+            // bao giờ dock. Điều kiện dock đối xứng cho cả 1 N / 2,5 N /
+            // 5 N (cùng hình học móc, chỉ khác GHĐ), nên không có lỗi riêng
+            // của lực kế 1 N.
+            const dynObj = instanceObjectsRef.current.get(other.instanceId);
+            const hookWorld = new THREE.Vector3();
+            const hasHook =
+              dynObj && getDynamometerBottomHookWorldPos(dynObj, hookWorld);
+            let elevatedHook: { x: number; z: number } | null = null;
+            if (hasHook && pointerRay) {
+              _elevatedRayPlane.constant = -hookWorld.y;
+              if (
+                pointerRay.intersectPlane(_elevatedRayPlane, _elevatedIntersect)
+              ) {
+                elevatedHook = {
+                  x: _elevatedIntersect.x,
+                  z: _elevatedIntersect.z,
+                };
+              }
+            }
+            const dist = hookSnapDistanceM(
+              worldX,
+              worldZ,
+              hasHook ? hookWorld.x : ox,
+              hasHook ? hookWorld.z : oz,
+              elevatedHook?.x ?? null,
+              elevatedHook?.z ?? null,
+            );
             if (dist < DYNAMOMETER_HOOK_SNAP_RADIUS_M) {
-              const dynObj = instanceObjectsRef.current.get(other.instanceId);
-              const hookWorld = new THREE.Vector3();
-              const hasHook =
-                dynObj &&
-                getDynamometerBottomHookWorldPos(dynObj, hookWorld);
               const massG =
                 draggedAsset.scientificProperties.referenceMass?.value ??
                 DYNAMOMETER_HOOK_DEFAULT_MASS_G;
@@ -13526,7 +13592,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         if (ringGroup?.visible && ringHit && selId) {
           ringGroup.updateMatrixWorld(true);
           const ringHits = raycaster.intersectObject(ringHit, false);
-          if (ringHits.length > 0) {
+          // Đợt sửa 3.3, LỖI 1b: vành bấm của vòng xoay là một vành phẳng ở
+          // mặt bàn, rộng 0,62–1,38 lần bán kính vòng — tia chuột ngắm vào
+          // nửa xa của thân vật (đặc biệt mép xa của khối gỗ) sẽ xuyên qua
+          // thân rồi chạm vành ở mặt bàn, nên bấm thân vật lại bị nhận thành
+          // "kéo vòng xoay" (đây là lý do kéo chậm khối gỗ xoay 297° thay
+          // vì di chuyển). Chỉ coi là bấm vòng khi tia chạm vành TRƯỚC bất
+          // kỳ bộ phận dụng cụ nào — tức khoảng cách tới vành nhỏ hơn khoảng
+          // cách tới điểm bấm gần nhất trên thân vật (`hits[0]`).
+          if (
+            ringHits.length > 0 &&
+            (hits.length === 0 || ringHits[0].distance < hits[0].distance)
+          ) {
             const selObj = instanceObjectsRef.current.get(selId);
             const selInst = instancesRef.current.find(
               (i) => i.instanceId === selId,
@@ -15186,25 +15263,64 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         return;
       }
 
-      // Đợt sửa 3, việc 2: trong lúc đang kéo bất kỳ dụng cụ nào, camera
-      // KHÔNG được xoay theo — ép orbit tắt ở mỗi lần di chuột để chặn mọi
-      // đường bật lại orbit giữa chừng (kể cả khi một handler khác vô tình
-      // bật lại). OrbitControls đã chặn xoay khi enabled=false, nhưng cờ này
-      // từng bị bật lại bởi các đường hủy/kết thúc kéo khác.
+      // Đợt sửa 3, việc 2 (mở rộng đợt 3.3, LỖI 1a): trong lúc đang kéo bất
+      // kỳ dụng cụ nào, camera KHÔNG được xoay theo — ép orbit tắt ở mỗi lần
+      // di chuột để chặn mọi đường bật lại orbit giữa chừng (kể cả khi một
+      // handler khác vô tình bật lại). OrbitControls đã chặn xoay khi
+      // enabled=false, nhưng cờ này từng bị bật lại bởi các đường hủy/kết
+      // thúc kéo khác. Danh sách ở đây PHẢI bao đủ mọi trạng thái kéo (đồng
+      // bộ với chốt "bảo vệ tuyệt đối" ngay dưới): trước đây chỉ liệt kê 5
+      // trạng thái, riêng kéo ma sát (khối gỗ, xe mô hình) KHÔNG có trong
+      // danh sách nên hễ orbit bị bật lại giữa chừng là camera xoay/zoom
+      // theo tay kéo. OrbitControls xử lý pointermove của nó TRƯỚC handler
+      // này (đăng ký sớm hơn), nên chốt này chỉ bảo vệ được nước đi SAU —
+      // vì vậy orbit còn phải luôn ở trạng thái tắt trong suốt lần kéo, xem
+      // thêm chốt ở pointerdown và chốt hủy kéo dưới đây.
       if (
         dragStateRef.current.isDragging ||
         pendingGrab ||
         activeLaserOpticsDrag ||
         laserOpticsDraggingRef.current ||
-        activeRotateRingDrag
+        activeRotateRingDrag ||
+        activeFrictionDrag ||
+        activeGizmoDrag ||
+        activeRheostatDrag ||
+        activeMagneticDrag ||
+        activeAcousticDrag ||
+        activeRobervalDrag ||
+        activeMomentDrag ||
+        activeDigitalTimerPlugDrag ||
+        activeOpticalLampKnobDrag ||
+        activeDynStbDrag ||
+        activeSupportDrag ||
+        pendingSupportGrab ||
+        activePascalWeightDrag
       ) {
         orbit.enabled = false;
       }
 
-      // Bảo vệ tuyệt đối: nếu chuột trái không còn được giữ nhấn, hủy ngay mọi trạng thái kéo đang chờ/đang chạy
+      // Bảo vệ tuyệt đối: nếu chuột trái không còn được giữ nhấn, hủy ngay mọi trạng thái kéo đang chờ/đang chạy.
+      // Đợt sửa 3.3, LỖI 1a: CHỈ hủy khi con trỏ thật sự không còn bị giữ —
+      // OrbitControls đã gọi setPointerCapture(pointerId) ở pointerdown nên
+      // trong lúc kéo bình thường capture vẫn còn; các sự kiện pointermove
+      // "lạc" với buttons = 0 (trình duyệt/automation gửi kèm giữa chừng)
+      // trước đây hủy kéo giữa chừng rồi bật lại orbit trong khi
+      // OrbitControls vẫn ở trạng thái ROTATE (chỉ reset ở pointerup của
+      // nó) → các lần di chuột sau đó xoay camera ngay trong lúc kéo. Các
+      // đường kết thúc thật (pointercancel, blur) vẫn gọi hủy trực tiếp,
+      // không qua chốt này; pointerup thật cũng tự nhả capture nên chốt
+      // này vẫn hủy được khi cần.
+      const pointerStillCaptured = (() => {
+        try {
+          return renderer.domElement.hasPointerCapture(e.pointerId);
+        } catch {
+          return false;
+        }
+      })();
       if (
         e.pointerType === 'mouse' &&
         (e.buttons & 1) === 0 &&
+        !pointerStillCaptured &&
         (pendingGrab ||
           dragStateRef.current.isDragging ||
           activeGizmoDrag ||
@@ -20540,11 +20656,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       .get(selectedInstanceId)
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selectedInstanceId]);
+  // Đợt sửa 3.3, LỖI 2b: KHÔNG còn tự "chọn hộ" thiết bị cuối trên bàn khi
+  // không có gì được chọn — trước đây fallback này khiến thanh dưới luôn
+  // hiện một thiết bị dù người dùng đã bấm chỗ trống / Escape / nút ×, nên
+  // không bao giờ vào được trạng thái "chưa chọn gì" và menu mẫu ở panel
+  // phải (trạng thái chưa chọn) không bao giờ thấy được. Mọi chỗ dùng
+  // activeInstance/activeAsset đều đã kiểm tra null (thanh dưới chỉ hiện
+  // khi activeInstance && activeAsset).
   const activeInstance =
-    instances.find((i) => i.instanceId === selectedInstanceId) ??
-    (visibleBenchInstances.length > 0
-      ? visibleBenchInstances[visibleBenchInstances.length - 1]
-      : null);
+    instances.find((i) => i.instanceId === selectedInstanceId) ?? null;
   const activeAsset =
     viewMode === 'single-asset'
       ? selectedCatalogAsset ||
@@ -20560,6 +20680,126 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           htmlEquipmentModuleRegistry.getModule(activeInstance.assetId)?.asset ??
           null
         : null;
+
+  // ===========================================================================
+  // MENU "CHẠY NHANH THÍ NGHIỆM MẪU" LUÔN THẤY ĐƯỢC (đợt sửa 3.3, LỖI 2a)
+  // Nút ⚡ trên thanh công cụ trên cùng (desktop + mobile) mở menu này —
+  // không phụ thuộc trạng thái chọn thiết bị. Logic chạy mẫu GIỮ NGUYÊN
+  // như InspectorPanel.runSampleOnBench: chạy trên bình đầu tiên có trên
+  // bàn, đặt sẵn chất rắn + dung dịch; băng-rôn "Đang có phản ứng hóa
+  // học!" tự hiện vì vesselGasReaction/reactionProgress được cập nhật.
+  // ===========================================================================
+  const SAMPLE_TARGET_ARCHETYPES = [
+    'beaker-250',
+    'beaker-bomex-100',
+    'graduated-cylinder',
+    'erlenmeyer-flask',
+    'thermal-heating-vessel',
+    'porcelain-dish',
+    'evaporating-porcelain-dish',
+    'overflow-can',
+    'distillation-flask',
+    'watch-glass-dish',
+  ];
+  const sampleTargetVessel =
+    instances.find(
+      (inst) =>
+        inst.visible &&
+        SAMPLE_TARGET_ARCHETYPES.includes(
+          assetsMap.get(inst.assetId)?.geometry.proceduralArchetype ?? '',
+        ),
+    ) ?? null;
+  const runSampleFromViewport = (sample: (typeof SAMPLE_EXPERIMENTS)[number]) => {
+    if (!sampleTargetVessel || !onUpdateInstanceState) return;
+    const rx = resolveTubeReaction(
+      sample.solid,
+      sample.secondSolid,
+      sample.liquid === 'none' ? 'water' : sample.liquid,
+      sample.liquidMl,
+      sample.heated,
+    ).reaction;
+    onUpdateInstanceState(sampleTargetVessel.instanceId, {
+      vesselSolidType: sample.solid,
+      vesselSolidMassG: sample.solidMassG,
+      vesselSecondSolidType: sample.secondSolid,
+      vesselSecondSolidMassG:
+        sample.secondSolid === 'none' ? 0 : sample.solidMassG,
+      liquidLevelMl: sample.liquidMl,
+      baseLiquidLevelMl: sample.liquidMl,
+      liquidSubstance: sample.liquid === 'none' ? 'water' : sample.liquid,
+      vesselGasReaction: sample.heated ? 'none' : rx,
+      reactionProgress: 0,
+      vesselPrecipitate: 'none',
+      liquidReaction: 'none',
+      vesselHeating: sample.heated,
+    });
+    const vesselName =
+      sampleTargetVessel.customLabel ||
+      assetsMap.get(sampleTargetVessel.assetId)?.name.vi ||
+      'Bình chứa';
+    onNotify(
+      `Đã chạy mẫu ${sample.index}. ${sample.title} trên ${vesselName} — xem băng-rôn "Đang có phản ứng hóa học!" trên khung 3D.`,
+      'success',
+    );
+  };
+  const renderSampleMenuPanel = () => (
+    <div
+      data-sample-menu
+      className="w-[320px] max-w-[86vw] rounded-xl border border-emerald-400/50 bg-[#081528]/95 p-2.5 text-slate-100 shadow-[0_10px_36px_rgba(0,0,0,0.5)] backdrop-blur-md"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="text-[12px] font-extrabold text-emerald-200">
+          ⚡ Chạy nhanh thí nghiệm mẫu (5 phản ứng)
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsSampleMenuOpen(false)}
+          className="px-1.5 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] font-bold cursor-pointer"
+          title="Đóng menu thí nghiệm mẫu"
+          aria-label="Đóng menu thí nghiệm mẫu"
+        >
+          ✕
+        </button>
+      </div>
+      {sampleTargetVessel ? (
+        <div className="mt-1 text-[11px] text-slate-300">
+          Sẽ chạy trên bình đang có trên bàn:{' '}
+          <span className="font-bold text-white">
+            {sampleTargetVessel.customLabel ||
+              assetsMap.get(sampleTargetVessel.assetId)?.name.vi ||
+              'Bình chứa'}
+          </span>
+          . Băng-rôn “Đang có phản ứng hóa học!” sẽ hiện ngay trên khung 3D.
+        </div>
+      ) : (
+        <div className="mt-1 text-[11px] text-amber-200">
+          Chưa có bình trên bàn — hãy thêm một cốc / bình tam giác / ống đong
+          từ thư viện dụng cụ rồi mở lại menu này.
+        </div>
+      )}
+      <div className="mt-2 grid grid-cols-1 gap-1">
+        {SAMPLE_EXPERIMENTS.map((sample) => (
+          <button
+            key={sample.index}
+            type="button"
+            disabled={!sampleTargetVessel}
+            onClick={() => {
+              runSampleFromViewport(sample);
+              setIsSampleMenuOpen(false);
+            }}
+            className="w-full text-left px-2 py-1.5 rounded bg-emerald-900/50 hover:bg-emerald-800/60 disabled:opacity-40 disabled:cursor-not-allowed border border-emerald-500/30 text-emerald-100 font-mono text-[12px] cursor-pointer"
+          >
+            {sample.index}. {sample.title}
+            {sample.heated ? ' (cần đèn cồn đang cháy)' : ''}
+          </button>
+        ))}
+      </div>
+      <div className="mt-1.5 text-[10px] text-slate-400">
+        Chạy mẫu sẽ đặt sẵn chất rắn + dung dịch vào bình. Mẫu Zn + S cần
+        đèn cồn đang cháy mới phản ứng.
+      </div>
+    </div>
+  );
 
   // ===========================================================================
   // CHẾ ĐỘ "SOI 360° THIẾT BỊ" (viewMode === 'single-asset')
@@ -21696,7 +21936,33 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 Nhãn thông tin: {showLabels ? 'BẬT' : 'TẮT'}
               </span>
             </button>
+
+            {/* Đợt sửa 3.3, LỖI 2a: nút mở menu thí nghiệm mẫu — LUÔN THẤY ĐƯỢC,
+                không phụ thuộc trạng thái chọn thiết bị. */}
+            <button
+              type="button"
+              data-sample-menu
+              onClick={() => {
+                labSoundEngine.play('ui-toggle', 0.65);
+                setIsSampleMenuOpen((v) => !v);
+              }}
+              className={`h-7 px-2.5 rounded-full backdrop-blur-md border text-[11px] font-sans font-extrabold flex items-center gap-1.5 cursor-pointer transition-all shadow-[0_4px_14px_rgba(0,0,0,0.32)] ${
+                isSampleMenuOpen
+                  ? 'bg-emerald-600/90 hover:bg-emerald-500 border-emerald-300 text-white'
+                  : 'bg-[#081528]/65 hover:bg-[#081528]/85 border-white/35 text-slate-200'
+              }`}
+              title="Chạy nhanh thí nghiệm mẫu (5 phản ứng) trên bình đầu tiên có trên bàn"
+              aria-expanded={isSampleMenuOpen}
+              aria-label="Chạy nhanh thí nghiệm mẫu"
+            >
+              <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                Thí nghiệm mẫu
+              </span>
+            </button>
           </div>
+          {/* Bảng menu thí nghiệm mẫu — hiện ngay dưới thanh công cụ trên cùng khi mở. */}
+          {isSampleMenuOpen && renderSampleMenuPanel()}
         </div>
 
         {/* MOBILE TOP-LEFT COMPACT BAR (< 768px): Mở nhanh Danh mục thiết bị (thêm dụng cụ & xem thông tin) + bật/tắt nhãn */}
@@ -21740,6 +22006,32 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           >
             <Tag className="w-4 h-4 shrink-0" />
           </button>
+
+          {/* Đợt sửa 3.3, LỖI 2a: nút thí nghiệm mẫu trên mobile (cùng menu với bản desktop). */}
+          <button
+            type="button"
+            data-sample-menu
+            onClick={() => {
+              labSoundEngine.play('ui-toggle', 0.65);
+              setIsSampleMenuOpen((v) => !v);
+            }}
+            className={`h-10 px-3 rounded-[11px] border text-[12.5px] font-extrabold flex items-center gap-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.38)] transition-colors cursor-pointer active:scale-95 ${
+              isSampleMenuOpen
+                ? 'bg-emerald-600/95 border-emerald-300 text-white'
+                : 'bg-[#0B192F]/90 border-white/30 text-slate-200'
+            }`}
+            title="Chạy nhanh thí nghiệm mẫu (5 phản ứng) trên bình đầu tiên có trên bàn"
+            aria-expanded={isSampleMenuOpen}
+            aria-label="Chạy nhanh thí nghiệm mẫu"
+          >
+            <Zap className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="whitespace-nowrap">Thí nghiệm mẫu</span>
+          </button>
+          {isSampleMenuOpen && (
+            <div className="absolute left-0 top-full mt-1.5">
+              {renderSampleMenuPanel()}
+            </div>
+          )}
         </div>
 
         {/* MOBILE FLOATING TOOLS (< 768px): Kích thước nút chạm chuẩn iOS/Android (40-44px), nền sắc nét không làm mờ WebGL */}
