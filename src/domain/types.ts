@@ -535,6 +535,8 @@ export interface SceneInstance {
     acousticMuted?: boolean;
     acousticShowSoundWaves?: boolean;
     acousticScopePowerOn?: boolean;
+    /** Phích cắm nguồn của dao động kí đã ghim vào ổ điện âm sàn — đợt sửa 3.8. */
+    acousticPowerPlugPlugged?: boolean;
     acousticTimebaseMs?: number;
     acousticTimebaseLocked?: boolean;
     acousticVerticalGainV?: number;

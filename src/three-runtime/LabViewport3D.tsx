@@ -83,6 +83,15 @@ import {
   TIMEBASE_OPTIONS_MS,
   triggerMalletAutoStrike,
 } from './AcousticLab3D';
+import {
+  isScopeScreenLit,
+  scopePowerPlugDistanceM,
+  scopePowerPlugRestWorld,
+  scopePowerSocketWorld,
+  shouldShowScopePowerPlugHint,
+  shouldSnapScopePowerPlug,
+  SCOPE_POWER_PLUG_FLOOR_Y_M,
+} from './scopePower';
 import { AcousticEquipmentControls } from '../components/viewport/AcousticEquipmentControls';
 import {
   CAR_MAX_PULLBACK_M,
@@ -4387,6 +4396,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
    */
   const floorOutletRef = useRef<FloorOutletBuild | null>(null);
   const floorOutletLidOpenRef = useRef(false);
+  /**
+   * Đợt sửa 3.8: ghi nhớ máy nào đã báo "dây nguồn căng hết cỡ" — chỉ
+   * báo một lần mỗi lần chuyển trạng thái (tránh spam toast mỗi khung).
+   */
+  const scopeTautNotifiedRef = useRef<Set<string>>(new Set());
   const neuralSynapseBeamGroupRef = useRef<THREE.Group | null>(null);
   const pouringStreamRef = useRef<THREE.Group | null>(null);
   const activePourAnimRef = useRef<{
@@ -10214,6 +10228,26 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           ) {
             needsMoreFrames = true;
           }
+
+          // Đợt sửa 3.8: dây nguồn dao động kí căng hết cỡ (máy kéo ra xa
+          // quá) — báo một lần mỗi lần chuyển trạng thái, không tự rút
+          // phích; người dùng kéo máy lại gần ổ thì dây chùng lại.
+          for (const e of acousticEntries) {
+            const rt = getAcousticRuntime(e.object);
+            if (rt?.kind !== 'oscilloscope') continue;
+            const wasTaut = scopeTautNotifiedRef.current.has(
+              e.instance.instanceId,
+            );
+            if (rt.powerCordTaut && !wasTaut) {
+              scopeTautNotifiedRef.current.add(e.instance.instanceId);
+              onNotifyRef.current(
+                '⚠️ Dây nguồn dao động kí đã căng hết cỡ — kéo máy lại gần ổ điện âm sàn (phích vẫn cắm, chưa bị rút).',
+                'info',
+              );
+            } else if (!rt.powerCordTaut && wasTaut) {
+              scopeTautNotifiedRef.current.delete(e.instance.instanceId);
+            }
+          }
         }
 
         // C1.97. FRICTION TOOLS (dungcu.git) & ROBERVAL BALANCE (can.git) 60FPS SIMULATION
@@ -13268,6 +13302,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         | 'scope-rear-gnd'
         | 'scope-rear-vent'
         | 'scope-rear-caution'
+        | 'scope-power-plug'
         | 'floor-outlet'
         | 'floor-outlet-lid';
       forkId?: AcousticForkId;
@@ -14492,9 +14527,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               detectedAcousticPart === 'scope-rear-gnd' ||
               detectedAcousticPart === 'scope-rear-vent' ||
               detectedAcousticPart === 'scope-rear-caution' ||
+              // Đợt sửa 3.8: phích cắm nguồn 3 chân của dao động kí — kéo
+              // được, tự ghim vào ổ điện âm sàn.
+              detectedAcousticPart === 'scope-power-plug' ||
               detectedAcousticPart === 'floor-outlet' ||
               detectedAcousticPart === 'floor-outlet-lid') &&
-            (e.pointerType === 'touch' || toolModeRef.current !== 'rotate')
+            // Đợt sửa 3.8: phích cắm nguồn luôn bắt được, kể cả ở chế độ
+            // Xoay — kéo phích không xoay máy nên không xung đột với vòng
+            // xoay (khác với các núm/khớp trên thân máy).
+            (e.pointerType === 'touch' ||
+              toolModeRef.current !== 'rotate' ||
+              detectedAcousticPart === 'scope-power-plug')
           ) {
             const acObj = instanceObjectsRef.current.get(hitInstId);
             const acRt = getAcousticRuntime(acObj);
@@ -14566,6 +14609,24 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 dragPlaneY = Math.max(
                   BENCH_SURFACE_Y + 0.04,
                   acRt.dragPlugWorldPos.y,
+                );
+              } else if (
+                detectedAcousticPart === 'scope-power-plug' &&
+                acRt.kind === 'oscilloscope'
+              ) {
+                // Đợt sửa 3.8: phích cắm nguồn kéo TRÊN SÀN (y = 0) tới ổ
+                // điện âm sàn. Chỉ báo "đang rút" khi chuột thật sự di
+                // chuyển (xem pointermove) — chạm nhẹ không rút phích.
+                acRt.draggingPowerPlug = true;
+                acRt.powerPlugNearSocket = false;
+                dragPlaneY = SCOPE_POWER_PLUG_FLOOR_Y_M;
+                onNotifyRef.current(
+                  acRt.powerPlugPlugged
+                    ? '🔌 Đang cầm phích cắm nguồn — kéo ra khỏi ổ để rút điện, hoặc thả ra để ghim lại.'
+                    : floorOutletLidOpenRef.current
+                      ? '🔌 Kéo phích cắm tới ổ 3 chân tròn trong ổ điện âm sàn để ghim và cấp nguồn cho dao động kí.'
+                      : '🔌 Kéo phích cắm tới ổ điện âm sàn để ghim và cấp nguồn — nhớ mở nắp đồng của ổ trước (bấm vào nắp đồng).',
+                  'info',
                 );
               }
 
@@ -15963,7 +16024,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               acRt.kind === 'rubber-mallet') ||
             ((activeAcousticDrag.part === 'bnc-plug-mic' ||
               activeAcousticDrag.part === 'bnc-plug-scope') &&
-              acRt.kind === 'bnc-cable')
+              acRt.kind === 'bnc-cable') ||
+            (activeAcousticDrag.part === 'scope-power-plug' &&
+              acRt.kind === 'oscilloscope')
           ) {
             raycaster.setFromCamera(mouseNdc, camera);
             _acDragPlane.constant = -activeAcousticDrag.dragPlaneY;
@@ -15976,6 +16039,49 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 acRt.manualWorldTarget.copy(_acHitWorld);
               } else if (acRt.kind === 'bnc-cable') {
                 acRt.dragPlugWorldPos.copy(_acHitWorld);
+              } else if (acRt.kind === 'oscilloscope') {
+                // Đợt sửa 3.8: kéo phích cắm nguồn trên sàn. Chỉ khi chuột
+                // thật sự di chuyển (hasMoved ≥ 5 px) mới rút phích đang
+                // ghim — chạm nhẹ không rút (xem pointerup). Vừa nhấc
+                // phích ra khỏi ổ là rút điện ngay — màn hình tắt trong
+                // lúc kéo (xem step: powerCordConnected).
+                if (acRt.powerPlugPlugged && activeAcousticDrag.hasMoved) {
+                  acRt.powerPlugPlugged = false;
+                  onUpdateInstanceStateRef.current?.(
+                    activeAcousticDrag.instanceId,
+                    { acousticPowerPlugPlugged: false },
+                  );
+                  onNotifyRef.current(
+                    '🔌 Đã rút phích cắm nguồn khỏi ổ điện — màn hình dao động kí đã tắt.',
+                    'info',
+                  );
+                }
+                _acHitWorld.y = SCOPE_POWER_PLUG_FLOOR_Y_M;
+                acRt.powerPlugWorldPos.copy(_acHitWorld);
+                // Vòng sáng gợi ý ghim khi kéo tới gần ổ 3 chân và nắp
+                // đang mở (đậy nắp thì không ghim được) — chỉ báo một
+                // lần khi vừa vào vùng.
+                if (floorOutletRef.current) {
+                  const socket = scopePowerSocketWorld(
+                    floorOutletRef.current.group,
+                  );
+                  const distM = scopePowerPlugDistanceM(
+                    _acHitWorld.x,
+                    _acHitWorld.z,
+                    socket.x,
+                    socket.z,
+                  );
+                  const near =
+                    floorOutletLidOpenRef.current &&
+                    shouldShowScopePowerPlugHint(distM);
+                  if (near && !acRt.powerPlugNearSocket) {
+                    onNotifyRef.current(
+                      '✨ Thả chuột để ghim phích vào ổ điện âm sàn!',
+                      'success',
+                    );
+                  }
+                  acRt.powerPlugNearSocket = near;
+                }
               }
             }
           } else if (
@@ -17882,10 +17988,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               acousticScopeFrozen: false,
             });
             labSoundEngine.play('ui-toggle', 0.9);
+            // Đợt sửa 3.8: bật nguồn mà chưa ghim phích thì màn hình vẫn
+            // tối — nhắc người dùng ghim phích trước.
             onNotifyRef.current(
               nextPower
-                ? '🟢 Đã bật nguồn Dao động kí Tek-Lab 2235.'
-                : '⚫ Đã tắt nguồn Dao động kí.',
+                ? acRt.powerCordConnected
+                  ? '🟢 Đã bật nguồn Dao động kí Tek-Lab 2235 — màn hình đã SÁNG.'
+                  : '🟢 Đã bật nguồn Dao động kí Tek-Lab 2235 — nhưng phích cắm CHƯA GHIM vào ổ điện nên màn hình vẫn TỐI. Kéo phích cắm trắng dưới sàn tới ổ 3 chân tròn để cấp nguồn!'
+                : '⚫ Đã tắt nguồn Dao động kí — màn hình đã tắt.',
               'info',
             );
           } else if (
@@ -17971,6 +18081,82 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 );
               }
               break;
+            }
+          } else if (
+            finishedAc.part === 'scope-power-plug' &&
+            acRt.kind === 'oscilloscope'
+          ) {
+            // Đợt sửa 3.8: thả phích cắm nguồn của dao động kí.
+            const dropPos = acRt.powerPlugWorldPos.clone();
+            acRt.draggingPowerPlug = false;
+            acRt.powerPlugNearSocket = false;
+
+            if (!finishedAc.hasMoved) {
+              // Chạm nhẹ: phích đang ghim → rút ra, đặt nằm cạnh ổ;
+              // phích chưa ghim → chỉ gợi ý cách ghim.
+              if (acRt.powerPlugPlugged) {
+                acRt.powerPlugPlugged = false;
+                onUpdateInstanceStateRef.current?.(
+                  finishedAc.instanceId,
+                  { acousticPowerPlugPlugged: false },
+                );
+                if (floorOutletRef.current) {
+                  floorOutletRef.current.group.getWorldPosition(_acTmpVec);
+                  acRt.powerPlugWorldPos.copy(
+                    scopePowerPlugRestWorld(_acTmpVec.x, _acTmpVec.z),
+                  );
+                }
+                labSoundEngine.play('ui-toggle', 0.8);
+                onNotifyRef.current(
+                  '🔌 Đã rút phích cắm nguồn khỏi ổ điện — màn hình dao động kí đã tắt.',
+                  'info',
+                );
+              } else {
+                onNotifyRef.current(
+                  '🔌 Kéo phích cắm tới ổ 3 chân tròn trong ổ điện âm sàn để ghim và cấp nguồn cho dao động kí (mở nắp đồng trước nếu nắp đang đậy).',
+                  'info',
+                );
+              }
+            } else if (floorOutletRef.current) {
+              // Đã kéo: nắp đậy thì không ghim được — nhắc mở nắp.
+              if (!floorOutletLidOpenRef.current) {
+                labSoundEngine.play('ui-toggle', 0.75);
+                onNotifyRef.current(
+                  '🔌 Nắp ổ điện âm sàn đang đậy — bấm vào nắp đồng để mở nắp rồi mới ghim được phích!',
+                  'info',
+                );
+              } else {
+                const socket = scopePowerSocketWorld(
+                  floorOutletRef.current.group,
+                );
+                const distM = scopePowerPlugDistanceM(
+                  dropPos.x,
+                  dropPos.z,
+                  socket.x,
+                  socket.z,
+                );
+                if (shouldSnapScopePowerPlug(distM)) {
+                  acRt.powerPlugPlugged = true;
+                  onUpdateInstanceStateRef.current?.(
+                    finishedAc.instanceId,
+                    { acousticPowerPlugPlugged: true },
+                  );
+                  labSoundEngine.play('dock-hover-snap', 0.85);
+                  onNotifyRef.current(
+                    isScopeScreenLit(acRt.powerOn, true)
+                      ? '🔌 Đã ghim phích cắm vào ổ điện âm sàn — màn hình dao động kí đã SÁNG!'
+                      : '🔌 Đã ghim phích cắm vào ổ điện âm sàn — bật công tắc nguồn (nút POWER đỏ mặt trước hoặc công tắc tròn mặt sau) để màn hình sáng.',
+                    'success',
+                  );
+                } else {
+                  // Thả ngoài tầm: phích nằm yên tại điểm thả, dây theo.
+                  labSoundEngine.play('ui-toggle', 0.75);
+                  onNotifyRef.current(
+                    '🔌 Phích cắm đang nằm trên sàn — kéo phích tới sát ổ 3 chân tròn (trong vòng 10 cm) rồi thả ra để ghim.',
+                    'info',
+                  );
+                }
+              }
             }
           } else if (
             (finishedAc.part === 'bnc-plug-mic' ||

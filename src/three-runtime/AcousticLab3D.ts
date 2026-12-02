@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import { SceneInstance } from '../domain/types';
+import {
+  isScopeScreenLit,
+  polylineLengthM,
+  scopePowerPlugRestWorld,
+  scopePowerSocketWorld,
+  SCOPE_POWER_CORD_LENGTH_M,
+} from './scopePower';
 
 /**
  * OPENLAB 3D — BỘ DỤNG CỤ THÍ NGHIỆM TẦN SỐ NGUỒN ÂM & ĐỘ CAO ÂM (TÁCH RIÊNG 7 DỤNG CỤ)
@@ -121,7 +128,9 @@ export type AcousticSubPartKind =
   | 'floor-outlet-lid'
   | 'bnc-plug-mic'
   | 'bnc-plug-scope'
-  | 'bnc-cable-body';
+  | 'bnc-cable-body'
+  /** Phích cắm nguồn 3 chân của dao động kí (đợt sửa 3.8, kéo được). */
+  | 'scope-power-plug';
 
 export const MIC_YOKE_LOCAL_Y_M = 1.84 * ACOUSTIC_WORLD_SCALE;
 export const FORK_MOUNT_LOCAL_Y = 0.58; // local inner units inside ResonanceBox
@@ -982,6 +991,25 @@ export interface AcousticOscilloscopeRuntime {
   powerCableHash: string;
   /** Dây đang cắm vào ổ âm sàn độc lập hay đã rút (máy kéo ra xa / rời bàn). */
   powerCordConnected: boolean;
+  /**
+   * Phích cắm nguồn 3 chân (đợt sửa 3.8) — đầu dây tự do, người dùng tự
+   * kéo tới ổ điện âm sàn để ghim. Con của outerRoot (đơn vị mét) như dây
+   * nguồn; vị trí đặt theo tọa độ thế giới mỗi khung hình nên máy dời đi
+   * thì phích vẫn ở chỗ cũ cho tới khi người dùng kéo.
+   */
+  powerPlugGroup: THREE.Group;
+  /** Vị trí gốc phích trong tọa độ thế giới (sàn khi nằm/kéo, miệng ổ khi ghim). */
+  powerPlugWorldPos: THREE.Vector3;
+  /** Phích đã ghim vào ổ điện âm sàn hay chưa. */
+  powerPlugPlugged: boolean;
+  /** Đã đặt phích vào vị trí ban đầu trên sàn (sau khung hình đầu tiên có ổ). */
+  powerPlugPlaced: boolean;
+  /** Đang kéo phích cắm bằng chuột. */
+  draggingPowerPlug: boolean;
+  /** Phích đang kéo đã vào vùng hiện vòng sáng gợi ý ghim (chống spam toast). */
+  powerPlugNearSocket: boolean;
+  /** Dây nguồn đã căng hết cỡ (đường đi dài hơn dây). */
+  powerCordTaut: boolean;
   timebaseMs: number;
   timebaseLocked: boolean;
   verticalGainV: number;
@@ -1036,6 +1064,8 @@ export interface AcousticLiveTelemetry {
   lastStrikeRingTimeSec?: number;
   /** Nắp ổ điện âm sàn đang mở hay đậy — việc 6. */
   floorOutletLidOpen?: boolean;
+  /** Phích nguồn đã ghim vào ổ điện âm sàn — đợt sửa 3.8. */
+  powerPluggedIn?: boolean;
 }
 
 const acousticTelemetryMap = new Map<string, AcousticLiveTelemetry>();
@@ -2108,6 +2138,11 @@ export interface FloorOutletBuild {
    * đợt sửa 3): dây của ổ nối dài cũng cắm xuống ổ âm sàn này.
    */
   stripPlugGroup: THREE.Group;
+  /**
+   * Vòng sáng gợi ý ghim phích (đợt sửa 3.8): hiện quanh ổ 3 chân tròn khi
+   * người dùng đang kéo phích cắm nguồn của dao động kí tới gần ổ.
+   */
+  snapRing: THREE.Mesh;
 }
 
 /**
@@ -2280,12 +2315,31 @@ export function buildFloorOutletGroup(): FloorOutletBuild {
   });
   group.add(stripPlugGroup);
 
+  // Vòng sáng gợi ý ghim phích (đợt sửa 3.8): nằm phẳng trên tấm ổ quanh
+  // cụm ổ 3 chân tròn (0.035, -0.025) — chỉ hiện khi người dùng đang kéo
+  // phích cắm nguồn của dao động kí tới gần ổ.
+  const snapRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.03, 0.042, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    }),
+  );
+  snapRing.name = 'FloorOutletSnapRing';
+  snapRing.rotation.x = -Math.PI / 2;
+  snapRing.position.set(0.035, 0.009, -0.025);
+  snapRing.visible = false;
+  group.add(snapRing);
+
   tagSubPart(group, 'floor-outlet');
   tagSubPart(lidPivot, 'floor-outlet-lid');
   tagSubPart(plugGroup, 'floor-outlet');
   tagSubPart(stripPlugGroup, 'floor-outlet');
 
-  return { group, lidPivot, plugGroup, stripPlugGroup };
+  return { group, lidPivot, plugGroup, stripPlugGroup, snapRing };
 }
 
 // ============================================================================
@@ -2308,17 +2362,13 @@ function drawOscilloscopeCRT(
   const w = rt.crtCanvas.width;
   const h = rt.crtCanvas.height;
 
-  if (!rt.powerOn) {
-    ctx.fillStyle = '#041218';
+  if (!isScopeScreenLit(rt.powerOn, rt.powerCordConnected)) {
+    // Màn hình TỐI HOÀN TOÀN khi chưa ghim phích hoặc chưa bật nguồn
+    // (đợt sửa 3.8, theo yêu cầu của Tran): không sóng, không sáng nền,
+    // không chữ, không đốm sáng — chỉ một mặt đen. Gợi ý bật nguồn / ghim
+    // phích nằm ở thanh thông báo và bảng điều khiển, không nằm trên màn hình.
+    ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(100, 116, 139, 0.25)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(52, 66, w - 80, h - 126);
-    ctx.font = 'bold 28px "IBM Plex Mono", monospace';
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
-    ctx.textAlign = 'center';
-    ctx.fillText('NGUỒN TẮT — Bấm POWER (trước) / công tắc tròn (sau)', w * 0.5, h * 0.5);
-    ctx.textAlign = 'left';
     rt.crtTexture.needsUpdate = true;
     return;
   }
@@ -3051,12 +3101,12 @@ export function buildAcousticOscilloscopeModel(
   tagSubPart(rearGndGroup, 'scope-rear-gnd');
 
   // ==========================================================================
-  // DÂY NGUỒN (VIỆC 2 + VIỆC 6, đợt sửa 3) — con của outerRoot, đơn vị mét.
-  // Dây trắng (theo ảnh ổ cắm trắng của người dùng), đi từ ổ AC mặt sau
-  // xuống ổ điện âm sàn ĐỘC LẬP dưới gầm bàn (LabViewport3D tạo một lần).
-  // Chỉ hiển thị khi máy đặt trên bàn và đủ gần ổ (xem
-  // isScopePowerCordConnected); kéo máy ra xa thì dây ẩn đi (đã rút phích),
-  // không để dây bay lơ lửng.
+  // DÂY NGUỒN (VIỆC 2 + VIỆC 6, đợt sửa 3; phích kéo được ở đợt sửa 3.8)
+  // — con của outerRoot, đơn vị mét. Dây trắng (theo ảnh ổ cắm trắng của
+  // người dùng), đi từ ổ AC mặt sau xuống phích cắm 3 chân tự do. Dây chỉ
+  // hiển thị khi máy đặt trên bàn; phích KHÔNG tự ghim — người dùng tự kéo
+  // phích tới ổ điện âm sàn ĐỘC LẬP dưới gầm bàn (LabViewport3D tạo một
+  // lần) để ghim, kéo ra là rút điện (xem updateScopePowerCable).
   // ==========================================================================
   const powerCableMat = new THREE.MeshStandardMaterial({
     color: 0xeef2f7,
@@ -3087,6 +3137,64 @@ export function buildAcousticOscilloscopeModel(
   powerCableMesh.visible = false;
   outerRoot.add(powerCableMesh);
   tagSubPart(powerCableMesh, 'scope-body');
+
+  // ==========================================================================
+  // PHÍCH CẮM NGUỒN 3 CHÂN (ĐỢT SỬA 3.8) — đầu dây tự do, người dùng tự kéo
+  // tới ổ điện âm sàn để ghim. Con của outerRoot (đơn vị mét) như dây
+  // nguồn; vị trí đặt theo tọa độ thế giới mỗi khung hình (xem
+  // updateScopePowerCable) nên máy dời đi thì phích vẫn ở chỗ cũ.
+  // Ban đầu phích nằm trên sàn cạnh ổ âm sàn (không ghim sẵn).
+  // ==========================================================================
+  const powerPlugGroup = new THREE.Group();
+  powerPlugGroup.name = 'ScopePowerPlug';
+  // Hình học phích: trục dài Z là trục chấu–dây (chấu ở mặt −Z, dây ra
+  // ở mặt +Z); gốc nhóm ở mặt đáy chấu để khi ghim thì thân phích ngồi
+  // đúng trên mặt ổ, chấu cắm xuống lỗ.
+  const powerPlugBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 0.03, 0.055),
+    new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      roughness: 0.55,
+      metalness: 0.05,
+    }),
+  );
+  powerPlugBody.position.set(0, 0.015, 0.0275);
+  powerPlugBody.castShadow = true;
+  powerPlugGroup.add(powerPlugBody);
+  // 3 chấu đồng thau hướng −Z (tam giác trong mặt XY).
+  const powerPlugProngMat = new THREE.MeshStandardMaterial({
+    color: 0xd4af37,
+    roughness: 0.3,
+    metalness: 0.9,
+  });
+  [
+    [-0.008, 0.009],
+    [0.008, 0.009],
+    [0, 0.021],
+  ].forEach(([dx, dy]) => {
+    const prong = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0032, 0.0032, 0.012, 10),
+      powerPlugProngMat,
+    );
+    prong.rotation.x = Math.PI / 2;
+    prong.position.set(dx, dy, -0.006);
+    powerPlugGroup.add(prong);
+  });
+  // Vòng đệm vô hình để bấm/kéo phích dễ dàng (trục dọc theo thân phích).
+  const powerPlugHit = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.035, 0.08, 12),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    }),
+  );
+  powerPlugHit.rotation.x = Math.PI / 2;
+  powerPlugHit.position.set(0, 0.015, 0.0275);
+  powerPlugGroup.add(powerPlugHit);
+  powerPlugGroup.visible = false;
+  outerRoot.add(powerPlugGroup);
+  tagSubPart(powerPlugGroup, 'scope-power-plug');
 
   // CRT Screen (clickable to Freeze / Measure T)
   const screenGroup = new THREE.Group();
@@ -3384,6 +3492,13 @@ export function buildAcousticOscilloscopeModel(
     powerCableMesh,
     powerCableHash: 'init',
     powerCordConnected: false,
+    powerPlugGroup,
+    powerPlugWorldPos: new THREE.Vector3(),
+    powerPlugPlugged: false,
+    powerPlugPlaced: false,
+    draggingPowerPlug: false,
+    powerPlugNearSocket: false,
+    powerCordTaut: false,
     timebaseMs: LOCKED_TIMEBASE_MS,
     timebaseLocked: true,
     verticalGainV: 1.0,
@@ -3616,6 +3731,11 @@ export function applyAcousticEquipmentState(
     if (typeof st.acousticScopePowerOn === 'boolean') {
       rt.powerOn = st.acousticScopePowerOn;
     }
+    // Đợt sửa 3.8: trạng thái ghim phích nguồn (khôi phục khi tạo lại máy).
+    // Vị trí phích (miệng ổ / nằm cạnh ổ) do step đặt ở khung hình đầu tiên.
+    if (typeof st.acousticPowerPlugPlugged === 'boolean') {
+      rt.powerPlugPlugged = st.acousticPowerPlugPlugged;
+    }
     // Nắp ổ điện âm sàn (đợt sửa 3): ổ độc lập, trạng thái nắp do
     // LabViewport3D giữ trong ref — không còn đồng bộ từ instanceState
     // của từng máy nữa (trường acousticFloorOutletLidOpen cũ bị bỏ qua).
@@ -3808,8 +3928,16 @@ const _tmpMat1 = new THREE.Matrix4();
 const _pcV1 = new THREE.Vector3();
 const _pcV2 = new THREE.Vector3();
 const _pcV3 = new THREE.Vector3();
+const _pcV4 = new THREE.Vector3();
+const _pcV5 = new THREE.Vector3();
+const _pcV6 = new THREE.Vector3();
 const _pcQ1 = new THREE.Quaternion();
+const _pcQ2 = new THREE.Quaternion();
+const _pcQ3 = new THREE.Quaternion();
+const _pcE1 = new THREE.Euler();
 const _pcMat1 = new THREE.Matrix4();
+const _pcMat2 = new THREE.Matrix4();
+const _PC_UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * Dây nguồn dao động kí dài bao nhiêu thì vẫn cắm được tới ổ âm sàn?
@@ -3817,6 +3945,10 @@ const _pcMat1 = new THREE.Matrix4();
  * ổ. Với bàn 2,0 × 1,0 m và ổ đặt lệch phải 0,30 m / lùi sau 0,28 m so
  * với tâm bàn, dây cần khoảng 0,9 m chiều ngang tối đa (đã tính cả đoạn
  * võng). Vượt quá thì coi như đã rút phích: dây ẩn đi, phích ẩn theo.
+ *
+ * ĐỢT SỬA 3.8: luật tự cắm theo khoảng cách này KHÔNG còn dùng để cắm
+ * dây nữa — phích là vật kéo được, chỉ ghim khi người dùng tự kéo tới ổ
+ * (xem pointer handler ở LabViewport3D). Hàm giữ lại để tham chiếu.
  */
 export const SCOPE_POWER_CORD_MAX_REACH_M = 0.9;
 
@@ -3836,15 +3968,25 @@ export function isScopePowerCordConnected(
 }
 
 /**
- * Vẽ lại dây nguồn trắng khi dao động kí bị dời/xoay hoặc đổi trạng thái
- * nắp ổ. Lộ trình (tọa độ thế giới, rồi đổi sang hệ cục bộ của outerRoot):
+ * Dây nguồn + phích cắm của dao động kí (đợt sửa 3.8) — đi lại động theo
+ * vị trí PHÍCH THẬT. Đợt 2/3 dây tự cắm khi máy đủ gần ổ; đợt 3.8 bỏ luật
+ * tự cắm đó: phích là vật kéo được, chỉ ghim khi người dùng tự kéo tới ổ
+ * (xem pointer handler ở LabViewport3D) — hàm này chỉ VẼ dây + đặt phích
+ * theo trạng thái ghim/kéo, không tự quyết định ghim/rút.
+ *
+ * Lộ trình dây (tọa độ thế giới, rồi đổi sang hệ cục bộ của outerRoot):
  * ổ AC mặt sau → dọc mặt bàn ra mép bàn gần nhất theo hướng sau của máy →
  * vòng xuống dưới gầm bàn (y = mặt dưới bàn − 0,06 m) → võng ngang dưới
- * gầm tới trên ổ âm sàn ĐỘC LẬP → cắm xuống miệng ổ (mở nắp) hoặc khe
- * mép nắp (đậy nắp). Chỉ rebuild khi hash vị trí/góc/trạng thái nắp đổi,
- * như cáp BNC. Khi máy rời bàn hoặc kéo ra xa quá tầm dây thì ẩn dây đi
- * (đã rút phích) và báo `rt.powerCordConnected = false` để nắp ổ biết có
- * phích cắm hay không.
+ * gầm tới trên phích → cắm xuống phích. Độ võng theo slack = chiều dài
+ * dây (SCOPE_POWER_CORD_LENGTH_M) − độ dài đường đi (clamp 0–0,22 m):
+ * hết slack thì dây căng (rt.powerCordTaut = true, LabViewport3D báo
+ * một lần) — không tự rút phích.
+ *
+ * Phích: ban đầu nằm trên sàn cạnh ổ (vị trí nghỉ, chưa ghim); khi ghim
+ * thì đứng thẳng chấu xuống ở miệng ổ 3 chân; khi nắp ổ đậy mà phích
+ * đang ghim thì phích ẩn dưới nắp (dây luồn qua khe mép nắp như đợt 2/3)
+ * — vẫn ghim, không tự rút. Máy rời bàn thì ẩn dây + phích (nhưng giữ
+ * nguyên trạng thái ghim để máy về lại bàn thì khôi phục).
  */
 function updateScopePowerCable(
   scopeObj: THREE.Object3D,
@@ -3858,30 +4000,85 @@ function updateScopePowerCable(
   const scopeX = _pcV1.x;
   const scopeY = _pcV1.y;
   const scopeZ = _pcV1.z;
-  const connected =
-    outlet !== null &&
-    isScopePowerCordConnected(
-      scopeX,
-      scopeY,
-      scopeZ,
-      outlet.group.position.x,
-      outlet.group.position.z,
-      benchSurfaceY,
-    );
+  const onBench = Math.abs(scopeY - benchSurfaceY) <= 0.05;
   const yaw = inst.transform.rotationRad[1] ?? 0;
-  const hash = connected
-    ? `${scopeX.toFixed(2)},${scopeZ.toFixed(2)},${yaw.toFixed(2)},${outletLidOpen ? 'open' : 'shut'}`
-    : 'disconnected';
-  if (hash === rt.powerCableHash) {
-    rt.powerCordConnected = connected;
-    return;
-  }
-  rt.powerCableHash = hash;
-  rt.powerCordConnected = connected;
-  rt.powerCableMesh.visible = connected;
-  if (!connected || !outlet) return;
 
+  // Đặt phích vào vị trí nghỉ (sàn cạnh ổ) ở khung hình đầu tiên có ổ.
+  if (outlet && !rt.powerPlugPlaced) {
+    outlet.group.getWorldPosition(_pcV2);
+    rt.powerPlugWorldPos.copy(scopePowerPlugRestWorld(_pcV2.x, _pcV2.z));
+    rt.powerPlugPlaced = true;
+  }
+  // Khi đang ghim, phích ở đúng miệng ổ 3 chân (theo ổ, không theo chuột).
+  if (rt.powerPlugPlugged && outlet) {
+    rt.powerPlugWorldPos.copy(scopePowerSocketWorld(outlet.group));
+  }
+  rt.powerCordConnected = onBench && rt.powerPlugPlugged;
+
+  const hash = outlet
+    ? [
+        onBench ? 'bench' : 'off',
+        scopeX.toFixed(2),
+        scopeZ.toFixed(2),
+        yaw.toFixed(2),
+        rt.powerPlugWorldPos.x.toFixed(3),
+        rt.powerPlugWorldPos.y.toFixed(3),
+        rt.powerPlugWorldPos.z.toFixed(3),
+        rt.powerPlugPlugged ? 'plug' : 'free',
+        outletLidOpen ? 'open' : 'shut',
+      ].join(',')
+    : 'no-outlet';
+  const changed = hash !== rt.powerCableHash;
+  if (changed) rt.powerCableHash = hash;
+
+  // Hướng ngang từ phích về ổ AC sau máy — phích nằm nghiêng hướng đầu
+  // dây (+Z cục bộ) về phía máy để dây chảy tự nhiên vào phích.
+  rt.rearAcAnchor.getWorldPosition(_pcV2);
+  let plugDirX = _pcV2.x - rt.powerPlugWorldPos.x;
+  let plugDirZ = _pcV2.z - rt.powerPlugWorldPos.z;
+  const plugDirLen = Math.hypot(plugDirX, plugDirZ);
+  if (plugDirLen < 1e-6) {
+    plugDirX = 0;
+    plugDirZ = -1;
+  } else {
+    plugDirX /= plugDirLen;
+    plugDirZ /= plugDirLen;
+  }
+
+  // --- Đặt phích (con của outerRoot) theo tọa độ thế giới — mỗi khung ---
   scopeObj.updateMatrixWorld(true);
+  _pcMat1.copy(scopeObj.matrixWorld).invert();
+  _pcV3.copy(rt.powerPlugWorldPos).applyMatrix4(_pcMat1);
+  rt.powerPlugGroup.position.copy(_pcV3);
+  // Hướng phích trong hệ thế giới rồi đổi sang hệ cục bộ của outerRoot:
+  //  - đã ghim: đứng thẳng, chấu xuống (−Z cục bộ → −Y thế giới);
+  //  - chưa ghim: nằm nghiêng trên sàn, đầu dây hướng về máy.
+  if (rt.powerPlugPlugged && outlet) {
+    outlet.group.getWorldQuaternion(_pcQ2);
+    _pcQ3.setFromEuler(_pcE1.set(-Math.PI / 2, 0, 0));
+    _pcQ2.multiply(_pcQ3);
+  } else {
+    // Trục: +Z → hướng về máy, +Y → lên trên, +X = +Y × +Z.
+    _pcV4.set(plugDirX, 0, plugDirZ);
+    _pcV5.crossVectors(_PC_UP, _pcV4);
+    _pcV6.crossVectors(_pcV4, _pcV5);
+    _pcMat2.makeBasis(_pcV5, _pcV6, _pcV4);
+    _pcQ2.setFromRotationMatrix(_pcMat2);
+  }
+  scopeObj.getWorldQuaternion(_pcQ3);
+  _pcQ3.invert();
+  _pcQ2.premultiply(_pcQ3);
+  rt.powerPlugGroup.quaternion.copy(_pcQ2);
+  // Phích ghim trong ổ mà nắp đậy thì ẩn dưới nắp (vẫn ghim, dây luồn
+  // qua khe mép nắp); mọi trường hợp còn lại phích thấy được.
+  rt.powerPlugGroup.visible =
+    onBench && rt.powerPlugPlaced && (!rt.powerPlugPlugged || outletLidOpen);
+
+  // --- Vẽ lại dây (chỉ khi hash đổi, như cáp BNC) ---
+  if (!changed) return;
+  rt.powerCableMesh.visible = onBench && !!outlet;
+  if (!onBench || !outlet) return;
+
   rt.rearAcAnchor.getWorldPosition(_pcV1); // đầu dây tại ổ AC mặt sau
   const rearX = -Math.sin(yaw);
   const rearZ = -Math.cos(yaw);
@@ -3898,23 +4095,30 @@ function updateScopePowerCable(
   const topY = benchSurfaceY + 0.006;
   const underY = benchSurfaceY - 0.11;
 
-  // Đầu dây tại ổ âm sàn (tọa độ thế giới) — ổ độc lập, không đi theo máy.
+  // Đầu dây tại phích (tọa độ thế giới):
+  //  - đã ghim + đậy nắp: khe mép nắp (dây luồn qua khe, phích ẩn dưới nắp);
+  //  - đã ghim + mở nắp: mặt trên phích (đầu dây gắn vào thân phích);
+  //  - chưa ghim: mặt đầu dây của phích (mặt +Z cục bộ, hướng về máy).
   outlet.group.getWorldPosition(_pcV2);
   outlet.group.getWorldQuaternion(_pcQ1);
-  _pcV3
-    .set(
-      outletLidOpen ? 0.035 : 0.055,
-      outletLidOpen ? 0.03 : 0.006,
-      outletLidOpen ? -0.025 : 0.075,
-    )
-    .applyQuaternion(_pcQ1)
-    .add(_pcV2);
+  if (rt.powerPlugPlugged && !outletLidOpen) {
+    _pcV3.set(0.055, 0.006, 0.075).applyQuaternion(_pcQ1).add(_pcV2);
+  } else if (rt.powerPlugPlugged) {
+    _pcV3.copy(rt.powerPlugWorldPos);
+    _pcV3.y += 0.055;
+  } else {
+    _pcV3.copy(rt.powerPlugWorldPos);
+    _pcV3.y += 0.015;
+    _pcV3.x += plugDirX * 0.055;
+    _pcV3.z += plugDirZ * 0.055;
+  }
 
   // Dây trắng đủ dài, võng tự nhiên: từ mép bàn chùng xuống gầm bàn rồi
-  // cong vào miệng ổ (thêm điểm trung gian để đường cong không bị căng).
+  // cong vào phích. Độ võng theo slack = chiều dài dây − độ dài đường đi
+  // (clamp 0–0,22 m); hết slack thì dây căng (rt.powerCordTaut = true).
   const midX = (_pcV3.x + edgeX + rearX * 0.05) / 2;
   const midZ = (_pcV3.z + edgeZ + rearZ * 0.05) / 2;
-  const ptsWorld = [
+  const basePts = [
     _pcV1.clone(),
     new THREE.Vector3(
       _pcV1.x + rearX * 0.07,
@@ -3923,10 +4127,16 @@ function updateScopePowerCable(
     ),
     new THREE.Vector3(edgeX - rearX * 0.02, topY, edgeZ - rearZ * 0.02),
     new THREE.Vector3(edgeX + rearX * 0.05, underY, edgeZ + rearZ * 0.05),
-    new THREE.Vector3(midX, underY - 0.06, midZ),
+    new THREE.Vector3(midX, underY, midZ),
     new THREE.Vector3(_pcV3.x, underY, _pcV3.z),
     _pcV3.clone(),
   ];
+  const slackM = SCOPE_POWER_CORD_LENGTH_M - polylineLengthM(basePts);
+  rt.powerCordTaut = slackM <= 0.02;
+  const dipM = Math.max(0, Math.min(0.22, slackM));
+  const ptsWorld = basePts.map((p, i) =>
+    i === 4 ? new THREE.Vector3(p.x, p.y - dipM, p.z) : p,
+  );
 
   _pcMat1.copy(scopeObj.matrixWorld).invert();
   const ptsLocal = ptsWorld.map((p) => p.applyMatrix4(_pcMat1));
@@ -4671,7 +4881,11 @@ export function stepAcousticLabWorld(
     const pickup = connectedMicId ? micPickupMap.get(connectedMicId) : undefined;
     const cableConnected = Boolean(connectedMicId);
 
-    if (!s.rt.frozen && s.rt.powerOn) {
+    // Đồng hồ mô phỏng chỉ chạy khi màn hình SÁNG — tức phích đã ghim VÀ
+    // nguồn đã bật (đợt sửa 3.8). Rút phích hoặc tắt nguồn thì sóng đứng
+    // yên ngay (màn hình đen tuyền, xem drawOscilloscopeCRT).
+    const screenLit = isScopeScreenLit(s.rt.powerOn, s.rt.powerCordConnected);
+    if (!s.rt.frozen && screenLit) {
       s.rt.simTimeSec += dt;
       if (pickup && pickup.hasMountedFork) {
         s.rt.frozenFreqHz = pickup.freqHz;
@@ -4695,8 +4909,10 @@ export function stepAcousticLabWorld(
       dt,
     );
 
-    s.rt.powerLedMat.emissiveIntensity = s.rt.powerOn ? 2.2 : 0.05;
-    s.rt.powerLedMat.color.setHex(s.rt.powerOn ? 0x22c55e : 0x334155);
+    // Đèn báo nguồn CHỈ sáng xanh khi màn hình sáng — tức phích đã ghim VÀ
+    // nguồn đã bật (đợt sửa 3.8). Chưa ghim hoặc chưa bật thì đèn tắt.
+    s.rt.powerLedMat.emissiveIntensity = screenLit ? 2.2 : 0.05;
+    s.rt.powerLedMat.color.setHex(screenLit ? 0x22c55e : 0x334155);
 
     // Việc 2: công tắc tròn mặt sau xoay theo trạng thái nguồn (đồng bộ
     // nút POWER đỏ mặt trước — cùng một rt.powerOn).
@@ -4708,8 +4924,9 @@ export function stepAcousticLabWorld(
       dt,
     );
 
-    // Việc 2 + 6 (đợt sửa 3): vẽ lại dây nguồn trắng khi máy bị dời/xoay
-    // hoặc đổi nắp ổ — ổ âm sàn giờ độc lập, dây chỉ hiện khi máy đủ gần.
+    // Việc 2 + 6 (đợt sửa 3.8): vẽ lại dây nguồn trắng + đặt phích cắm
+    // theo vị trí phích thật — ổ âm sàn độc lập, phích chỉ ghim khi người
+    // dùng tự kéo tới ổ (không tự cắm theo khoảng cách nữa).
     updateScopePowerCable(
       s.obj,
       s.inst,
@@ -4750,6 +4967,7 @@ export function stepAcousticLabWorld(
       cyclesVisible: freqHz * windowSec,
       powerOn: s.rt.powerOn,
       frozen: s.rt.frozen,
+      powerPluggedIn: s.rt.powerCordConnected,
       decayEnabled: globalActiveRack?.rt.decayEnabled ?? racks[0]?.rt.decayEnabled ?? true,
       muted: globalActiveRack?.rt.muted ?? racks[0]?.rt.muted ?? false,
       soundWaveVisible: boxes[0]?.rt.soundWaveVisible ?? true,
@@ -4777,12 +4995,16 @@ export function stepAcousticLabWorld(
     });
   }
 
-  // Việc 6 (đợt sửa 3): phích cắm trắng của dao động kí chỉ lộ ra khi mở
-  // nắp VÀ có ít nhất một máy đang cắm dây vào ổ; đậy nắp hoặc rút hết máy
-  // thì phích ẩn theo (không còn phích đen lơ lửng trong ổ).
+  // Việc 6 (đợt sửa 3.8): phích tĩnh cũ trong ổ KHÔNG dùng nữa — phích
+  // cắm nguồn của dao động kí giờ là vật kéo được (powerPlugGroup của
+  // từng máy, xem updateScopePowerCable), nó thay thế vị trí này khi
+  // ghim. Luôn ẩn phích tĩnh để không bị hai phích chồng nhau trong ổ.
   if (floorOutlet) {
-    floorOutlet.build.plugGroup.visible =
-      floorOutlet.lidOpen && scopes.some((s) => s.rt.powerCordConnected);
+    floorOutlet.build.plugGroup.visible = false;
+    // Vòng sáng gợi ý ghim: chỉ hiện khi đang kéo phích tới gần ổ 3 chân.
+    floorOutlet.build.snapRing.visible = scopes.some(
+      (s) => s.rt.draggingPowerPlug && s.rt.powerPlugNearSocket,
+    );
   }
 
   // Publish live telemetry for Racks, Boxes, Mallets, Mics, Cables
@@ -5010,19 +5232,25 @@ export function getAcousticEquipmentLabelInfo(
           'Kéo Micro thu âm đặt lên đỉnh ngàm chữ U để cố định hướng thu · Kéo chân đế để dời cả bộ.',
       };
     case 'acoustic-oscilloscope': {
+      // Màn hình chỉ sáng khi phích đã ghim VÀ nguồn đã bật — tần số chỉ
+      // hiện khi màn hình đang sáng (đợt sửa 3.8).
+      const screenLit =
+        live?.powerPluggedIn !== false && live?.powerOn !== false;
       const fTxt =
-        live && live.cableConnected && live.mountedForkId
+        live && live.cableConnected && live.mountedForkId && screenLit
           ? `f=${live.frequencyHz}Hz · T=${live.periodMs.toFixed(2)}ms`
-          : live?.powerOn === false
-            ? 'NGUỒN TẮT'
-            : live?.cableConnected
-              ? '0 V · Chờ gõ búa'
-              : 'CH1: Chưa nối cáp';
+          : live?.powerPluggedIn === false
+            ? 'CHƯA CẮM ĐIỆN'
+            : live?.powerOn === false
+              ? 'NGUỒN TẮT'
+              : live?.cableConnected
+                ? '0 V · Chờ gõ búa'
+                : 'CH1: Chưa nối cáp';
       return {
         readoutBadge: `Dao động kí · ${fTxt}`,
         isDigitalScale: true,
         interactionHint:
-          'Kéo xoay núm đỏ VOLTS/DIV & núm xanh TIME/DIV ngay trên máy · Nhấp màn hình CRT để Giữ sóng/Đo T · Nhấp nút POWER đỏ (mặt trước) hoặc công tắc tròn (mặt sau) để bật/tắt nguồn — tắt nguồn thì màn hình tối, không có sóng · Xoay máy ra sau để xem ổ cắm AC, cầu chì T 1A/0,4A 250V, bộ chọn điện áp, cổng TRIGGER/Z-AXIS/CH1 OUT, cọc GND và nhãn CAUTION · Dây nguồn nối xuống ổ điện âm sàn dưới gầm bàn (bấm nắp đồng để mở/đậy).',
+          'Kéo xoay núm đỏ VOLTS/DIV & núm xanh TIME/DIV ngay trên máy · Nhấp màn hình CRT để Giữ sóng/Đo T · Màn hình CHỈ SÁNG khi phích cắm đã ghim vào ổ điện âm sàn VÀ nguồn đã bật: kéo phích cắm trắng dưới sàn tới ổ 3 chân tròn (mở nắp đồng trước) để cấp nguồn, rồi nhấp nút POWER đỏ (mặt trước) hoặc công tắc tròn (mặt sau) để bật/tắt nguồn — chưa ghim hoặc tắt nguồn thì màn hình tối hoàn toàn · Xoay máy ra sau để xem ổ cắm AC, cầu chì T 1A/0,4A 250V, bộ chọn điện áp, cổng TRIGGER/Z-AXIS/CH1 OUT, cọc GND và nhãn CAUTION.',
       };
     }
     case 'acoustic-bnc-cable':
