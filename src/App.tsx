@@ -478,6 +478,12 @@ export default function App() {
   const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(
     null,
   );
+  // Đợt sửa 3.4, LỖI 4: bình vừa có phản ứng hóa học kết thúc (LabViewport3D
+  // báo lên qua onReactionCompletedChange) — bước "4 Kết quả" trên thanh
+  // đầu trang sẽ chọn đúng bình này để mở thẻ Kết Quả Phản Ứng.
+  const [completedReactionVesselId, setCompletedReactionVesselId] = useState<
+    string | null
+  >(null);
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
 
   // 3. 3D Viewport Tool & Layer State
@@ -4032,9 +4038,24 @@ export default function App() {
       if (hStep === 1) handleChangeStudentGuidedStep(1);
       else if (hStep === 2) handleChangeStudentGuidedStep(2);
       else if (hStep === 3) handleChangeStudentGuidedStep(3);
-      else handleChangeStudentGuidedStep(5);
+      else {
+        // Đợt sửa 3.4, LỖI 4: bước "4 Kết quả" sau khi có phản ứng hóa học
+        // kết thúc thì mở thẻ Kết Quả Phản Ứng của đúng bình vừa phản ứng
+        // (chọn bình → bảng thông tin mở thẻ kết quả với phương trình +
+        // hiện tượng + trạng thái tỏa nhiệt); chưa có phản ứng nào thì giữ
+        // hành vi cũ (bước 5 của flow đo khối lượng riêng).
+        if (completedReactionVesselId) {
+          handleSelectSceneInstance(completedReactionVesselId);
+        } else {
+          handleChangeStudentGuidedStep(5);
+        }
+      }
     },
-    [handleChangeStudentGuidedStep],
+    [
+      handleChangeStudentGuidedStep,
+      completedReactionVesselId,
+      handleSelectSceneInstance,
+    ],
   );
 
   // Quick Physical Lab Action Handler (Triggered from the contextual 3D bottom bar)
@@ -6481,6 +6502,7 @@ export default function App() {
                       onToggleLibrary={handleToggleLibrarySidebar}
                       equipmentCount={filteredAssets.length}
                       onSelectInstance={handleSelectSceneInstance}
+                      onReactionCompletedChange={setCompletedReactionVesselId}
                       onUpdateInstanceTransform={(id, pos, rot) =>
                         handleUpdateInstanceTransform(id, pos, rot)
                       }
@@ -6639,6 +6661,7 @@ export default function App() {
               onToggleLibrary={handleToggleLibrarySidebar}
               equipmentCount={filteredAssets.length}
               onSelectInstance={handleSelectSceneInstance}
+              onReactionCompletedChange={setCompletedReactionVesselId}
               onUpdateInstanceTransform={(id, pos, rot) =>
                 handleUpdateInstanceTransform(id, pos, rot)
               }

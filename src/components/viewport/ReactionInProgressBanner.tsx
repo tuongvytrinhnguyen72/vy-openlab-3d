@@ -20,14 +20,24 @@ export interface ActiveReactionInfo {
 }
 
 export interface CompletedReactionInfo {
+  /** Id của bình chứa (để nút "Xem thẻ kết quả" chọn đúng bình). */
+  instanceId: string;
   vesselName: string;
   equation: string;
+  /** Tên gọi ngắn gọn, tiếng Việt. */
+  nameVi: string;
+  /** Hiện tượng quan sát được, tiếng Việt. */
+  observations: string[];
+  /** 'tỏa nhiệt' | 'thu nhiệt' | 'không đổi rõ rệt'. */
+  thermal: 'tỏa nhiệt' | 'thu nhiệt' | 'không đổi rõ rệt';
+  /** Nhiệt độ cuối phản ứng (°C). */
+  tempEndC: number;
 }
 
 interface ReactionInProgressBannerProps {
   /** Phản ứng đang diễn ra (null = không có). */
   active: ActiveReactionInfo | null;
-  /** Thông báo "đã kết thúc" hiện trong vài giây sau khi phản ứng xong. */
+  /** Thông báo "đã kết thúc" — ở lại tới khi người dùng đóng (đợt sửa 3.4). */
   completed: CompletedReactionInfo | null;
   /** Nút "Xem gần phản ứng" đã bật chưa (để đổi nhãn nút). */
   isCloseupActive: boolean;
@@ -35,14 +45,18 @@ interface ReactionInProgressBannerProps {
   onCloseup: () => void;
   /** Bấm × để ẩn băng-rôn của lần phản ứng này. */
   onDismiss: () => void;
+  /** Bấm "Xem thẻ kết quả" — chọn bình chứa để mở thẻ Kết Quả Phản Ứng. */
+  onViewResult?: (instanceId: string) => void;
 }
 
 /**
  * Băng-rôn "Đang có phản ứng hóa học!" — hiển thị ở tầng overlay của khung
  * 3D (không cần mở panel nào), hiện ngay khi một phản ứng bắt đầu và còn
- * diễn ra, tự ẩn khi phản ứng kết thúc (kèm thông báo "đã kết thúc" vài
- * giây). Không chặn thao tác: khung ngoài pointer-events-none, chỉ các nút
- * bên trong nhận chuột.
+ * diễn ra; khi phản ứng kết thúc thì đổi thành thông báo "Phản ứng đã kết
+ * thúc!" kèm phương trình + hiện tượng + trạng thái nhiệt, Ở LẠI tới khi
+ * người dùng bấm × đóng (đợt sửa 3.4 — trước đây chỉ hiện 4 giây nên dễ
+ * trôi qua mất). Không chặn thao tác: khung ngoài pointer-events-none, chỉ
+ * các nút bên trong nhận chuột.
  */
 export const ReactionInProgressBanner: React.FC<ReactionInProgressBannerProps> = ({
   active,
@@ -50,6 +64,7 @@ export const ReactionInProgressBanner: React.FC<ReactionInProgressBannerProps> =
   isCloseupActive,
   onCloseup,
   onDismiss,
+  onViewResult,
 }) => {
   if (!active && !completed) return null;
 
@@ -144,8 +159,26 @@ export const ReactionInProgressBanner: React.FC<ReactionInProgressBannerProps> =
                 {completed.equation}
               </div>
               <div className="mt-0.5 text-[12px] font-semibold text-slate-900/85">
-                Trong {completed.vesselName} — xem kết quả trong bảng thông
-                tin của bình chứa.
+                {completed.nameVi} — trong {completed.vesselName}
+              </div>
+              {/* Hiện tượng + trạng thái nhiệt (đợt sửa 3.4, LỖI 4): thông
+                  báo này ở lại tới khi người dùng đóng nên phải tự nó đã
+                  là một thẻ kết quả thu gọn, không chỉ một dòng chữ. */}
+              {completed.observations.length > 0 && (
+                <ul className="mt-1.5 text-[12px] font-semibold leading-snug text-slate-900/85 space-y-0.5 list-disc pl-4">
+                  {completed.observations.map((o) => (
+                    <li key={o}>{o}</li>
+                  ))}
+                </ul>
+              )}
+              <div className="mt-1 text-[12px] font-semibold text-slate-900/85">
+                {completed.thermal === 'tỏa nhiệt'
+                  ? '🔥 Phản ứng tỏa nhiệt'
+                  : completed.thermal === 'thu nhiệt'
+                    ? '❄️ Phản ứng thu nhiệt'
+                    : '🌡️ Nhiệt độ không đổi rõ rệt'}
+                {' · '}
+                {completed.tempEndC}°C
               </div>
             </div>
             <button
@@ -158,6 +191,18 @@ export const ReactionInProgressBanner: React.FC<ReactionInProgressBannerProps> =
               ×
             </button>
           </div>
+          {onViewResult && (
+            <div className="mt-2.5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => onViewResult(completed.instanceId)}
+                className="rounded-[9px] px-3 py-1.5 text-[12.5px] font-extrabold cursor-pointer transition-colors bg-slate-950 text-emerald-300 hover:bg-slate-800"
+                title="Chọn bình chứa để mở thẻ Kết Quả Phản Ứng đầy đủ"
+              >
+                📋 Xem thẻ kết quả
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

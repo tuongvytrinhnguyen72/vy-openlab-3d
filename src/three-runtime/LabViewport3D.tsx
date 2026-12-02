@@ -213,6 +213,11 @@ import {
   getDynamometerMaxForceNByArchetype,
   hookSnapDistanceM,
 } from './lucke/dynamometerHook';
+import {
+  computePointerupDropXZ,
+  isTapGesture,
+  shouldGrabRotateRing,
+} from './dragFinalize';
 import { type DynamometerId as DynamometerStbId } from './lucke/dynamometerConfig';
 import { DynamometerStbControls } from '../components/viewport/DynamometerStbControls';
 import {
@@ -1568,6 +1573,9 @@ interface LabViewport3DProps {
   onToggleLibrary?: () => void;
   equipmentCount?: number;
   onSelectInstance: (instanceId: string | null) => void;
+  /** Đợt sửa 3.4, LỖI 4: báo lên App bình vừa phản ứng xong (để bước "4 Kết
+      quả" trên thanh đầu trang mở được thẻ kết quả của đúng bình đó). */
+  onReactionCompletedChange?: (instanceId: string | null) => void;
   onUpdateInstanceTransform: (
     instanceId: string,
     positionM: [number, number, number],
@@ -4293,6 +4301,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   onToggleLibrary,
   equipmentCount = 28,
   onSelectInstance,
+  onReactionCompletedChange,
   onUpdateInstanceTransform,
   onPhysicalDockInteraction,
   onQuickLabAction,
@@ -5166,6 +5175,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   isStudentModeRef.current = isStudentMode;
   const onSelectInstanceRef = useRef(onSelectInstance);
   onSelectInstanceRef.current = onSelectInstance;
+  const onReactionCompletedChangeRef = useRef(onReactionCompletedChange);
+  onReactionCompletedChangeRef.current = onReactionCompletedChange;
   const onUpdateTransformRef = useRef(onUpdateInstanceTransform);
   onUpdateTransformRef.current = onUpdateInstanceTransform;
   const onPhysicalDockRef = useRef(onPhysicalDockInteraction);
@@ -7166,7 +7177,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
    */
   const [reactionCompletedNotice, setReactionCompletedNotice] =
     useState<CompletedReactionInfo | null>(null);
-  const reactionCompletedTimeoutRef = useRef<number | null>(null);
   // Khóa lần phản ứng người dùng đã bấm × để ẩn (ẩn tới khi lần phản ứng
   // đó kết thúc; lần phản ứng mới sau đó lại hiện bình thường).
   const dismissedReactionKeyRef = useRef<string | null>(null);
@@ -7226,19 +7236,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     // reactionBannerVersion: tính lại khi người dùng bấm × ẩn băng-rôn.
   }, [instances, assetsMap, reactionBannerVersion]);
 
-  // Bắt lúc phản ứng vừa kết thúc để báo "Phản ứng đã kết thúc" vài giây:
+  // Bắt lúc phản ứng vừa kết thúc để báo "Phản ứng đã kết thúc" — thông báo
+  // Ở LẠI tới khi người dùng bấm × đóng (đợt sửa 3.4, LỖI 4: trước đây tự
+  // ẩn sau 4 giây nên chạy mẫu 25–30 giây xong người dùng không kịp thấy
+  // dòng "đã kết thúc"):
   // (a) phản ứng ống nghiệm đạt tiến trình 1; (b) phản ứng lỏng–lỏng vừa
   // xuất hiện (hoàn tất ngay khi rót trộn, không có pha đang diễn ra).
   useEffect(() => {
     const showCompleted = (info: CompletedReactionInfo) => {
       setReactionCompletedNotice(info);
-      if (reactionCompletedTimeoutRef.current !== null) {
-        window.clearTimeout(reactionCompletedTimeoutRef.current);
-      }
-      reactionCompletedTimeoutRef.current = window.setTimeout(() => {
-        setReactionCompletedNotice(null);
-        reactionCompletedTimeoutRef.current = null;
-      }, 4000);
+      onReactionCompletedChangeRef.current?.(info.instanceId);
     };
     for (const inst of instances) {
       if (!inst.visible) continue;
@@ -7253,7 +7260,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           notifiedReactionCompleteRef.current.add(completeKey);
           const spec = TUBE_REACTIONS[gasRx];
           if (spec) {
-            showCompleted({ vesselName, equation: spec.equation });
+            showCompleted({
+              instanceId: inst.instanceId,
+              vesselName,
+              equation: spec.equation,
+              nameVi: spec.nameVi,
+              observations: spec.observations,
+              thermal: spec.thermal,
+              tempEndC: spec.tempEndC,
+            });
           }
         }
       } else if (gasRx === 'none' || progress < 0.001) {
@@ -7264,7 +7279,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       if (liqRx !== 'none' && liqRx !== prevLiq) {
         const liqSpec = LIQUID_REACTIONS[liqRx];
         if (liqSpec) {
-          showCompleted({ vesselName, equation: liqSpec.equation });
+          showCompleted({
+            instanceId: inst.instanceId,
+            vesselName,
+            equation: liqSpec.equation,
+            nameVi: liqSpec.nameVi,
+            observations: liqSpec.observations,
+            thermal: liqSpec.thermal,
+            tempEndC: liqSpec.tempEndC,
+          });
         }
       }
       prevLiquidReactionRef.current.set(inst.instanceId, liqRx);
@@ -7286,14 +7309,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
   // Dọn timer ẩn thông báo "đã kết thúc" khi unmount (không dọn trong effect
   // trên — instances đổi mỗi 125 ms trong lúc phản ứng sẽ hủy nhầm timer).
-  useEffect(() => {
-    return () => {
-      if (reactionCompletedTimeoutRef.current !== null) {
-        window.clearTimeout(reactionCompletedTimeoutRef.current);
-        reactionCompletedTimeoutRef.current = null;
-      }
-    };
-  }, []);
+  // Đợt sửa 3.4: không còn timer tự ẩn (thông báo ở lại tới khi người dùng
+  // đóng) nên effect dọn này không còn cần nữa — đã bỏ cùng ref timer.
   const [isWaterValveOpenUI, setIsWaterValveOpenUI] = useState<boolean>(false);
   const [valveTargetInstanceId, setValveTargetInstanceId] = useState<string>('');
   const [valveInputMl, setValveInputMl] = useState<string>('25');
@@ -7591,19 +7608,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   }, [selectedInstanceId]);
 
   // Xử lý sự kiện Click Outside & phím Escape để tự động đóng các Popup / Menu đang mở
+  // Đợt sửa 3.4, LỖI 3: listener phím Escape PHẢI đăng ký luôn (không
+  // `return` sớm khi không có popup mở) — trước đây effect này `return`
+  // ngay khi `hasAnyOpenPopup` là false nên lúc chỉ chọn thiết bị (không
+  // mở popup nào) phím Escape không có listener nào cả, bấm bao nhiêu lần
+  // cũng không bỏ chọn được; còn khi bảng chi tiết đang ở chế độ 'detail'
+  // thì Escape chỉ đóng bảng (hadPopup = true) rồi effect tự hủy listener
+  // ở lần Escape thứ hai. Giờ Escape luôn hoạt động: có popup thì đóng
+  // popup, không có popup thì bỏ chọn thiết bị.
   useEffect(() => {
-    const hasAnyOpenPopup =
-      isWaterValveOpenUI ||
-      isCabinetDrawerOpen ||
-      Boolean(viewportContextMenu) ||
-      isMobileToolsOpen ||
-      isCompassHudExpanded ||
-      active360Panel !== 'none' ||
-      isSampleMenuOpen ||
-      deviceSheetMode === 'detail';
-
-    if (!hasAnyOpenPopup) return;
-
     const handleGlobalPointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
       if (!target) return;
@@ -8159,14 +8172,23 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     scene.add(benchGroup);
     benchGroupRef.current = benchGroup;
 
-    // Ổ điện âm sàn ĐỘC LẬP (đợt sửa 3, việc 3): phần cố định của khung cảnh
-    // phòng lab, luôn có sẵn dưới gầm bàn ngay từ khi mở lab — lệch phải
-    // 0,30 m, lùi sau 0,28 m so với tâm bàn (vị trí cũ khi còn gắn vào dao
-    // động kí). Nắp đồng bấm mở/đậy để thấy 3 cụm ổ cắm; dây nguồn trắng
-    // của dao động kí và ổ nối dài cắm xuống ổ này khi đủ gần.
+    // Ổ điện âm sàn ĐỘC LẬP (đợt sửa 3, việc 3; dời ra mép trước đợt sửa
+    // 3.4, LỖI 5): phần cố định của khung cảnh phòng lab, luôn có sẵn dưới
+    // gầm bàn ngay từ khi mở lab — lệch phải 0,30 m, TIẾN TRƯỚC 0,28 m so
+    // với tâm bàn (vẫn dưới mặt bàn 2,0 × 1,0 m, không đổi bản chất "ổ âm
+    // sàn"). Vị trí cũ lùi sau 0,28 m bị mặt bàn che khuất hoàn toàn từ
+    // camera mặc định (tia nhìn cắt mặt bàn ở z ≈ 0,44 m, vẫn trong mặt
+    // bàn) nên thu nhỏ/nhìn từ trên xuống cũng không thấy; ở mép trước thì
+    // tia nhìn qua mép bàn ở z = 0,5 m đã xuống y ≈ 0,42 m (dưới mặt bàn,
+    // gầm bàn trống không có tấm chắn) nên nhìn thấy từ góc mặc định.
+    // Dây nguồn trắng của dao động kí và ổ nối dài vẽ lại động theo vị trí
+    // ổ thật (updateScopePowerCable) nên dời ổ không lệch dây.
+    // GÓC NHÌN ĐỂ THẤY Ổ: góc mặc định khi mở lab (camera trước-trên, nhìn
+    // xuống gầm bàn phía trước) — ổ nằm dưới gầm bàn, lệch phải 0,30 m,
+    // cách mép trước mặt bàn 0,22 m; bấm nắp đồng để mở thấy 3 cụm ổ cắm.
     {
       const outlet = buildFloorOutletGroup();
-      outlet.group.position.set(0.3, 0, -0.28);
+      outlet.group.position.set(0.3, 0, 0.28);
       scene.add(outlet.group);
       floorOutletRef.current = outlet;
     }
@@ -13035,6 +13057,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       startPointerAngle: number;
       startObjRotY: number;
       targetRotY: number;
+      // Đợt sửa 3.4, LỖI 3: vị trí chuột lúc bắt đầu bấm vòng — chạm nhẹ
+      // (< 6 px, không kéo) lên vành vòng được tính là bấm vào bàn trống
+      // nên bỏ chọn thiết bị, thay vì im lặng như trước (vành vô hình rộng
+      // 0,62–1,38 lần bán kính vòng từng nuốt mất các lần bấm bàn trống gần
+      // vật đang chọn).
+      startClientX: number;
+      startClientY: number;
     } | null = null;
 
     /**
@@ -13600,9 +13629,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // vì di chuyển). Chỉ coi là bấm vòng khi tia chạm vành TRƯỚC bất
           // kỳ bộ phận dụng cụ nào — tức khoảng cách tới vành nhỏ hơn khoảng
           // cách tới điểm bấm gần nhất trên thân vật (`hits[0]`).
+          // Đợt sửa 3.4 (vòng trên vật nhỏ): ở chế độ Xoay thì ưu tiên vành
+          // — bấm gần bán kính vòng thì xoay bằng vòng dù tia chạm thân vật
+          // gần hơn (vật nhỏ như khối gỗ 0,10 m trước đây luôn bị thân vật
+          // thắng vành); ở chế độ chọn thường vẫn giữ luật 3.3 để bấm thân
+          // vật là di chuyển, không xoay. Xem shouldGrabRotateRing.
           if (
-            ringHits.length > 0 &&
-            (hits.length === 0 || ringHits[0].distance < hits[0].distance)
+            shouldGrabRotateRing(
+              ringHits.length > 0 ? ringHits[0].distance : null,
+              hits.length > 0 ? hits[0].distance : null,
+              toolModeRef.current,
+            )
           ) {
             const selObj = instanceObjectsRef.current.get(selId);
             const selInst = instancesRef.current.find(
@@ -13639,6 +13676,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   startPointerAngle,
                   startObjRotY: selObj.rotation.y,
                   targetRotY: selObj.rotation.y,
+                  startClientX: e.clientX,
+                  startClientY: e.clientY,
                 };
                 renderer.domElement.style.cursor = 'grabbing';
                 setActiveDockHint(
@@ -14466,11 +14505,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // - Bấm 1 trong 3 công tắc đỏ trên thân Đèn Laser để bật/tắt Tia 1 / Tia 2 / Tia 3
           // - Kéo thân đèn laser hoặc khối thủy tinh để di chuyển trực tiếp trên mặt bàn
           // - Kéo vòng chia độ 360° xung quanh (hoặc chế độ Xoay 360° / Shift+kéo) để xoay góc
+          // Đợt sửa 3.4, LỖI 2 (cảnh báo laser hồi quy): NHÁNH KÉO QUANG HỌC
+          // KHÔNG ĐƯỢC CHẶN Ở CHẾ ĐỘ XOAY. Trước đây điều kiện
+          // `(pointerType === 'touch' || toolMode !== 'rotate')` khiến chuột
+          // ở chế độ Xoay không kéo được thấu kính/đèn laser chút nào (nhánh
+          // kéo thường bên dưới cũng chặn y hệt, vòng xoay thì loại trừ
+          // laser/quang học) — thấu kính kẹt ở vị trí spawn cách đèn ~22 cm
+          // nên không bao giờ vào vùng nguy hiểm 4,0 cm, cảnh báo đỏ lớn
+          // không hiện dù người dùng tưởng đã kéo dí sát đèn. Kéo/xoay
+          // quang học đã tự quyết bằng `interactionMode` của chính dụng cụ
+          // (move/rotate) + Shift, không cần khóa theo toolMode chung.
           if (
             hitInst &&
             isLaserOrOpticArchetype(hitAsset?.geometry.proceduralArchetype) &&
-            (e.button === 0 || e.pointerType === 'touch') &&
-            (e.pointerType === 'touch' || toolModeRef.current !== 'rotate')
+            (e.button === 0 || e.pointerType === 'touch')
           ) {
             const loObj = instanceObjectsRef.current.get(hitInstId);
             const loArch = hitAsset!.geometry.proceduralArchetype;
@@ -14572,6 +14620,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   // Đang kéo laser/quang học: chặn cập nhật overlay React mỗi
                   // lần di chuột (đợt sửa 3, việc 2) — xem laserOpticsDraggingRef.
                   laserOpticsDraggingRef.current = true;
+                  // Đợt sửa 3.4, LỖI 2: tắt gizmo TransformControls trong lúc
+                  // kéo quang học (ở chế độ Xoay gizmo đang gắn vào dụng cụ
+                  // được chọn; để nó bật có thể cướp pointerdown của tay cầm
+                  // gizmo khi kéo thân thấu kính) — bật lại ở pointerup.
+                  if (transformRef.current) {
+                    transformRef.current.enabled = false;
+                  }
                   if (isRotate) {
                     const { startPointerAngle, startObjRotY } =
                       beginLaserUnitRotateDrag(loObj, hitPt);
@@ -15045,6 +15100,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   startPointerAngle,
                   startObjRotY: obj.rotation.y,
                   targetRotY: obj.rotation.y,
+                  startClientX: e.clientX,
+                  startClientY: e.clientY,
                 };
                 renderer.domElement.style.cursor = 'grabbing';
                 setActiveDockHint(
@@ -17887,6 +17944,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         activeLaserOpticsDrag = null;
         laserOpticsDraggingRef.current = false;
         orbit.enabled = true;
+        // Đợt sửa 3.4, LỖI 2: bật lại gizmo TransformControls (đã tắt lúc
+        // bắt đầu kéo quang học để gizmo không cướp thao tác kéo).
+        if (transformRef.current) {
+          transformRef.current.enabled = true;
+        }
         renderer.domElement.style.cursor = 'grab';
         setActiveDockHint(null);
 
@@ -17921,6 +17983,28 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         orbit.enabled = true;
         renderer.domElement.style.cursor = 'grab';
         setActiveDockHint(null);
+
+        // Đợt sửa 3.4, LỖI 3: chạm nhẹ (< 6 px) lên vành vòng = bấm vào bàn
+        // trống → bỏ chọn thiết bị (cùng luật với bấm bàn trống), không xoay
+        // và không im lặng. Vành bấm vô hình rộng nên các lần bấm "bàn
+        // trống" gần vật đang chọn trước đây rơi hết vào đây rồi biến mất.
+        if (
+          isTapGesture(
+            finishedRotate.startClientX,
+            finishedRotate.startClientY,
+            e.clientX,
+            e.clientY,
+          )
+        ) {
+          if (selectedInstanceIdRef.current) {
+            selectedInstanceIdRef.current = null;
+            onSelectInstanceRef.current(null);
+          }
+          setDeviceSheetMode('collapsed');
+          updateProjectedOverlays();
+          requestRender();
+          return;
+        }
 
         const rotObj = instanceObjectsRef.current.get(
           finishedRotate.instanceId,
@@ -18039,6 +18123,68 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         const fInst = instancesRef.current.find(
           (i) => i.instanceId === finishedFric.instanceId,
         );
+
+        // Đợt sửa 3.4, LỖI 1: chốt vị trí cuối bằng tia chuột lúc THẢ
+        // (pointerup) trước khi commit/ném trượt — kéo ma sát đặt vị trí
+        // trực tiếp theo từng lần di chuột, nhưng ở khung hình thưa lần di
+        // chuột cuối có thể cách điểm thả cả chục pixel nên khối/xe dừng
+        // ngắn hơn quãng chuột (kéo nhanh chỉ đạt ~54%). Không áp dụng khi
+        // xe đang nạp cót (pullback: vị trí do quãng kéo lùi quyết định).
+        // Với xe ở chế độ di chuyển thì quay bánh thêm theo quãng chốt để
+        // bánh vẫn khớp đúng quãng đường đã lăn.
+        if (
+          fObj &&
+          fInst &&
+          finishedFric.hasMoved &&
+          (finishedFric.archetype === 'friction-wood-block' ||
+            (finishedFric.archetype === 'rolls-royce-phantom' &&
+              finishedFric.mode !== 'pullback'))
+        ) {
+          const upRect = renderer.domElement.getBoundingClientRect();
+          mouseNdc.x = ((e.clientX - upRect.left) / upRect.width) * 2 - 1;
+          mouseNdc.y = -((e.clientY - upRect.top) / upRect.height) * 2 + 1;
+          raycaster.setFromCamera(mouseNdc, camera);
+          _elevatedRayPlane.constant = -finishedFric.dragPlaneY;
+          if (
+            computePointerupDropXZ(
+              raycaster.ray,
+              _elevatedRayPlane,
+              _rayPlane,
+              finishedFric.grabOffsetX,
+              finishedFric.grabOffsetZ,
+              BENCH_LIMIT_X,
+              BENCH_LIMIT_Z,
+              _dragIntersect,
+            )
+          ) {
+            if (finishedFric.archetype === 'rolls-royce-phantom') {
+              // Xe có giới hạn an toàn riêng (tính theo chiều dài xe) —
+              // kẹp lại điểm chốt cho xe khỏi thò ra ngoài mép bàn.
+              const safeSnap = clampCarToSafeBench(
+                _dragIntersect.x,
+                _dragIntersect.z,
+                fObj.rotation.y,
+              );
+              _dragIntersect.x = safeSnap.x;
+              _dragIntersect.z = safeSnap.z;
+              const carRtSnap = getRollsRoyceRuntime(fObj);
+              const snapYaw = fObj.rotation.y;
+              const snapFwdX = Math.cos(snapYaw);
+              const snapFwdZ = -Math.sin(snapYaw);
+              const snapForwardM =
+                (_dragIntersect.x - fObj.position.x) * snapFwdX +
+                (_dragIntersect.z - fObj.position.z) * snapFwdZ;
+              carRtSnap?.rig.spinWheelsByDeltaX(snapForwardM * 100);
+            }
+            fObj.position.x = _dragIntersect.x;
+            fObj.position.z = _dragIntersect.z;
+            finishedFric.prevWorldX = _dragIntersect.x;
+            finishedFric.prevWorldZ = _dragIntersect.z;
+            // Lần thả này còn "tươi" để luật ném trượt (isFreshFlick) đánh
+            // giá đúng vận tốc lúc thả thay vì tính từ lần di chuột cuối.
+            finishedFric.prevTimeMs = performance.now();
+          }
+        }
 
         if (fObj && fInst) {
           if (finishedFric.archetype === 'rolls-royce-phantom') {
@@ -18680,6 +18826,30 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         mouseNdc.x = ((e.clientX - releaseRect.left) / releaseRect.width) * 2 - 1;
         mouseNdc.y = -((e.clientY - releaseRect.top) / releaseRect.height) * 2 + 1;
         raycaster.setFromCamera(mouseNdc, camera);
+        // Đợt sửa 3.4, LỖI 1: chốt vị trí thả bằng tia chuột lúc THẢ
+        // (pointerup), không dùng ds.lastX/lastZ từ lần di chuột cuối — ở
+        // khung hình thưa (SwiftShader) lần di chuột cuối có thể cách điểm
+        // thả cả chục pixel nên vật luôn dừng ngắn hơn quãng chuột (kéo
+        // nhanh chỉ đạt ~54%). Tia mới đã tính ở trên; chỉ cần giao với
+        // mặt phẳng kéo rồi cộng grabOffset như lúc di chuột. Nếu tia song
+        // song mặt phẳng thì giữ nguyên tọa độ cũ.
+        if (
+          computePointerupDropXZ(
+            raycaster.ray,
+            _rayPlane,
+            null,
+            ds.grabOffsetX,
+            ds.grabOffsetZ,
+            BENCH_LIMIT_X,
+            BENCH_LIMIT_Z,
+            _dragIntersect,
+          )
+        ) {
+          ds.lastX = _dragIntersect.x;
+          ds.lastZ = _dragIntersect.z;
+          ds.targetPos.x = _dragIntersect.x;
+          ds.targetPos.z = _dragIntersect.z;
+        }
         let dock = evaluateLabDockingTarget(
           draggedInst,
           draggedAsset,
@@ -21149,8 +21319,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         {/*
           Băng-rôn "Đang có phản ứng hóa học!" (đợt sửa 3, việc mới): mount
           không điều kiện ở tầng viewport — hiện ngay khi có phản ứng đang
-          diễn ra, kèm phương trình + gợi ý tự zoom; tự ẩn khi kết thúc.
-          Nút "Xem gần phản ứng" cũ vẫn giữ nguyên (không xóa).
+          diễn ra, kèm phương trình + gợi ý tự zoom; khi kết thúc thì đổi
+          thành thông báo "Phản ứng đã kết thúc!" kèm kết quả thu gọn và Ở
+          LẠI tới khi người dùng đóng (đợt sửa 3.4 — không tự ẩn sau 4 giây
+          nữa). Nút "Xem gần phản ứng" cũ vẫn giữ nguyên (không xóa).
         */}
         <ReactionInProgressBanner
           active={activeReaction}
@@ -21165,12 +21337,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               setReactionBannerVersion((v) => v + 1);
             }
             if (reactionCompletedNotice) {
-              if (reactionCompletedTimeoutRef.current !== null) {
-                window.clearTimeout(reactionCompletedTimeoutRef.current);
-                reactionCompletedTimeoutRef.current = null;
-              }
               setReactionCompletedNotice(null);
+              onReactionCompletedChangeRef.current?.(null);
             }
+          }}
+          onViewResult={(instanceId) => {
+            // Đợt sửa 3.4, LỖI 4: từ băng-rôn "đã kết thúc" mở thẳng thẻ Kết
+            // Quả Phản Ứng đầy đủ (phương trình + hiện tượng + tỏa nhiệt)
+            // trong bảng thông tin của bình chứa.
+            selectedInstanceIdRef.current = instanceId;
+            onSelectInstanceRef.current(instanceId);
           }}
         />
 
@@ -23960,7 +24136,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
-                  className="md:hidden absolute inset-x-2 bottom-2 safe-bottom z-[45] flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[14px] bg-[#0B192F]/95 border border-sky-400/55 shadow-[0_10px_28px_rgba(0,0,0,0.55)] text-white"
+                  // Đợt sửa 3.4, LỖI 3: thanh thu gọn hiện CẢ trên desktop khi
+                  // đang chọn thiết bị (trước đây `md:hidden` nên desktop
+                  // không thấy thanh này, cũng không thấy nút × bỏ chọn —
+                  // người dùng chỉ chọn được mà không có cách nào bỏ chọn
+                  // bằng chuột). Thanh gọn một hàng, không che nhiều khung 3D.
+                  className="absolute inset-x-2 bottom-2 md:left-3 md:right-auto md:max-w-[520px] safe-bottom z-[45] flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[14px] bg-[#0B192F]/95 border border-sky-400/55 shadow-[0_10px_28px_rgba(0,0,0,0.55)] text-white"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-[15px] leading-none shrink-0">
@@ -23990,10 +24171,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectInstance(null)}
-                      className="w-9 h-9 rounded-[9px] bg-slate-800 border border-white/20 text-slate-200 flex items-center justify-center cursor-pointer active:scale-95"
+                      className="h-9 px-2.5 rounded-[9px] bg-slate-800 hover:bg-slate-700 border border-white/20 text-slate-200 flex items-center justify-center gap-1 cursor-pointer active:scale-95 text-[12px] font-extrabold"
                       aria-label="Bỏ chọn thiết bị"
+                      title="Bỏ chọn thiết bị đang chọn"
                     >
                       <X className="w-4 h-4" />
+                      <span>Bỏ chọn</span>
                     </button>
                   </div>
                 </div>
