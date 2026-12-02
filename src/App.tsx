@@ -1,0 +1,7337 @@
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import {
+  AssetDefinition,
+  EquipmentCategoryId,
+  EquipmentKit,
+  LabScene,
+  SceneInstance,
+  ScienceSubject,
+  TrashedEquipmentItem,
+  VerificationStatus,
+} from './domain/types';
+import {
+  equipmentRepository,
+  kitRepository,
+  environmentRepository,
+  experimentRepository,
+  sceneRepository,
+  PERMANENTLY_REMOVED_ASSET_IDS,
+  registerPermanentlyRemovedAssetIds,
+  getPersistedTrashBinItems,
+  savePersistedTrashBinItems,
+  isAssetInCatalogTrash,
+  isInitialInstanceSuppressedByTrash,
+} from './repositories/CatalogRepository';
+import { isOpticArchetype } from './three-runtime/LaserOptics3D';
+import {
+  TopNavBar,
+  NavSectionId,
+  UserRoleMode,
+  StudentScreenId,
+  HeaderProgressStep,
+} from './components/navigation/TopNavBar';
+import {
+  AssetExplorerPanel,
+  ExplorerTabId,
+} from './components/panels/AssetExplorerPanel';
+import { SceneHierarchyPanel } from './components/panels/SceneHierarchyPanel';
+import { InspectorPanel } from './components/panels/InspectorPanel';
+import { BottomWorkspaceTray } from './components/panels/BottomWorkspaceTray';
+import {
+  LabViewport3D,
+  PhysicalDockTargetSlot,
+  QuickLabActionType,
+  TransformToolMode,
+  ViewportDisplayMode,
+} from './three-runtime/LabViewport3D';
+import { computePascalSimulationMetrics } from './three-runtime/ProceduralLabModels';
+import { computeCopperReactionInfo } from './three-runtime/ChemicalLabModels3D';
+import { MIC_YOKE_LOCAL_Y_M } from './three-runtime/AcousticLab3D';
+import {
+  getStandSlotLocalOffsetM,
+  parseDynStandSlotIndex,
+} from './three-runtime/DynamometerStb3D';
+import { generateRandomMysteryMassG } from './three-runtime/RobervalBalance3D';
+import {
+  HOACHAT_BY_ARCHETYPE,
+  HOACHAT_BY_ID,
+  HoachatChemicalId,
+  isHoachatBottleArchetype,
+  isHoachatLiquidArchetype,
+  isHoachatSolidArchetype,
+} from './three-runtime/hoachat/hoachatData';
+import {
+  LIQUID_REACTIONS,
+  NO_REACTION_MESSAGE,
+  TUBE_REACTIONS,
+  resolveLiquidReaction,
+  resolveTubeReaction,
+  type LiquidReactionId,
+  type TubeLiquidId,
+  type TubeReactionId,
+  type TubeSolidId,
+} from './three-runtime/hoachat/reactionSimulator';
+import {
+  ASSUMED_DEFAULTS as MOMENLUC_ASSUMED_DEFAULTS,
+  DEFAULT_VISUAL_LAYERS as MOMENLUC_DEFAULT_VISUAL_LAYERS,
+  createInitialMomentWeights,
+} from './three-runtime/momenluc/momenlucSpec';
+
+function computeVesselChemReaction(
+  solidType: TubeSolidId | undefined,
+  secondSolidType: TubeSolidId | undefined,
+  liquidSubstance: TubeLiquidId,
+  liquidLevelMl: number | undefined,
+  heated = false,
+): TubeReactionId {
+  return resolveTubeReaction(
+    solidType ?? 'none',
+    secondSolidType ?? 'none',
+    liquidSubstance,
+    liquidLevelMl ?? 0,
+    heated,
+  ).reaction;
+}
+
+function getSourceLiquidSubstanceForArch(
+  arch: string | undefined,
+  fallback?: SceneInstance['instanceState']['liquidSubstance'],
+): SceneInstance['instanceState']['liquidSubstance'] {
+  if (arch === 'reagent-bottle-agno3-400') return 'agno3';
+  if (arch === 'reagent-bottle-naoh-400') return 'naoh';
+  if (arch === 'chemical-bottle-cuso4') return 'cuso4';
+  if (arch === 'chemical-bottle-br2') return 'br2';
+  if (arch === 'chemical-bottle-hcl') return 'hcl';
+  return fallback ?? 'water';
+}
+import { GovernanceOverviewModal } from './components/modals/GovernanceOverviewModal';
+import {
+  StudentHomeDashboardView,
+  StudentPersonalProjectsView,
+  PersonalLabProject,
+  DEFAULT_PERSONAL_LAB_PROJECTS,
+  formatExactSaveDateTime,
+} from './components/student/StudentHomeView';
+import { ScienceInLifeHubView } from './components/student/ScienceInLifeHubView';
+import {
+  ScienceInLifeProject,
+  DEFAULT_SCIENCE_IN_LIFE_PROJECTS,
+  SCIENCE_IN_LIFE_STORAGE_KEY,
+  SCIENCE_IN_LIFE_DELETED_DEFAULTS_KEY,
+  mergeBuiltInScienceInLifeProjects,
+} from './services/scienceInLifeValidator';
+import { StudentEquipmentSidebar } from './components/student/StudentEquipmentSidebar';
+import { StudentGuidedStepNumber } from './components/student/StudentGuidedStepPanel';
+import { StudentBottomPanelsRow } from './components/student/StudentBottomPanelsRow';
+import {
+  StudentKitsView,
+  StudentHelpModal,
+  StudentVideoGuideModal,
+  StudentEquipmentDetailModal,
+} from './components/student/StudentModalsAndSubViews';
+import { StudentAiEquipmentDesignerView } from './components/student/StudentAiEquipmentDesignerView';
+import { HtmlModuleImporterModal } from './components/modals/HtmlModuleImporterModal';
+import {
+  EquipmentPreviewPanel,
+  EquipmentRealPhotoUpdaterModal,
+} from './components/common/EquipmentPreviewPanel';
+import { equipmentImagePreviewController } from './three-runtime/EquipmentImagePreviewController';
+import { htmlEquipmentModuleRegistry } from './three-runtime/HtmlEquipmentModuleRegistry';
+import { openLabAssetLoader } from './three-runtime/AssetLoader';
+import { labSoundEngine } from './three-runtime/LabSoundEngine';
+import { exportProjectToPptx } from './services/projectPptxExporter';
+import { EquipmentThumbnailSvg } from './components/common/EquipmentThumbnailSvg';
+import { NeuralDeviceNetworkModal } from './components/modals/NeuralDeviceNetworkModal';
+import { TrashBinModal } from './components/modals/TrashBinModal';
+import { neuralConnectionEngine } from './domain/neuralConnectionEngine';
+import {
+  ChevronRight,
+  Save,
+  Clock,
+  FolderOpen,
+  ArrowLeft,
+  Eraser,
+  Check,
+  Home,
+  Wrench,
+  Plus,
+  Search,
+  X,
+  Sliders,
+  Sparkles,
+} from 'lucide-react';
+
+interface ToastNotification {
+  id: string;
+  message: string;
+  tone: 'info' | 'success' | 'warning' | 'error';
+}
+
+export default function App() {
+  // 0. User Role, Theme, Guide Visibility & Student Screen State
+  const [userRole, setUserRole] = useState<UserRoleMode>('student');
+  const [studentScreen, setStudentScreen] =
+    useState<StudentScreenId>('home');
+  const [studentGuidedStep, setStudentGuidedStep] =
+    useState<StudentGuidedStepNumber>(1);
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
+  const [isStudentGuideOpen, setIsStudentGuideOpen] = useState<boolean>(false);
+  const [showStudentHelpModal, setShowStudentHelpModal] = useState<boolean>(false);
+  const [showVideoGuideModal, setShowVideoGuideModal] = useState<boolean>(false);
+  const [showHtmlModuleImporterModal, setShowHtmlModuleImporterModal] =
+    useState<boolean>(false);
+  const [htmlUpdaterTargetAsset, setHtmlUpdaterTargetAsset] =
+    useState<AssetDefinition | null>(null);
+  const [initialImportHtmlData, setInitialImportHtmlData] = useState<{
+    content: string;
+    fileName: string;
+  } | null>(null);
+  const [moduleRegistryRevision, setModuleRegistryRevision] = useState<number>(0);
+  const [studentDetailModalAsset, setStudentDetailModalAsset] =
+    useState<AssetDefinition | null>(null);
+  const [detailModalEditMode, setDetailModalEditMode] = useState<boolean>(false);
+  const [photoUpdaterTargetAsset, setPhotoUpdaterTargetAsset] =
+    useState<AssetDefinition | null>(null);
+
+  // Trạng thái Trợ lý Nơ-ron Thần kinh (Bật/Tắt hướng dẫn thao tác & tia liên kết 3D)
+  const [isNeuralGuideEnabled, setIsNeuralGuideEnabled] = useState<boolean>(
+    () => neuralConnectionEngine.isGuideEnabled,
+  );
+  const [showNeuralNetworkModal, setShowNeuralNetworkModal] =
+    useState<boolean>(false);
+  const [neuralModalTargetDeviceId, setNeuralModalTargetDeviceId] = useState<
+    string | null
+  >(null);
+
+  useEffect(() => {
+    const handleOpenNeural = (e?: Event) => {
+      const customEv = e as CustomEvent<{ deviceId?: string }>;
+      if (customEv?.detail?.deviceId) {
+        setNeuralModalTargetDeviceId(customEv.detail.deviceId);
+      } else {
+        setNeuralModalTargetDeviceId(null);
+      }
+      setShowNeuralNetworkModal(true);
+    };
+    const handleSyncGuideToggle = (e?: Event) => {
+      const customEv = e as CustomEvent<{ enabled?: boolean }>;
+      if (typeof customEv?.detail?.enabled === 'boolean') {
+        setIsNeuralGuideEnabled(customEv.detail.enabled);
+      }
+    };
+    window.addEventListener('openlab:open-neural-modal', handleOpenNeural);
+    window.addEventListener('openlab:neural-guide-toggle', handleSyncGuideToggle);
+    return () => {
+      window.removeEventListener('openlab:open-neural-modal', handleOpenNeural);
+      window.removeEventListener('openlab:neural-guide-toggle', handleSyncGuideToggle);
+    };
+  }, []);
+
+  // Danh sách dự án cá nhân bên trong mục "Phòng thí nghiệm 3D" (lưu vào localStorage)
+  const [personalProjects, setPersonalProjects] = useState<
+    PersonalLabProject[]
+  >(() => {
+    if (typeof window === 'undefined') return DEFAULT_PERSONAL_LAB_PROJECTS;
+    try {
+      const raw = window.localStorage.getItem('ol3d_personal_lab_projects_v2');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore storage error
+    }
+    return DEFAULT_PERSONAL_LAB_PROJECTS;
+  });
+  const [activePersonalProject, setActivePersonalProject] =
+    useState<PersonalLabProject | null>(null);
+  const [draftProjectName, setDraftProjectName] = useState<string>('');
+  const [isProjectNameConfirmed, setIsProjectNameConfirmed] =
+    useState<boolean>(false);
+  const [lastSavedProjectTime, setLastSavedProjectTime] = useState<string>('');
+  const projectNameInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        'ol3d_personal_lab_projects_v2',
+        JSON.stringify(personalProjects),
+      );
+    } catch {
+      // Ignore storage quota error
+    }
+  }, [personalProjects]);
+
+  // Danh sách dự án phân khu "Khoa học trong đời sống" (lưu vào localStorage)
+  const [scienceInLifeProjects, setScienceInLifeProjects] = useState<
+    ScienceInLifeProject[]
+  >(() => {
+    if (typeof window === 'undefined') return DEFAULT_SCIENCE_IN_LIFE_PROJECTS;
+    try {
+      const deletedRaw = window.localStorage.getItem(
+        SCIENCE_IN_LIFE_DELETED_DEFAULTS_KEY,
+      );
+      const deletedDefaultIds: string[] = deletedRaw
+        ? JSON.parse(deletedRaw)
+        : [];
+      const raw = window.localStorage.getItem(SCIENCE_IN_LIFE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return mergeBuiltInScienceInLifeProjects(
+            parsed as ScienceInLifeProject[],
+            Array.isArray(deletedDefaultIds) ? deletedDefaultIds : [],
+          );
+        }
+      }
+    } catch {
+      // Ignore storage read error
+    }
+    return DEFAULT_SCIENCE_IN_LIFE_PROJECTS;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        SCIENCE_IN_LIFE_STORAGE_KEY,
+        JSON.stringify(scienceInLifeProjects),
+      );
+    } catch {
+      // Ignore storage quota error
+    }
+  }, [scienceInLifeProjects]);
+
+  // Tự động đồng bộ khi các module từ thư viện ổ cứng C:\Users\ltlie\Documents\libraries3DLab được nạp/cập nhật
+  useEffect(() => {
+    const unsub = htmlEquipmentModuleRegistry.subscribe(() => {
+      openLabAssetLoader.clearAllCache();
+      setModuleRegistryRevision((r) => r + 1);
+      setScene((prev) => ({
+        ...prev,
+        sceneRevision: prev.sceneRevision + 1,
+      }));
+    });
+    return unsub;
+  }, []);
+
+  // Student Experiment Measurement Data for "Bảng kết quả"
+  const [measuredMassG, setMeasuredMassG] = useState<number | null>(null);
+  const [initialVolumeCm3, setInitialVolumeCm3] = useState<number>(50.0);
+  const [finalVolumeCm3, setFinalVolumeCm3] = useState<number | null>(null);
+
+  const objectVolumeCm3 = useMemo(() => {
+    if (finalVolumeCm3 === null) return null;
+    return Number((finalVolumeCm3 - initialVolumeCm3).toFixed(1));
+  }, [finalVolumeCm3, initialVolumeCm3]);
+
+  const densityGCm3 = useMemo(() => {
+    if (
+      measuredMassG !== null &&
+      objectVolumeCm3 !== null &&
+      objectVolumeCm3 > 0 &&
+      studentGuidedStep >= 4
+    ) {
+      return Number((measuredMassG / objectVolumeCm3).toFixed(2));
+    }
+    if (measuredMassG !== null && objectVolumeCm3 !== null && objectVolumeCm3 > 0) {
+      return Number((measuredMassG / objectVolumeCm3).toFixed(2));
+    }
+    return null;
+  }, [measuredMassG, objectVolumeCm3, studentGuidedStep]);
+
+  // Map 5 right-panel steps to the 4 header progress steps
+  const headerProgressStep: HeaderProgressStep = useMemo(() => {
+    if (studentGuidedStep === 1) return 1;
+    if (studentGuidedStep === 2) return 2;
+    if (studentGuidedStep === 3 || studentGuidedStep === 4) return 3;
+    return 4;
+  }, [studentGuidedStep]);
+
+  // 1. Catalog Filter & Selection State + Recent Searches (5 most recent queries)
+  const [activeNavSection, setActiveNavSection] =
+    useState<NavSectionId>('lab-workspace');
+  const [explorerTab, setExplorerTab] = useState<ExplorerTabId>('equipment');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    const defaultRecent = [
+      'Bình cấp nước',
+      'Cân điện tử',
+      'Ống đong 100 ml',
+      'Kính hiển vi',
+      'Lực kế 5 N',
+    ];
+    const removedSearchTerms = new Set([
+      'đèn laser',
+      'lăng kính',
+      'thấu kính',
+      'đồng hồ đa năng',
+      'bát sứ',
+      'bộ chưng cất',
+    ]);
+    if (typeof window === 'undefined') return defaultRecent;
+    try {
+      const saved = window.localStorage.getItem(
+        'ol3d_recent_equipment_searches_v1',
+      );
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const filtered = parsed
+            .filter(
+              (item): item is string =>
+                typeof item === 'string' &&
+                item.trim().length > 0 &&
+                !removedSearchTerms.has(item.trim().toLowerCase()),
+            )
+            .slice(0, 5);
+          if (filtered.length > 0) return filtered;
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return defaultRecent;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        'ol3d_recent_equipment_searches_v1',
+        JSON.stringify(recentSearches.slice(0, 5)),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [recentSearches]);
+
+  const handleRecordRecentSearch = useCallback((rawTerm: string) => {
+    const term = rawTerm.trim();
+    if (!term) return;
+    setRecentSearches((prev) => {
+      const deduplicated = prev.filter(
+        (existing) => existing.toLowerCase() !== term.toLowerCase(),
+      );
+      return [term, ...deduplicated].slice(0, 5);
+    });
+  }, []);
+
+  const handleSelectRecentSearch = useCallback(
+    (term: string) => {
+      setSearchQuery(term);
+      handleRecordRecentSearch(term);
+      setExplorerTab('equipment');
+      setIsExplorerCollapsed(false);
+      // Nếu khớp chính xác với một thiết bị, ghim luôn thẻ preview để người dùng thấy ảnh & thông số ngay
+      const q = term.trim().toLowerCase();
+      const matched = equipmentRepository
+        .list()
+        .find(
+          (a) =>
+            a.name.vi.toLowerCase().includes(q) ||
+            a.assetId.toLowerCase() === q,
+        );
+      if (matched) {
+        setSelectedCatalogAssetId(matched.assetId);
+        equipmentImagePreviewController.preview(matched.assetId, 'pinned');
+      }
+    },
+    [handleRecordRecentSearch],
+  );
+
+  const handleRemoveRecentSearch = useCallback((termToRemove: string) => {
+    setRecentSearches((prev) =>
+      prev.filter(
+        (item) => item.toLowerCase() !== termToRemove.trim().toLowerCase(),
+      ),
+    );
+  }, []);
+
+  const handleClearRecentSearches = useCallback(() => {
+    setRecentSearches([]);
+  }, []);
+
+  const [selectedSubject, setSelectedSubject] = useState<ScienceSubject | 'all'>(
+    'all',
+  );
+  const [selectedCategory, setSelectedCategory] = useState<
+    EquipmentCategoryId | 'all'
+  >('all');
+  const [selectedVerification, setSelectedVerification] = useState<
+    VerificationStatus | 'all'
+  >('all');
+  const [selectedFormat, setSelectedFormat] = useState<
+    'all' | 'GLB' | 'glTF' | 'PROCEDURAL_PBR'
+  >('all');
+  const [selectedCatalogAssetId, setSelectedCatalogAssetId] = useState<
+    string | null
+  >('OL3D-EQP-BAL-0001');
+
+  // 2. Scene Workspace State
+  const [scene, setScene] = useState<LabScene>(() =>
+    sceneRepository.getInitialScene(),
+  );
+  const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(
+    null,
+  );
+  const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
+
+  // 3. 3D Viewport Tool & Layer State
+  const [toolMode, setToolMode] = useState<TransformToolMode>('translate');
+  const [viewMode, setViewMode] = useState<ViewportDisplayMode>('lab-scene');
+  const [showGrid, setShowGrid] = useState<boolean>(false);
+  const [showAxes, setShowAxes] = useState<boolean>(false);
+  const [showLabels, setShowLabels] = useState<boolean>(true);
+  const [showDimensions, setShowDimensions] = useState<boolean>(false);
+  const [showDetailedGuides, setShowDetailedGuides] = useState<boolean>(false);
+  const [isExplorerCollapsed, setIsExplorerCollapsed] = useState<boolean>(true);
+  const [isRightPanelCollapsed, setIsRightPanelCollapsed] =
+    useState<boolean>(true);
+  const [isViewportFullscreen, setIsViewportFullscreen] =
+    useState<boolean>(false);
+  const [isLabInfoBarsVisible, setIsLabInfoBarsVisible] =
+    useState<boolean>(false);
+
+  // Mặc định thu gọn các thanh thông tin để ưu tiên không gian phòng thí nghiệm 3D; chỉ mở khi người dùng bấm Hiện
+  useEffect(() => {
+    const getBand = (w: number): 'phone' | 'narrow' | 'wide' => {
+      if (w < 768) return 'phone';
+      if (w < 1200) return 'narrow';
+      return 'wide';
+    };
+
+    let lastBand = getBand(window.innerWidth);
+
+    const applyResponsivePanels = (band: 'phone' | 'narrow' | 'wide') => {
+      if (band === 'phone') {
+        setIsStudentGuideOpen(false);
+        setIsRightPanelCollapsed(true);
+        setIsExplorerCollapsed(true);
+      } else if (band === 'narrow') {
+        setIsStudentGuideOpen(false);
+        setIsRightPanelCollapsed(true);
+      } else {
+        setIsStudentGuideOpen(false);
+      }
+    };
+
+    applyResponsivePanels(lastBand);
+
+    const handleResize = () => {
+      const nextBand = getBand(window.innerWidth);
+      if (nextBand !== lastBand) {
+        lastBand = nextBand;
+        applyResponsivePanels(nextBand);
+      }
+    };
+
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const handleToggleLibrarySidebar = useCallback(() => {
+    setIsExplorerCollapsed((prev) => {
+      const nextCollapsed = !prev;
+      if (
+        !nextCollapsed &&
+        typeof window !== 'undefined' &&
+        window.innerWidth < 768
+      ) {
+        setIsStudentGuideOpen(false);
+      }
+      return nextCollapsed;
+    });
+  }, []);
+
+  const handleToggleStudentGuide = useCallback(() => {
+    setIsStudentGuideOpen((prev) => {
+      const nextOpen = !prev;
+      if (
+        nextOpen &&
+        typeof window !== 'undefined' &&
+        window.innerWidth < 768
+      ) {
+        setIsExplorerCollapsed(true);
+      }
+      return nextOpen;
+    });
+  }, []);
+
+  // 4. Governance / Overview Modal State
+  const [governanceModalMode, setGovernanceModalMode] = useState<
+    'overview' | 'governance' | null
+  >(null);
+  const [recentLogs, setRecentLogs] = useState<
+    Array<{ id: string; text: string; time: string }>
+  >([
+    {
+      id: 'log-init',
+      text: 'Khởi tạo bàn gỗ thí nghiệm: Đo khối lượng riêng của vật rắn (5 thiết bị chuẩn).',
+      time: 'Phiên hiện tại',
+    },
+  ]);
+
+  const notify = useCallback(
+    (message: string, _tone: ToastNotification['tone'] = 'info') => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setRecentLogs((prev) => [
+        {
+          id,
+          text: message,
+          time: new Date().toLocaleTimeString('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          }),
+        },
+        ...prev.slice(0, 19),
+      ]);
+    },
+    [],
+  );
+
+  // Phím tắt Alt + N toàn cục để Bật/Tắt Trợ lý Nơ-ron Thần kinh
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        (e.altKey && (e.key === 'n' || e.key === 'N')) ||
+        (e.ctrlKey && e.shiftKey && (e.key === 'n' || e.key === 'N'))
+      ) {
+        e.preventDefault();
+        const next = neuralConnectionEngine.toggleGuideEnabled();
+        setIsNeuralGuideEnabled(next);
+        notify(
+          next
+            ? '🧠 Trợ lý Nơ-ron: ĐÃ BẬT (Hiện tia liên kết 3D & hướng dẫn thao tác)'
+            : '🧠 Trợ lý Nơ-ron: ĐÃ TẮT (Chế độ tự do / Đánh giá thi)',
+          next ? 'success' : 'info',
+        );
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [notify]);
+
+  // Toggle Fullscreen for 3D Experiment Viewport (combines workspace expansion + browser fullscreen if permitted)
+  const handleToggleViewportFullscreen = useCallback(() => {
+    setIsViewportFullscreen((prev) => {
+      const next = !prev;
+      if (next) {
+        setIsStudentGuideOpen(false);
+        setIsExplorerCollapsed(true);
+        try {
+          if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          }
+        } catch {
+          // Ignore iframe fullscreen restrictions
+        }
+      } else {
+        setIsExplorerCollapsed(false);
+        try {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
+        } catch {
+          // Ignore
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  // Danh sách ID thiết bị đã bị người dùng xóa vĩnh viễn khỏi hệ thống (đồng bộ LocalStorage + File máy chủ)
+  const [deletedCatalogAssetIds, setDeletedCatalogAssetIds] = useState<
+    string[]
+  >(() => {
+    const merged = new Set<string>(PERMANENTLY_REMOVED_ASSET_IDS);
+    if (typeof window !== 'undefined') {
+      for (const key of [
+        'ol3d_deleted_catalog_assets_v1',
+        'ol3d_permanently_deleted_equipment_v1',
+      ]) {
+        try {
+          const raw = window.localStorage.getItem(key);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              for (const id of parsed) {
+                if (typeof id === 'string' && id.trim()) {
+                  merged.add(id.trim());
+                }
+              }
+            }
+          }
+        } catch {
+          // Ignore storage error
+        }
+      }
+    }
+    const list = Array.from(merged);
+    registerPermanentlyRemovedAssetIds(list);
+    return list;
+  });
+
+  useEffect(() => {
+    registerPermanentlyRemovedAssetIds(deletedCatalogAssetIds);
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        'ol3d_deleted_catalog_assets_v1',
+        JSON.stringify(deletedCatalogAssetIds),
+      );
+      window.localStorage.setItem(
+        'ol3d_permanently_deleted_equipment_v1',
+        JSON.stringify(deletedCatalogAssetIds),
+      );
+    } catch {
+      // Ignore storage error
+    }
+  }, [deletedCatalogAssetIds]);
+
+  // Đồng bộ 2 chiều danh sách thiết bị đã xóa vĩnh viễn với máy chủ (lưu vào src/data/permanentlyDeletedAssets.json)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let cancelled = false;
+    fetch('/api/catalog/deleted-assets')
+      .then((res) => {
+        const ct = res.headers.get('content-type') || '';
+        return res.ok && ct.includes('application/json') ? res.json() : null;
+      })
+      .then((data) => {
+        if (cancelled || !data) return;
+        const serverIds: string[] = Array.isArray(data.deletedAssetIds)
+          ? data.deletedAssetIds.filter(
+              (id: unknown): id is string =>
+                typeof id === 'string' && id.trim() !== '',
+            )
+          : [];
+        setDeletedCatalogAssetIds((prev) => {
+          const combined = Array.from(new Set([...prev, ...serverIds]));
+          registerPermanentlyRemovedAssetIds(combined);
+          if (combined.length > serverIds.length) {
+            void fetch('/api/catalog/deleted-assets', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ assetIds: combined }),
+            }).catch(() => {});
+          }
+          if (combined.length === prev.length) return prev;
+          return combined;
+        });
+        if (serverIds.length > 0) {
+          const serverSet = new Set(serverIds);
+          setModuleRegistryRevision((r) => r + 1);
+          setScene((prevScene) => {
+            const remaining = prevScene.instances.filter(
+              (inst) => !serverSet.has(inst.assetId),
+            );
+            if (remaining.length === prevScene.instances.length) {
+              return prevScene;
+            }
+            return {
+              ...prevScene,
+              sceneRevision: prevScene.sceneRevision + 1,
+              instances: remaining,
+            };
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Thùng rác bền vững (Persistent Trash Bin): lưu LocalStorage + đồng bộ File máy chủ
+  const [trashedItems, setTrashedItems] = useState<TrashedEquipmentItem[]>(() =>
+    getPersistedTrashBinItems(),
+  );
+  const [showTrashBinModal, setShowTrashBinModal] = useState<boolean>(false);
+
+  // Đồng bộ 2 chiều Thùng rác với máy chủ (src/data/trashedEquipment.json)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let cancelled = false;
+    fetch('/api/catalog/trash-bin')
+      .then((res) => {
+        const ct = res.headers.get('content-type') || '';
+        return res.ok && ct.includes('application/json') ? res.json() : null;
+      })
+      .then((data) => {
+        const rawList =
+          data && Array.isArray(data.trashedItems)
+            ? data.trashedItems
+            : data && Array.isArray(data.items)
+              ? data.items
+              : null;
+        if (cancelled || !rawList) return;
+        const serverItems = rawList.filter(
+          (item: unknown): item is TrashedEquipmentItem =>
+            Boolean(
+              item &&
+                typeof item === 'object' &&
+                typeof (item as TrashedEquipmentItem).trashId === 'string' &&
+                typeof (item as TrashedEquipmentItem).assetId === 'string' &&
+                !PERMANENTLY_REMOVED_ASSET_IDS.has(
+                  (item as TrashedEquipmentItem).assetId,
+                ),
+            ),
+        );
+        setTrashedItems((prev) => {
+          const byId = new Map<string, TrashedEquipmentItem>();
+          for (const item of [...serverItems, ...prev]) {
+            if (!PERMANENTLY_REMOVED_ASSET_IDS.has(item.assetId)) {
+              byId.set(item.trashId, item);
+            }
+          }
+          const merged = Array.from(byId.values()).sort((a, b) =>
+            b.deletedAt.localeCompare(a.deletedAt),
+          );
+          savePersistedTrashBinItems(merged, merged.length > serverItems.length);
+          return merged;
+        });
+        setModuleRegistryRevision((r) => r + 1);
+        setScene((prevScene) => {
+          const remaining = prevScene.instances.filter(
+            (inst) =>
+              !PERMANENTLY_REMOVED_ASSET_IDS.has(inst.assetId) &&
+              !isInitialInstanceSuppressedByTrash(inst.instanceId, inst.assetId),
+          );
+          if (remaining.length === prevScene.instances.length) return prevScene;
+          return {
+            ...prevScene,
+            sceneRevision: prevScene.sceneRevision + 1,
+            instances: remaining,
+          };
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const deletedCatalogAssetIdsSet = useMemo(
+    () => new Set(deletedCatalogAssetIds),
+    [deletedCatalogAssetIds],
+  );
+
+  // Repository queries (refreshes automatically when new .html modules are registered or assets are trashed/deleted)
+  const allAssets = useMemo(
+    () =>
+      equipmentRepository
+        .list()
+        .filter(
+          (asset) =>
+            !deletedCatalogAssetIdsSet.has(asset.assetId) &&
+            !isAssetInCatalogTrash(asset.assetId),
+        ),
+    [moduleRegistryRevision, deletedCatalogAssetIdsSet, trashedItems],
+  );
+  const assetsMap = useMemo(() => {
+    const map = new Map<string, AssetDefinition>();
+    equipmentRepository
+      .list()
+      .filter(
+        (a) =>
+          !deletedCatalogAssetIdsSet.has(a.assetId) &&
+          !isAssetInCatalogTrash(a.assetId),
+      )
+      .forEach((a) => map.set(a.assetId, a));
+    return map;
+  }, [moduleRegistryRevision, deletedCatalogAssetIdsSet, trashedItems]);
+
+  // Hộp thoại xác nhận xóa vĩnh viễn dụng cụ
+  const [pendingDeleteAsset, setPendingDeleteAsset] =
+    useState<AssetDefinition | null>(null);
+
+  // Cửa sổ Kho Thiết Bị Dùng Chung Toàn Cục (`openlab_global_equipment`) dùng chung cho mọi dự án
+  const [showGlobalEquipmentModal, setShowGlobalEquipmentModal] =
+    useState<boolean>(false);
+  const [globalEquipmentSearch, setGlobalEquipmentSearch] =
+    useState<string>('');
+  const [globalEquipmentFilterTab, setGlobalEquipmentFilterTab] = useState<
+    'custom-only' | 'all'
+  >('custom-only');
+
+  const executePermanentDeleteCatalogAsset = useCallback(
+    (asset: AssetDefinition) => {
+      // 1. Xóa khỏi mảng dữ liệu đang lưu trữ (equipmentRepository + htmlEquipmentModuleRegistry + server disk)
+      equipmentRepository.deleteById(asset.assetId);
+      openLabAssetLoader.invalidateAssetCache(asset.assetId);
+      equipmentImagePreviewController.hide('close');
+
+      // 2. Xóa vĩnh viễn khỏi LocalStorage & đồng bộ lên Server để sau mọi lần Restart/Reset/Update không bao giờ xuất hiện lại
+      setDeletedCatalogAssetIds((prev) => {
+        const next = prev.includes(asset.assetId)
+          ? prev
+          : [...prev, asset.assetId];
+        registerPermanentlyRemovedAssetIds(next);
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(
+              'ol3d_deleted_catalog_assets_v1',
+              JSON.stringify(next),
+            );
+            window.localStorage.setItem(
+              'ol3d_permanently_deleted_equipment_v1',
+              JSON.stringify(next),
+            );
+          } catch {
+            // Ignore storage error
+          }
+          void fetch('/api/catalog/deleted-assets', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ assetId: asset.assetId, assetIds: next }),
+          }).catch(() => {});
+        }
+        return next;
+      });
+
+      // Đồng thời dọn sạch mọi mục có cùng assetId khỏi Thùng rác
+      setTrashedItems((prev) => {
+        const remaining = prev.filter((item) => item.assetId !== asset.assetId);
+        savePersistedTrashBinItems(remaining, true);
+        return remaining;
+      });
+
+      // 3. Cập nhật giao diện lập tức (DOM Update) và gỡ khỏi bàn thí nghiệm 3D nếu đang đặt trên bàn
+      const removedInstanceIds = new Set(
+        scene.instances
+          .filter((inst) => inst.assetId === asset.assetId)
+          .map((inst) => inst.instanceId),
+      );
+      setModuleRegistryRevision((r) => r + 1);
+      setScene((prev) => {
+        const remaining = prev.instances
+          .filter((inst) => inst.assetId !== asset.assetId)
+          .map((item) =>
+            item.instanceState.attachedToInstanceId &&
+            removedInstanceIds.has(item.instanceState.attachedToInstanceId)
+              ? {
+                  ...item,
+                  transform: {
+                    ...item.transform,
+                    positionM: [
+                      item.transform.positionM[0],
+                      0,
+                      item.transform.positionM[2],
+                    ] as [number, number, number],
+                  },
+                  instanceState: {
+                    ...item.instanceState,
+                    attachedToInstanceId: null,
+                    attachmentSlot: 'bench' as const,
+                    attachedLocalOffset: null,
+                  },
+                }
+              : item,
+          );
+        if (remaining.length === prev.instances.length) return prev;
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: remaining,
+        };
+      });
+      if (selectedInstanceId && removedInstanceIds.has(selectedInstanceId)) {
+        setSelectedInstanceId(null);
+      }
+      if (selectedCatalogAssetId === asset.assetId) {
+        const nextRemaining = allAssets.find(
+          (a) => a.assetId !== asset.assetId,
+        );
+        setSelectedCatalogAssetId(nextRemaining?.assetId ?? null);
+      }
+      setStudentDetailModalAsset((prev) =>
+        prev?.assetId === asset.assetId ? null : prev,
+      );
+      setPhotoUpdaterTargetAsset((prev) =>
+        prev?.assetId === asset.assetId ? null : prev,
+      );
+      setHtmlUpdaterTargetAsset((prev) =>
+        prev?.assetId === asset.assetId ? null : prev,
+      );
+      setPendingDeleteAsset(null);
+      labSoundEngine.play('ui-click', 0.8);
+      notify(
+        `Đã xóa vĩnh viễn dụng cụ "${asset.name.vi}" khỏi hệ thống (không bao giờ xuất hiện lại sau Restart, Reset hay Update).`,
+        'info',
+      );
+    },
+    [allAssets, notify, scene.instances, selectedCatalogAssetId, selectedInstanceId],
+  );
+
+  // Khi nhấn nút xóa trên thẻ dụng cụ ở danh mục: mở hộp thoại xác nhận xóa vĩnh viễn khỏi hệ thống
+  const handleDeleteCatalogAsset = useCallback((asset: AssetDefinition) => {
+    equipmentImagePreviewController.hide('close');
+    setPendingDeleteAsset(asset);
+  }, []);
+
+  // Khôi phục 1 thiết bị từ Thùng rác
+  const handleRestoreTrashedItem = useCallback(
+    (trashId: string) => {
+      const target = trashedItems.find((item) => item.trashId === trashId);
+      if (!target) return;
+      const nextTrash = trashedItems.filter((item) => item.trashId !== trashId);
+      savePersistedTrashBinItems(nextTrash, true);
+      setTrashedItems(nextTrash);
+      setModuleRegistryRevision((r) => r + 1);
+
+      if (target.instanceSnapshot) {
+        const snapshot = JSON.parse(
+          JSON.stringify(target.instanceSnapshot),
+        ) as SceneInstance;
+        setScene((prev) => {
+          const idExists = prev.instances.some(
+            (i) => i.instanceId === snapshot.instanceId,
+          );
+          const parentExists = snapshot.instanceState.attachedToInstanceId
+            ? prev.instances.some(
+                (i) => i.instanceId === snapshot.instanceState.attachedToInstanceId,
+              )
+            : false;
+          const restoredInstance: SceneInstance = {
+            ...snapshot,
+            instanceId: idExists
+              ? `${snapshot.instanceId}-r${Date.now().toString(36).slice(-4)}`
+              : snapshot.instanceId,
+            visible: true,
+            instanceState: {
+              ...snapshot.instanceState,
+              attachedToInstanceId: parentExists
+                ? snapshot.instanceState.attachedToInstanceId
+                : null,
+              attachmentSlot: parentExists
+                ? snapshot.instanceState.attachmentSlot
+                : 'bench',
+              attachedLocalOffset: parentExists
+                ? snapshot.instanceState.attachedLocalOffset ?? null
+                : null,
+            },
+          };
+          return {
+            ...prev,
+            sceneRevision: prev.sceneRevision + 1,
+            updatedAt: new Date().toISOString(),
+            instances: [...prev.instances, restoredInstance],
+          };
+        });
+      }
+
+      labSoundEngine.play('ui-toggle', 0.85);
+      notify(
+        `Đã khôi phục "${target.nameVi}" trở lại phòng thí nghiệm OpenLab.`,
+        'success',
+      );
+    },
+    [trashedItems, notify],
+  );
+
+  // Khôi phục toàn bộ thiết bị trong Thùng rác
+  const handleRestoreAllTrashedItems = useCallback(() => {
+    if (trashedItems.length === 0) return;
+    const snapshots = trashedItems
+      .map((item) => item.instanceSnapshot)
+      .filter((s): s is SceneInstance => Boolean(s));
+    const count = trashedItems.length;
+    savePersistedTrashBinItems([], true);
+    setTrashedItems([]);
+    setModuleRegistryRevision((r) => r + 1);
+
+    if (snapshots.length > 0) {
+      setScene((prev) => {
+        const existingIds = new Set(prev.instances.map((i) => i.instanceId));
+        const restoredList: SceneInstance[] = [];
+        for (const rawSnap of snapshots) {
+          const snap = JSON.parse(JSON.stringify(rawSnap)) as SceneInstance;
+          const nextId = existingIds.has(snap.instanceId)
+            ? `${snap.instanceId}-r${Math.random().toString(36).slice(2, 6)}`
+            : snap.instanceId;
+          existingIds.add(nextId);
+          restoredList.push({
+            ...snap,
+            instanceId: nextId,
+            visible: true,
+            instanceState: {
+              ...snap.instanceState,
+              attachedToInstanceId: null,
+              attachmentSlot: 'bench',
+              attachedLocalOffset: null,
+            },
+          });
+        }
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          updatedAt: new Date().toISOString(),
+          instances: [...prev.instances, ...restoredList],
+        };
+      });
+    }
+
+    labSoundEngine.play('step-complete', 0.85);
+    notify(
+      `Đã khôi phục toàn bộ ${count} thiết bị từ Thùng rác trở lại OpenLab.`,
+      'success',
+    );
+  }, [trashedItems, notify]);
+
+  // Xóa vĩnh viễn 1 thiết bị từ Thùng rác (không bao giờ xuất hiện lại kể cả sau Restart, Reset hay Update)
+  const handlePermanentDeleteTrashedItem = useCallback(
+    (trashId: string) => {
+      const target = trashedItems.find((item) => item.trashId === trashId);
+      if (!target) return;
+
+      equipmentRepository.deleteById(target.assetId);
+      openLabAssetLoader.invalidateAssetCache(target.assetId);
+      equipmentImagePreviewController.hide('close');
+
+      setDeletedCatalogAssetIds((prev) => {
+        const next = prev.includes(target.assetId)
+          ? prev
+          : [...prev, target.assetId];
+        registerPermanentlyRemovedAssetIds(next);
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(
+              'ol3d_deleted_catalog_assets_v1',
+              JSON.stringify(next),
+            );
+            window.localStorage.setItem(
+              'ol3d_permanently_deleted_equipment_v1',
+              JSON.stringify(next),
+            );
+          } catch {
+            // Ignore storage error
+          }
+          void fetch('/api/catalog/deleted-assets', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ assetId: target.assetId, assetIds: next }),
+          }).catch(() => {});
+        }
+        return next;
+      });
+
+      setTrashedItems((prev) => {
+        const remaining = prev.filter(
+          (item) =>
+            item.trashId !== trashId && item.assetId !== target.assetId,
+        );
+        savePersistedTrashBinItems(remaining, true);
+        return remaining;
+      });
+
+      setScene((prev) => {
+        const remaining = prev.instances.filter(
+          (inst) => inst.assetId !== target.assetId,
+        );
+        if (remaining.length === prev.instances.length) return prev;
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: remaining,
+        };
+      });
+
+      setModuleRegistryRevision((r) => r + 1);
+      labSoundEngine.play('ui-click', 0.8);
+      notify(
+        `Đã xóa vĩnh viễn "${target.nameVi}" khỏi OpenLab và dữ liệu hệ thống.`,
+        'info',
+      );
+    },
+    [trashedItems, notify],
+  );
+
+  // Đồng bộ metadata ảnh thực tế của toàn bộ thiết bị vào EquipmentImagePreviewController (Mục 5.1)
+  useEffect(() => {
+    equipmentImagePreviewController.syncLibraryEntries(allAssets, (asset) => {
+      const mod = htmlEquipmentModuleRegistry.getModule(asset.assetId);
+      const uploadedDataUrl = htmlEquipmentModuleRegistry.getUploadedRealPhoto(
+        asset.assetId,
+      );
+      const customCaption = htmlEquipmentModuleRegistry.getCustomPhotoCaption(
+        asset.assetId,
+      );
+      return {
+        uploadedDataUrl,
+        rawRealPhotoMeta: mod?.realPhotoMeta
+          ? {
+              ...mod.realPhotoMeta,
+              caption: customCaption || mod.realPhotoMeta.caption,
+            }
+          : customCaption
+            ? { caption: customCaption }
+            : undefined,
+        fallbackSvgMarkup: mod?.realPhotoMarkup,
+      };
+    });
+  }, [allAssets, moduleRegistryRevision]);
+
+  const filteredAssets = useMemo(
+    () =>
+      equipmentRepository
+        .list({
+          search: searchQuery,
+          subject: selectedSubject,
+          category: selectedCategory,
+          verificationStatus: selectedVerification,
+          format: selectedFormat,
+        })
+        .filter(
+          (asset) =>
+            !deletedCatalogAssetIdsSet.has(asset.assetId) &&
+            !isAssetInCatalogTrash(asset.assetId),
+        ),
+    [
+      searchQuery,
+      selectedSubject,
+      selectedCategory,
+      selectedVerification,
+      selectedFormat,
+      moduleRegistryRevision,
+      deletedCatalogAssetIdsSet,
+      trashedItems,
+    ],
+  );
+
+  const categories = useMemo(() => equipmentRepository.listCategories(), []);
+  const kits = useMemo(() => kitRepository.list(), []);
+  const environments = useMemo(() => environmentRepository.list(), []);
+  const experiments = useMemo(() => experimentRepository.list(), []);
+
+  const activeEnvironment = useMemo(
+    () => environmentRepository.getById(scene.environmentId) ?? environments[0],
+    [scene.environmentId, environments],
+  );
+
+  const activeExperiment = useMemo(
+    () => experimentRepository.getById(scene.experimentId) ?? experiments[0],
+    [scene.experimentId, experiments],
+  );
+
+  const selectedInstance = useMemo(
+    () =>
+      scene.instances.find((i) => i.instanceId === selectedInstanceId) ?? null,
+    [scene.instances, selectedInstanceId],
+  );
+
+  const activeInspectedAsset = useMemo(() => {
+    if (studentScreen === 'explore-equipment' || viewMode === 'single-asset') {
+      if (selectedCatalogAssetId && assetsMap.has(selectedCatalogAssetId)) {
+        return assetsMap.get(selectedCatalogAssetId) ?? null;
+      }
+      if (selectedInstance) {
+        return assetsMap.get(selectedInstance.assetId) ?? null;
+      }
+      return allAssets[0] ?? null;
+    }
+    if (selectedInstance) {
+      return assetsMap.get(selectedInstance.assetId) ?? null;
+    }
+    if (selectedCatalogAssetId) {
+      return assetsMap.get(selectedCatalogAssetId) ?? null;
+    }
+    return allAssets[0] ?? null;
+  }, [
+    studentScreen,
+    viewMode,
+    selectedInstance,
+    selectedCatalogAssetId,
+    assetsMap,
+    allAssets,
+  ]);
+
+  const presentAssetIdsSet = useMemo(
+    () =>
+      new Set(scene.instances.filter((i) => i.visible).map((i) => i.assetId)),
+    [scene.instances],
+  );
+
+  const requiredExperimentAssetIdsSet = useMemo(
+    () =>
+      new Set(activeExperiment.steps.flatMap((s) => s.requiredAssetIds)),
+    [activeExperiment],
+  );
+
+  // Synchronized Selection Handlers
+  const handleSelectCatalogAsset = useCallback(
+    (assetId: string) => {
+      setSelectedCatalogAssetId(assetId);
+      const matchingInst = scene.instances.find((i) => i.assetId === assetId);
+      if (matchingInst) {
+        setSelectedInstanceId(matchingInst.instanceId);
+      } else {
+        setSelectedInstanceId(null);
+      }
+    },
+    [scene.instances],
+  );
+
+  const handleSelectSceneInstance = useCallback(
+    (instanceId: string | null) => {
+      setSelectedInstanceId(instanceId);
+      if (instanceId) {
+        const inst = scene.instances.find((i) => i.instanceId === instanceId);
+        if (inst) {
+          setSelectedCatalogAssetId(inst.assetId);
+          if (equipmentImagePreviewController.getState().visible) {
+            equipmentImagePreviewController.preview(inst.assetId, 'pinned');
+          }
+        }
+      } else {
+        equipmentImagePreviewController.hide('viewport-click');
+      }
+    },
+    [scene.instances],
+  );
+
+  // Add Single Asset to 3D Scene (Full Bundle Spawn: 3D Model + Synchronized Control Panel State)
+  const handleAddAssetToScene = useCallback(
+    (
+      assetId: string,
+      customPosM?: [number, number, number],
+      directAssetOverride?: AssetDefinition,
+      initialStatePatch?: Partial<SceneInstance['instanceState']>,
+    ) => {
+      const asset =
+        directAssetOverride ??
+        assetsMap.get(assetId) ??
+        htmlEquipmentModuleRegistry.getModule(assetId)?.asset;
+      if (!asset) return;
+
+      const newInstanceId = `inst-${asset.slug.slice(0, 10)}-${Date.now()
+        .toString(36)
+        .slice(-4)}-${Math.random().toString(36).slice(2, 5)}`;
+
+      setScene((prev) => {
+        const existingCount = prev.instances.filter(
+          (i) => i.assetId === asset.assetId,
+        ).length;
+        const idx = prev.instances.length;
+        const angle = (idx * 1.15) % (Math.PI * 2);
+        const radius = 0.16 + (idx % 4) * 0.09;
+        const archSpawn = asset.geometry.proceduralArchetype;
+        let rawPosX = customPosM
+          ? customPosM[0]
+          : Number((Math.cos(angle) * radius).toFixed(3));
+        let rawPosZ = customPosM
+          ? customPosM[2]
+          : Number((Math.sin(angle) * radius * 0.65).toFixed(3));
+        if (!customPosM && archSpawn === 'laser-3beam-source') {
+          rawPosX = -0.24;
+          rawPosZ = Number(((existingCount % 3) * 0.12 - (existingCount > 0 ? 0.06 : 0)).toFixed(3));
+        } else if (!customPosM && isOpticArchetype(archSpawn)) {
+          const activeLaser = prev.instances.find((inst) => {
+            if (!inst.visible) return false;
+            const a = assetsMap.get(inst.assetId);
+            return a?.geometry.proceduralArchetype === 'laser-3beam-source';
+          });
+          const existingOpticsCount = prev.instances.filter((inst) => {
+            if (!inst.visible) return false;
+            const a = assetsMap.get(inst.assetId);
+            return isOpticArchetype(a?.geometry.proceduralArchetype);
+          }).length;
+          if (activeLaser) {
+            const lx = activeLaser.transform.positionM[0];
+            const lz = activeLaser.transform.positionM[2];
+            const ry = activeLaser.transform.rotationRad[1] ?? 0;
+            const dist = 0.22 + existingOpticsCount * 0.16;
+            rawPosX = Number((lx + Math.cos(ry) * dist).toFixed(3));
+            rawPosZ = Number((lz - Math.sin(ry) * dist).toFixed(3));
+          } else {
+            rawPosX = Number((0.02 + existingOpticsCount * 0.16).toFixed(3));
+            rawPosZ = 0;
+          }
+        }
+        const posX = Math.max(-1.65, Math.min(1.65, rawPosX));
+        const posZ = Math.max(-0.675, Math.min(0.675, rawPosZ));
+
+        const defaultCap = asset.scientificProperties.capacity
+          ? asset.scientificProperties.capacity.value * 0.5
+          : undefined;
+
+        const newInstance: SceneInstance = {
+          instanceId: newInstanceId,
+          assetId: asset.assetId,
+          assetVersion: asset.assetVersion || '1.0.0',
+          customLabel:
+            existingCount === 0
+              ? asset.name.vi
+              : `${asset.name.vi} (#${existingCount + 1})`,
+          parentZone: 'bench-main',
+          transform: {
+            positionM: [posX, 0, posZ],
+            rotationRad: [0, 0, 0],
+            displayScale: [1, 1, 1],
+          },
+          visible: true,
+          locked: false,
+          labelVisible: true,
+          instanceState: (() => {
+            const customMod = htmlEquipmentModuleRegistry.getModule(
+              asset.assetId,
+            );
+            const arch = asset.geometry.proceduralArchetype;
+            const hoachatSpec = arch ? HOACHAT_BY_ARCHETYPE[arch] : undefined;
+            const initialLiquidMl =
+              arch === 'thermal-heating-vessel' ||
+              arch === 'beaker-bomex-100' ||
+              arch === 'evaporating-porcelain-dish' ||
+              arch === 'porcelain-dish'
+                ? 0
+                : arch === 'reagent-bottle-naoh-400' ||
+                    arch === 'reagent-bottle-agno3-400'
+                  ? 300
+                  : hoachatSpec?.state === 'liquid'
+                    ? hoachatSpec.initialCapacity
+                    : hoachatSpec?.state === 'solid'
+                      ? undefined
+                      : defaultCap;
+            const baseState: SceneInstance['instanceState'] = {
+              liquidLevelMl: initialLiquidMl,
+              baseLiquidLevelMl: initialLiquidMl,
+              ...(hoachatSpec?.state === 'liquid'
+                ? { liquidSubstance: hoachatSpec.id as 'cuso4' | 'br2' | 'hcl' }
+                : {}),
+              ...(hoachatSpec?.state === 'solid'
+                ? { solidMassG: hoachatSpec.initialCapacity }
+                : {}),
+              ...(arch === 'chemical-lab-spoon'
+                ? { spoonSolidType: 'none' as const, spoonSolidMassG: 0 }
+                : {}),
+              iceMassG: arch === 'ice-cubes-tray' ? 100 : 0,
+              thermalPhase: 'liquid-heating',
+              measuredMassG: 0,
+              tareOffsetG: 0,
+              jawOpeningMm: 25,
+              springExtensionN: 1.5,
+              isPoweredOn: true,
+              incidentAngleDeg: 30,
+              galvanometerDeflection: 0.6,
+              multimeterMode: 'V',
+              multimeterValue: 12.0,
+              magnification: 40,
+              temperatureC:
+                arch === 'ice-cubes-tray'
+                  ? -5.0
+                  : arch === 'alcohol-burner'
+                    ? 0.0
+                    : arch === 'thermal-heating-vessel' ||
+                        arch === 'thermometer' ||
+                        arch === 'beaker-250' ||
+                        arch === 'beaker-bomex-100' ||
+                        arch === 'erlenmeyer-flask' ||
+                        arch === 'reagent-bottle-naoh-400' ||
+                        arch === 'reagent-bottle-agno3-400'
+                      ? 25.0
+                      : 78.5,
+              isHeating:
+                arch === 'alcohol-burner' || arch === 'thermal-heating-vessel'
+                  ? false
+                  : true,
+              switchClosed: false,
+              slot1Inserted: true,
+              slot1Reversed: false,
+              slot2Inserted: true,
+              slot2Reversed: false,
+              sliderRatio: 0.5,
+              rheostatOhm: 10.0,
+              ammeterReadingA: 0,
+              ammeterRangeMaxA: 0.6,
+              ...(arch === 'friction-wood-block' ? { woodOnEdge: false } : {}),
+              ...(arch === 'rolls-royce-phantom' ? { carDoorsOpen: false } : {}),
+              ...(arch === 'roberval-balance' ? { robervalRiderGrams: 0 } : {}),
+              ...(arch === 'roberval-mystery-weight'
+                ? { robervalMysteryMassG: generateRandomMysteryMassG() }
+                : {}),
+              ...(arch === 'digital-timer-mc964' || arch === 'stopwatch'
+                ? {
+                    timerAcPlugged: false,
+                    timerConnectedOutletId: null,
+                    timerSocketIndex: 1,
+                    timerPowerOn: false,
+                    timerRange: '9.999' as const,
+                    timerMode: 'A' as const,
+                    timerElapsedSec: 0,
+                    timerRunning: false,
+                    timerShowLabels: true,
+                    timerActivePart: '1' as const,
+                    timerNotice:
+                      'Chưa cắm phích điện 220V — Hãy đặt Ổ điện 3 lỗ 220V (Điện Quang) lên bàn rồi kéo phích cắm 2 chân vào ổ điện.',
+                  }
+                : {}),
+              ...(arch === 'ac-power-strip-220v'
+                ? {
+                    outletPowerOn: true,
+                  }
+                : {}),
+              ...(arch === 'optical-beam-lamp'
+                ? {
+                    opticalBulbDistanceCm: 4.0,
+                    opticalPowerOn: true,
+                    opticalCutaway: false,
+                    opticalShowRays: true,
+                  }
+                : {}),
+              ...(arch === 'spring-dynamometer-stb-1n' ||
+              arch === 'spring-dynamometer-stb-2-5n' ||
+              arch === 'spring-dynamometer-stb-5n'
+                ? {
+                    dynStbHoldForce: false,
+                    dynStbTargetForceN: 0,
+                    dynStbActionToken: 0,
+                    dynStbActionType: null,
+                  }
+                : {}),
+              ...(arch === 'laser-3beam-source'
+                ? {
+                    laserBeams: [false, false, false] as [boolean, boolean, boolean],
+                    laserInteractionMode: 'move' as const,
+                  }
+                : {}),
+              ...(isOpticArchetype(arch)
+                ? {
+                    laserOpticIor: 1.5,
+                    laserShowAnnotations: false,
+                    laserWhiteDispersion: false,
+                    laserInteractionMode: 'move' as const,
+                  }
+                : {}),
+              ...(arch === 'moment-torque-stand'
+                ? {
+                    momentPhysicsMode: 'learning_static' as const,
+                    momentObserving: true,
+                    momentGravityMps2: MOMENLUC_ASSUMED_DEFAULTS.gravityMps2,
+                    momentDefaultMassKg: MOMENLUC_ASSUMED_DEFAULTS.weightMassKg,
+                    momentVisualLayers: { ...MOMENLUC_DEFAULT_VISUAL_LAYERS },
+                    momentActiveScenarioId: null,
+                  }
+                : {}),
+              ...(arch === 'moment-hooked-weight-box'
+                ? {
+                    momentBoxOpen: true,
+                    momentSelectedWeightId: 'W1',
+                    momentDefaultMassKg: MOMENLUC_ASSUMED_DEFAULTS.weightMassKg,
+                    momentWeights: createInitialMomentWeights(),
+                  }
+                : {}),
+              ammeterNeedleAngleRad: 0.52,
+              voltmeterReadingV: 0,
+              voltmeterRangeMaxV: 6.0,
+              voltmeterNeedleAngleRad: 0.52,
+              bulbPowerW: 0,
+              bulbCurrentA: 0,
+              bulbVoltageV: 0,
+              weightsPiston1: 0,
+              weightsPiston2: 0,
+              showPascalArrows: true,
+              showForceVectors: true,
+              showRulerGrid: true,
+              capOpen: false,
+              bottleTilted: false,
+              glassOpacity: 0.58,
+              chemicalReactionMode:
+                arch === 'copper-wire-ring-3g' ? 'pure' : 'none',
+              reactionProgress: 1.0,
+              showIntegratedBalance: false,
+            };
+            let mergedState: SceneInstance['instanceState'] = baseState;
+            if (customMod) {
+              const ctrl = customMod.moduleControls;
+              const savedDefaultPatch =
+                htmlEquipmentModuleRegistry.getDefaultStatePatch(asset.assetId);
+              mergedState = {
+                ...baseState,
+                [ctrl.stateKey]: ctrl.defaultValue,
+                ...(ctrl.stateKey === 'liquidLevelMl'
+                  ? {
+                      liquidLevelMl: ctrl.defaultValue,
+                      baseLiquidLevelMl: ctrl.defaultValue,
+                    }
+                  : {}),
+                ...(savedDefaultPatch ?? {}),
+              };
+            }
+            if (initialStatePatch) {
+              mergedState = {
+                ...mergedState,
+                ...initialStatePatch,
+                ...(initialStatePatch.liquidLevelMl !== undefined &&
+                initialStatePatch.baseLiquidLevelMl === undefined
+                  ? { baseLiquidLevelMl: initialStatePatch.liquidLevelMl }
+                  : {}),
+              };
+            }
+            return mergedState;
+          })(),
+        };
+
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          updatedAt: new Date().toISOString(),
+          instances: [...prev.instances, newInstance],
+        };
+      });
+
+      setSelectedInstanceId(newInstanceId);
+      setSelectedCatalogAssetId(asset.assetId);
+      setViewMode('lab-scene');
+      labSoundEngine.play(
+        asset.materialCategory === 'borosilicate-glass' ? 'glass-clink' : 'wood-place',
+        { intensity: 0.9 },
+      );
+      notify(
+        `Đã đặt "${asset.name.vi}" kèm Bảng điều khiển tương tác vào bàn thí nghiệm 3D.`,
+        'success',
+      );
+    },
+    [assetsMap, notify],
+  );
+
+  // Batch Add Multiple Selected Assets
+  const handleBatchAddAssetsToScene = useCallback(
+    (assetIds: string[]) => {
+      if (assetIds.length === 0) return;
+      assetIds.forEach((id, i) => {
+        const offsetX = Number((-0.35 + (i % 5) * 0.17).toFixed(3));
+        const offsetZ = Number((0.12 + Math.floor(i / 5) * 0.12).toFixed(3));
+        handleAddAssetToScene(id, [offsetX, 0, offsetZ]);
+      });
+      notify(`Đã thêm ${assetIds.length} thiết bị vào bàn thí nghiệm.`, 'success');
+    },
+    [handleAddAssetToScene, notify],
+  );
+
+  // Place all missing required equipment for the active experiment
+  const handlePlaceAllRequiredForExperiment = useCallback(() => {
+    const reqIds = Array.from(
+      new Set(activeExperiment.steps.flatMap((s) => s.requiredAssetIds)),
+    );
+    const missing = reqIds.filter((id) => !presentAssetIdsSet.has(id));
+    if (missing.length === 0) {
+      notify('Bàn thí nghiệm đã có đầy đủ dụng cụ cho bài học này.', 'info');
+      return;
+    }
+    missing.forEach((id, idx) => {
+      const offsetX = Number((-0.32 + (idx % 4) * 0.22).toFixed(3));
+      const offsetZ = Number((0.08 + Math.floor(idx / 4) * 0.14).toFixed(3));
+      handleAddAssetToScene(id, [offsetX, 0, offsetZ]);
+    });
+    notify(`Đã đặt bổ sung ${missing.length} dụng cụ còn thiếu lên bàn.`, 'success');
+  }, [activeExperiment, presentAssetIdsSet, handleAddAssetToScene, notify]);
+
+  // Load an Entire Equipment Kit into Scene
+  const handleLoadKitToScene = useCallback(
+    (kit: EquipmentKit) => {
+      const nextInstances: SceneInstance[] = [];
+      kit.items.forEach((item, index) => {
+        const asset = assetsMap.get(item.assetId);
+        if (!asset) return;
+        const isPascalPress =
+          asset.geometry.proceduralArchetype === 'pascal-hydraulic-press';
+        // Nếu bộ kit đã có Bình thông nhau Pascal (đã tích hợp sẵn 8 quả nặng kéo thả trực tiếp trên khay trước),
+        // đặt Bình thông nhau ở chính giữa bàn để học sinh thao tác kéo thả từng quả nặng thuận tiện nhất
+        if (
+          kit.kitId === 'OL3D-KIT-PASCAL-0001' &&
+          asset.geometry.proceduralArchetype === 'pascal-weight-100g'
+        ) {
+          return;
+        }
+        const col = index % 4;
+        const row = Math.floor(index / 4);
+        const posX = isPascalPress
+          ? 0
+          : Number((-0.38 + col * 0.25).toFixed(3));
+        const posZ = isPascalPress
+          ? 0.04
+          : Number((-0.06 + row * 0.2).toFixed(3));
+        const kArch = asset.geometry.proceduralArchetype;
+        const kHoachat = kArch ? HOACHAT_BY_ARCHETYPE[kArch] : undefined;
+        const defaultCap =
+          kArch === 'thermal-heating-vessel' ||
+          kArch === 'beaker-bomex-100' ||
+          kArch === 'evaporating-porcelain-dish' ||
+          kArch === 'porcelain-dish'
+            ? 0
+            : kArch === 'reagent-bottle-naoh-400' ||
+                kArch === 'reagent-bottle-agno3-400'
+              ? 300
+              : kHoachat?.state === 'liquid'
+                ? kHoachat.initialCapacity
+                : kHoachat?.state === 'solid'
+                  ? undefined
+                  : asset.scientificProperties.capacity
+                    ? asset.scientificProperties.capacity.value * 0.5
+                    : undefined;
+
+        nextInstances.push({
+          instanceId: `inst-kit-${index + 1}-${Date.now().toString(36).slice(-3)}`,
+          assetId: asset.assetId,
+          assetVersion: item.assetVersion,
+          customLabel: asset.name.vi,
+          parentZone: 'bench-main',
+          transform: {
+            positionM: [posX, 0, posZ],
+            rotationRad: [0, 0, 0],
+            displayScale: [1, 1, 1],
+          },
+          visible: true,
+          locked: false,
+          labelVisible: true,
+          instanceState: {
+            liquidLevelMl: defaultCap,
+            baseLiquidLevelMl: defaultCap,
+            ...(kHoachat?.state === 'liquid'
+              ? { liquidSubstance: kHoachat.id as 'cuso4' | 'br2' | 'hcl' }
+              : {}),
+            ...(kHoachat?.state === 'solid'
+              ? { solidMassG: kHoachat.initialCapacity }
+              : {}),
+            ...(kArch === 'chemical-lab-spoon'
+              ? { spoonSolidType: 'none' as const, spoonSolidMassG: 0 }
+              : {}),
+            measuredMassG: 0,
+            tareOffsetG: 0,
+            jawOpeningMm: 25,
+            isPoweredOn: true,
+            incidentAngleDeg: 30,
+            galvanometerDeflection: 0.6,
+            multimeterMode: 'V',
+            multimeterValue: 12.0,
+            magnification: 40,
+            isHeating: true,
+            weightsPiston1: 0,
+            weightsPiston2: 0,
+            capOpen: false,
+            bottleTilted: false,
+            glassOpacity: 0.58,
+            chemicalReactionMode:
+              asset.geometry.proceduralArchetype === 'copper-wire-ring-3g'
+                ? 'pure'
+                : 'none',
+            reactionProgress: 1.0,
+            showIntegratedBalance: false,
+          },
+        });
+      });
+
+      if (nextInstances.length > 0) {
+        const matchingExp = experiments.find(
+          (e) => e.recommendedKitId === kit.kitId,
+        );
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          name: `Cảnh theo bộ: ${kit.name.vi}`,
+          experimentId: matchingExp ? matchingExp.experimentId : prev.experimentId,
+          updatedAt: new Date().toISOString(),
+          instances: nextInstances,
+        }));
+        setSelectedInstanceId(null);
+        setViewMode('lab-scene');
+        setStudentGuidedStep(2);
+        notify(`Đã bày bộ dụng cụ "${kit.name.vi}" lên bàn thí nghiệm.`, 'success');
+      }
+    },
+    [assetsMap, experiments, notify],
+  );
+
+  // Pure solver: Reconciles cumulative multi-object mass on Electronic Balance,
+  // cumulative volume displacement in Graduated Cylinder / Beaker, and cumulative force on Spring Dynamometer
+  const reconcileCumulativeLabMeasurements = useCallback(
+    (rawInstances: SceneInstance[]): SceneInstance[] => {
+      const computeItemTotalMassG = (item: SceneInstance): number => {
+        const itemAsset = assetsMap.get(item.assetId);
+        const itemArch = itemAsset?.geometry.proceduralArchetype;
+        if (itemArch === 'copper-wire-ring-3g') {
+          return computeCopperReactionInfo(
+            item.instanceState.chemicalReactionMode || 'pure',
+            item.instanceState.reactionProgress ?? 1.0,
+          ).currentMassG;
+        }
+        if (itemArch === 'roberval-mystery-weight') {
+          return item.instanceState.robervalMysteryMassG ?? 63.4;
+        }
+        const dryMass =
+          itemAsset?.scientificProperties.referenceMass?.value ?? 66.25;
+        const isVessel =
+          itemArch === 'beaker-250' ||
+          itemArch === 'beaker-bomex-100' ||
+          itemArch === 'graduated-cylinder' ||
+          itemArch === 'erlenmeyer-flask' ||
+          itemArch === 'thermal-heating-vessel' ||
+          itemArch === 'porcelain-dish' ||
+          itemArch === 'evaporating-porcelain-dish' ||
+          itemArch === 'overflow-can' ||
+          itemArch === 'distillation-flask' ||
+          itemArch === 'reagent-bottle-naoh-400' ||
+          itemArch === 'reagent-bottle-agno3-400' ||
+          isHoachatLiquidArchetype(itemArch);
+        const hBottleSpec = itemArch ? HOACHAT_BY_ARCHETYPE[itemArch] : undefined;
+        const waterMass =
+          hBottleSpec?.state === 'solid'
+            ? (item.instanceState.solidMassG ?? hBottleSpec.initialCapacity)
+            : isVessel
+              ? (item.instanceState.baseLiquidLevelMl ??
+                  item.instanceState.liquidLevelMl ??
+                  0) * (hBottleSpec?.densityGPerCm3 ?? 1)
+              : 0;
+        const vesselSolidExtra =
+          item.instanceState.vesselSolidType &&
+          item.instanceState.vesselSolidType !== 'none'
+            ? (item.instanceState.vesselSolidMassG ?? 0)
+            : 0;
+        const spoonSolidExtra =
+          itemArch === 'chemical-lab-spoon' &&
+          item.instanceState.spoonSolidType &&
+          item.instanceState.spoonSolidType !== 'none'
+            ? (item.instanceState.spoonSolidMassG ?? 0)
+            : 0;
+        // Also include any specimens submerged inside this vessel if the vessel itself is on the balance!
+        let submergedMass = 0;
+        if (isVessel) {
+          for (const sub of rawInstances) {
+            if (
+              sub.visible &&
+              sub.instanceState.attachedToInstanceId === item.instanceId &&
+              sub.instanceState.attachmentSlot === 'inside-vessel'
+            ) {
+              const subAsset = assetsMap.get(sub.assetId);
+              if (subAsset?.geometry.proceduralArchetype !== 'thermometer') {
+                submergedMass +=
+                  subAsset?.scientificProperties.referenceMass?.value ?? 66.25;
+              }
+            }
+          }
+        }
+        return dryMass + waterMass + submergedMass + vesselSolidExtra + spoonSolidExtra;
+      };
+
+      // Map balanceId -> list of attached items on pan so we can arrange them without overlap
+      const panItemsByBalance = new Map<string, SceneInstance[]>();
+      for (const inst of rawInstances) {
+        if (
+          inst.visible &&
+          inst.instanceState.attachedToInstanceId &&
+          inst.instanceState.attachmentSlot === 'balance-pan'
+        ) {
+          const bId = inst.instanceState.attachedToInstanceId;
+          const list = panItemsByBalance.get(bId) ?? [];
+          list.push(inst);
+          panItemsByBalance.set(bId, list);
+        }
+      }
+
+      // Pass 1: Sync containers/items sitting on a balance pan or tripod/burner/stand first
+      const pass1Instances = rawInstances.map((inst) => {
+        if (
+          inst.instanceState.attachedToInstanceId &&
+          inst.instanceState.attachmentSlot === 'balance-pan'
+        ) {
+          const parentBalance = rawInstances.find(
+            (b) => b.instanceId === inst.instanceState.attachedToInstanceId,
+          );
+          if (parentBalance) {
+            const rotY = parentBalance.transform.rotationRad[1] ?? 0;
+            const panX =
+              parentBalance.transform.positionM[0] - Math.sin(rotY) * 0.02;
+            const panZ =
+              parentBalance.transform.positionM[2] - Math.cos(rotY) * 0.02;
+            const siblings =
+              panItemsByBalance.get(parentBalance.instanceId) ?? [inst];
+            const count = siblings.length;
+            const idx = Math.max(
+              0,
+              siblings.findIndex((s) => s.instanceId === inst.instanceId),
+            );
+            const radius = count <= 1 ? 0 : 0.026;
+            const angle = rotY + (idx * Math.PI * 2) / Math.max(1, count);
+            const slotX = Number((panX + Math.cos(angle) * radius).toFixed(3));
+            const slotZ = Number((panZ + Math.sin(angle) * radius).toFixed(3));
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                positionM: [slotX, 0.068, slotZ] as [number, number, number],
+              },
+            };
+          }
+        }
+
+        if (
+          inst.instanceState.attachedToInstanceId &&
+          inst.instanceState.attachmentSlot === 'tripod-top'
+        ) {
+          const parentStand = rawInstances.find(
+            (s) => s.instanceId === inst.instanceState.attachedToInstanceId,
+          );
+          if (parentStand && parentStand.visible) {
+            const parentArch = assetsMap.get(parentStand.assetId)?.geometry
+              .proceduralArchetype;
+            const supportY =
+              parentArch === 'alcohol-burner'
+                ? 0.118
+                : parentArch === 'retort-stand'
+                  ? 0.016
+                  : 0.128;
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                positionM: [
+                  parentStand.transform.positionM[0],
+                  supportY,
+                  parentStand.transform.positionM[2],
+                ] as [number, number, number],
+              },
+            };
+          }
+        }
+
+        if (
+          inst.instanceState.attachedToInstanceId &&
+          inst.instanceState.attachmentSlot === 'mic-stand-yoke'
+        ) {
+          const parentStand = rawInstances.find(
+            (s) => s.instanceId === inst.instanceState.attachedToInstanceId,
+          );
+          if (parentStand && parentStand.visible) {
+            const yokeY = Number(
+              ((parentStand.transform.positionM[1] ?? 0) + MIC_YOKE_LOCAL_Y_M).toFixed(4),
+            );
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                positionM: [
+                  parentStand.transform.positionM[0],
+                  yokeY,
+                  parentStand.transform.positionM[2],
+                ] as [number, number, number],
+                rotationRad: [...parentStand.transform.rotationRad] as [
+                  number,
+                  number,
+                  number,
+                ],
+              },
+            };
+          }
+        }
+
+        const dynSlotIdx = parseDynStandSlotIndex(
+          inst.instanceState.attachmentSlot,
+        );
+        if (inst.instanceState.attachedToInstanceId && dynSlotIdx !== null) {
+          const parentStand = rawInstances.find(
+            (s) => s.instanceId === inst.instanceState.attachedToInstanceId,
+          );
+          if (parentStand && parentStand.visible) {
+            const [lx, ly, lz] = getStandSlotLocalOffsetM(dynSlotIdx);
+            const pRotY = parentStand.transform.rotationRad[1] ?? 0;
+            const cosY = Math.cos(pRotY);
+            const sinY = Math.sin(pRotY);
+            const wx = Number(
+              (parentStand.transform.positionM[0] + lx * cosY + lz * sinY).toFixed(4),
+            );
+            const wy = Number(
+              ((parentStand.transform.positionM[1] ?? 0) + ly).toFixed(4),
+            );
+            const wz = Number(
+              (parentStand.transform.positionM[2] - lx * sinY + lz * cosY).toFixed(4),
+            );
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                positionM: [wx, wy, wz] as [number, number, number],
+                rotationRad: [...parentStand.transform.rotationRad] as [
+                  number,
+                  number,
+                  number,
+                ],
+              },
+            };
+          }
+          return {
+            ...inst,
+            transform: {
+              ...inst.transform,
+              positionM: [
+                inst.transform.positionM[0],
+                0,
+                inst.transform.positionM[2],
+              ] as [number, number, number],
+            },
+            instanceState: {
+              ...inst.instanceState,
+              attachedToInstanceId: null,
+              attachmentSlot: 'bench' as const,
+            },
+          };
+        }
+
+        if (
+          inst.instanceState.attachedToInstanceId &&
+          (inst.instanceState.attachmentSlot === 'roberval-pan-left' ||
+            inst.instanceState.attachmentSlot === 'roberval-pan-right')
+        ) {
+          const parentBal = rawInstances.find(
+            (s) => s.instanceId === inst.instanceState.attachedToInstanceId,
+          );
+          if (parentBal && parentBal.visible) {
+            const sideSign =
+              inst.instanceState.attachmentSlot === 'roberval-pan-left' ? -1 : 1;
+            const rotY = parentBal.transform.rotationRad[1] ?? 0;
+            const halfSpanM = 0.114;
+            const panX = Number(
+              (parentBal.transform.positionM[0] + Math.cos(rotY) * sideSign * halfSpanM).toFixed(4),
+            );
+            const panZ = Number(
+              (parentBal.transform.positionM[2] - Math.sin(rotY) * sideSign * halfSpanM).toFixed(4),
+            );
+            const panY = Number(
+              ((parentBal.transform.positionM[1] ?? 0) + 0.115).toFixed(4),
+            );
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                positionM: [panX, panY, panZ] as [number, number, number],
+              },
+            };
+          }
+        }
+
+        return inst;
+      });
+
+      // Pass 2: Sync ALL objects attached inside ANY container (`attachmentSlot === 'inside-vessel'`)
+      // Preserves exact local relative position when the parent container moves or rotates (including containers on a balance pan or tripod).
+      const syncInsideVesselPass = (sourceList: SceneInstance[]): SceneInstance[] =>
+        sourceList.map((inst) => {
+          if (
+            !inst.instanceState.attachedToInstanceId ||
+            inst.instanceState.attachmentSlot !== 'inside-vessel'
+          ) {
+            return inst;
+          }
+          const parentTarget = sourceList.find(
+            (s) => s.instanceId === inst.instanceState.attachedToInstanceId,
+          );
+          if (!parentTarget || !parentTarget.visible) return inst;
+
+          const instAsset = assetsMap.get(inst.assetId);
+          const arch = instAsset?.geometry.proceduralArchetype;
+          const pArch = assetsMap.get(parentTarget.assetId)?.geometry
+            .proceduralArchetype;
+
+          if (arch === 'thermometer') {
+            const parentX = parentTarget.transform.positionM[0];
+            const parentZ = parentTarget.transform.positionM[2];
+            const thermY =
+              pArch === 'retort-stand'
+                ? 0.146
+                : Number(((parentTarget.transform.positionM[1] ?? 0) + 0.018).toFixed(3));
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                positionM: [parentX, thermY, parentZ] as [number, number, number],
+              },
+            };
+          }
+
+          // Parent-Child synchronous offset for general objects placed inside a vessel/container
+          const localOffset = inst.instanceState.attachedLocalOffset ?? [0, 0.014, 0];
+          const pRotY = parentTarget.transform.rotationRad[1] ?? 0;
+          const cosP = Math.cos(pRotY);
+          const sinP = Math.sin(pRotY);
+          const worldX = Number(
+            (
+              parentTarget.transform.positionM[0] +
+              localOffset[0] * cosP -
+              localOffset[2] * sinP
+            ).toFixed(4),
+          );
+          const worldY = Number(
+            (parentTarget.transform.positionM[1] + localOffset[1]).toFixed(4),
+          );
+          const worldZ = Number(
+            (
+              parentTarget.transform.positionM[2] +
+              localOffset[0] * sinP +
+              localOffset[2] * cosP
+            ).toFixed(4),
+          );
+          return {
+            ...inst,
+            transform: {
+              ...inst.transform,
+              positionM: [worldX, worldY, worldZ] as [number, number, number],
+            },
+          };
+        });
+
+      const syncedInstances = syncInsideVesselPass(
+        syncInsideVesselPass(pass1Instances),
+      );
+
+      const measuredList = syncedInstances.map((inst) => {
+        const instAsset = assetsMap.get(inst.assetId);
+        const arch = instAsset?.geometry.proceduralArchetype;
+
+        // 1. Electronic Balance: sum the masses of ALL items on its pan
+        if (arch === 'electronic-balance') {
+          const itemsOnPan = panItemsByBalance.get(inst.instanceId) ?? [];
+          const totalPanMassG = Number(
+            itemsOnPan
+              .reduce((acc, item) => acc + computeItemTotalMassG(item), 0)
+              .toFixed(2),
+          );
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              measuredMassG: totalPanMassG,
+              tareOffsetG:
+                totalPanMassG === 0
+                  ? 0
+                  : inst.instanceState.tareOffsetG ?? 0,
+            },
+          };
+        }
+
+        // 2. Graduated Cylinder / Beaker: base liquid volume + sum of ALL submerged specimens' volumes
+        // (Chỉ cộng thể tích chiếm chỗ khi bình thực sự có chất lỏng > 0.2 ml để cốc khô rỗng không hiện nước ảo khi thả dây đồng trước)
+        if (
+          arch === 'graduated-cylinder' ||
+          arch === 'beaker-250' ||
+          arch === 'beaker-bomex-100'
+        ) {
+          const baseMl =
+            inst.instanceState.baseLiquidLevelMl ??
+            inst.instanceState.liquidLevelMl ??
+            (arch === 'graduated-cylinder'
+              ? 50
+              : arch === 'beaker-bomex-100'
+                ? 0
+                : 40);
+          let displacedVolCm3 = 0;
+          if (baseMl > 0.2) {
+            for (const sub of rawInstances) {
+              if (
+                sub.visible &&
+                sub.instanceState.attachedToInstanceId === inst.instanceId &&
+                sub.instanceState.attachmentSlot === 'inside-vessel'
+              ) {
+                const subAsset = assetsMap.get(sub.assetId);
+                if (subAsset?.geometry.proceduralArchetype !== 'thermometer') {
+                  displacedVolCm3 +=
+                    subAsset?.scientificProperties.referenceVolume?.value ?? 24.5;
+                }
+              }
+            }
+          }
+          const clearSubstanceIfEmpty =
+            baseMl <= 0.2 && inst.instanceState.liquidSubstance
+              ? {
+                  liquidSubstance: undefined,
+                  solutionReactionProgress: 0,
+                  reactionStartedAtMs: null,
+                }
+              : {};
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              ...clearSubstanceIfEmpty,
+              baseLiquidLevelMl: baseMl,
+              liquidLevelMl:
+                baseMl <= 0.2
+                  ? 0
+                  : Number((baseMl + displacedVolCm3).toFixed(1)),
+            },
+          };
+        }
+
+        // 2b. Các bình chứa khác (bình tam giác, bình chịu nhiệt, bát sứ, bình chưng cất): xóa nhãn hóa chất nếu đã đổ cạn
+        if (
+          arch === 'erlenmeyer-flask' ||
+          arch === 'thermal-heating-vessel' ||
+          arch === 'porcelain-dish' ||
+          arch === 'evaporating-porcelain-dish' ||
+          arch === 'distillation-flask'
+        ) {
+          const baseMl =
+            inst.instanceState.baseLiquidLevelMl ??
+            inst.instanceState.liquidLevelMl ??
+            0;
+          if (baseMl <= 0.2 && inst.instanceState.liquidSubstance) {
+            return {
+              ...inst,
+              instanceState: {
+                ...inst.instanceState,
+                liquidSubstance: undefined,
+                solutionReactionProgress: 0,
+                reactionStartedAtMs: null,
+              },
+            };
+          }
+        }
+
+        // 3. Overflow Can (Bình tràn Eureka chuẩn 210.0 ml):
+        // Mực nước + thể tích vật chìm vượt quá 210.0 ml sẽ chảy tràn qua vòi; nước trong bình không bao giờ dâng vượt 210.0 ml.
+        if (arch === 'overflow-can') {
+          const curWaterMl = inst.instanceState.baseLiquidLevelMl ?? 210;
+          let submergedVolCm3 = 0;
+          for (const sub of rawInstances) {
+            if (
+              sub.visible &&
+              sub.instanceState.attachedToInstanceId === inst.instanceId &&
+              sub.instanceState.attachmentSlot === 'inside-vessel' &&
+              assetsMap.get(sub.assetId)?.geometry.proceduralArchetype !==
+                'thermometer'
+            ) {
+              const subAsset = assetsMap.get(sub.assetId);
+              submergedVolCm3 +=
+                subAsset?.scientificProperties.referenceVolume?.value ?? 24.5;
+            }
+          }
+          const combinedMl = curWaterMl + submergedVolCm3;
+          const spilledMl = Math.max(0, Number((combinedMl - 210).toFixed(1)));
+          const remainingWaterMl = Math.max(
+            0,
+            Number((curWaterMl - spilledMl).toFixed(1)),
+          );
+          const displayedLevelMl = Number(
+            Math.min(210, remainingWaterMl + submergedVolCm3).toFixed(1),
+          );
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              baseLiquidLevelMl: remainingWaterMl,
+              liquidLevelMl: displayedLevelMl,
+              overflowingVolumeMl:
+                spilledMl > 0
+                  ? spilledMl
+                  : submergedVolCm3 > 0
+                    ? inst.instanceState.overflowingVolumeMl ?? 0
+                    : 0,
+              isValveOpen: inst.instanceState.isValveOpen ?? false,
+            },
+          };
+        }
+
+        // 4. Spring Dynamometer: sum of forces P = m * g of ALL items hooked onto it
+        if (arch === 'spring-dynamometer') {
+          let totalHookedMassG = 0;
+          for (const sub of rawInstances) {
+            if (
+              sub.visible &&
+              sub.instanceState.attachedToInstanceId === inst.instanceId &&
+              sub.instanceState.attachmentSlot === 'dynamometer-hook'
+            ) {
+              totalHookedMassG += computeItemTotalMassG(sub);
+            }
+          }
+          const totalForceN = Number((totalHookedMassG * 0.00981).toFixed(2));
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              springExtensionN: totalForceN,
+            },
+          };
+        }
+
+        return inst;
+      });
+
+      // Pass 3: Đồng bộ phản ứng Cu + 2AgNO3 -> Cu(NO3)2 + 2Ag↓ cho cả 2 thứ tự thao tác:
+      // Cách 1: Cho dây đồng (Cu) vào cốc đã có sẵn dung dịch AgNO3
+      // Cách 2: Rót dung dịch AgNO3 vào cốc đã có sẵn dây đồng (Cu)
+      const activeAgNO3VesselIds = new Set<string>();
+      const reactingCopperIds = new Set<string>();
+
+      const byId = new Map(measuredList.map((i) => [i.instanceId, i]));
+      for (const inst of measuredList) {
+        if (!inst.visible) continue;
+        const arch = assetsMap.get(inst.assetId)?.geometry.proceduralArchetype;
+        if (
+          arch === 'copper-wire-ring-3g' &&
+          inst.instanceState.attachmentSlot === 'inside-vessel' &&
+          inst.instanceState.attachedToInstanceId
+        ) {
+          const vessel = byId.get(inst.instanceState.attachedToInstanceId);
+          if (!vessel || !vessel.visible) continue;
+          const vesselSubstance = vessel.instanceState.liquidSubstance;
+          const vesselLiquidMl =
+            vessel.instanceState.baseLiquidLevelMl ??
+            vessel.instanceState.liquidLevelMl ??
+            0;
+          if (
+            (vesselSubstance === 'agno3' || vesselSubstance === 'cu-no3-2') &&
+            vesselLiquidMl > 1.0
+          ) {
+            activeAgNO3VesselIds.add(vessel.instanceId);
+            reactingCopperIds.add(inst.instanceId);
+          }
+        }
+      }
+
+      const nowMs = Date.now();
+      return measuredList.map((inst) => {
+        const arch = assetsMap.get(inst.assetId)?.geometry.proceduralArchetype;
+        if (arch === 'copper-wire-ring-3g') {
+          if (reactingCopperIds.has(inst.instanceId)) {
+            const wasAgNO3 = inst.instanceState.chemicalReactionMode === 'agno3';
+            const curProg = wasAgNO3
+              ? Math.max(0.01, inst.instanceState.reactionProgress ?? 0.01)
+              : 0.01;
+            const needsStart =
+              !wasAgNO3 ||
+              !inst.instanceState.suppressStandaloneVessel ||
+              (curProg < 1 && !inst.instanceState.reactionStartedAtMs);
+            if (needsStart) {
+              return {
+                ...inst,
+                instanceState: {
+                  ...inst.instanceState,
+                  chemicalReactionMode: 'agno3',
+                  reactionProgress: curProg,
+                  suppressStandaloneVessel: true,
+                  reactionStartedAtMs:
+                    curProg < 1
+                      ? inst.instanceState.reactionStartedAtMs ?? nowMs
+                      : null,
+                },
+              };
+            }
+          } else if (inst.instanceState.reactionStartedAtMs) {
+            // Dây đồng đã được nhấc ra khỏi dung dịch AgNO3 -> dừng quá trình kết tủa thêm, giữ nguyên lớp bạc đã bám
+            return {
+              ...inst,
+              instanceState: {
+                ...inst.instanceState,
+                reactionStartedAtMs: null,
+              },
+            };
+          }
+        }
+
+        if (activeAgNO3VesselIds.has(inst.instanceId)) {
+          const curSolProg = inst.instanceState.solutionReactionProgress ?? 0;
+          if (curSolProg < 1 && !inst.instanceState.reactionStartedAtMs) {
+            return {
+              ...inst,
+              instanceState: {
+                ...inst.instanceState,
+                solutionReactionProgress: curSolProg,
+                reactionStartedAtMs: nowMs,
+              },
+            };
+          }
+        } else if (
+          (inst.instanceState.liquidSubstance === 'agno3' ||
+            inst.instanceState.liquidSubstance === 'cu-no3-2') &&
+          inst.instanceState.reactionStartedAtMs
+        ) {
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              reactionStartedAtMs: null,
+            },
+          };
+        }
+
+        return inst;
+      });
+    },
+    [assetsMap],
+  );
+
+  // Tiến trình phản ứng Cu + 2AgNO3 -> Cu(NO3)2 + 2Ag↓ diễn ra từ từ theo thời gian sau khi tiếp xúc
+  const notifiedAgNO3ReactionPairsRef = useRef<Set<string>>(new Set());
+  const notifiedAgNO3CompletePairsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const hasActiveCopperAgNO3 = scene.instances.some((inst) => {
+      if (!inst.visible || !inst.instanceState.reactionStartedAtMs) return false;
+      const arch = assetsMap.get(inst.assetId)?.geometry.proceduralArchetype;
+      if (arch === 'copper-wire-ring-3g') {
+        return (inst.instanceState.reactionProgress ?? 0) < 0.999;
+      }
+      if (
+        inst.instanceState.liquidSubstance === 'agno3' ||
+        inst.instanceState.liquidSubstance === 'cu-no3-2'
+      ) {
+        return (inst.instanceState.solutionReactionProgress ?? 0) < 0.999;
+      }
+      return false;
+    });
+
+    if (!hasActiveCopperAgNO3) return;
+
+    // Thông báo khi phản ứng vừa kích hoạt (cho cả Cách 1 và Cách 2)
+    for (const inst of scene.instances) {
+      if (
+        !inst.visible ||
+        !inst.instanceState.reactionStartedAtMs ||
+        inst.instanceState.attachmentSlot !== 'inside-vessel' ||
+        !inst.instanceState.attachedToInstanceId
+      ) {
+        continue;
+      }
+      const arch = assetsMap.get(inst.assetId)?.geometry.proceduralArchetype;
+      if (arch === 'copper-wire-ring-3g') {
+        const pairKey = `${inst.instanceId}::${inst.instanceState.attachedToInstanceId}`;
+        if (!notifiedAgNO3ReactionPairsRef.current.has(pairKey)) {
+          notifiedAgNO3ReactionPairsRef.current.add(pairKey);
+          notify(
+            '⚗️ Phản ứng Cu + 2AgNO₃ → Cu(NO₃)₂ + 2Ag↓ đang diễn ra: Tinh thể bạc trắng (Ag) bắt đầu bám dần lên dây đồng và dung dịch chuyển dần từ không màu sang xanh lam nhạt.',
+            'success',
+          );
+        }
+      }
+    }
+
+    const timer = window.setInterval(() => {
+      let completedPairToNotify: string | null = null;
+      setScene((prev) => {
+        let changed = false;
+        const nextInstances = prev.instances.map((inst) => {
+          if (!inst.visible || !inst.instanceState.reactionStartedAtMs) {
+            return inst;
+          }
+          const arch = assetsMap.get(inst.assetId)?.geometry.proceduralArchetype;
+          if (
+            arch === 'copper-wire-ring-3g' &&
+            inst.instanceState.chemicalReactionMode === 'agno3'
+          ) {
+            const cur = inst.instanceState.reactionProgress ?? 0;
+            if (cur >= 1) return inst;
+            const nextProg = Number(Math.min(1, cur + 0.011).toFixed(3));
+            changed = true;
+            if (nextProg >= 1 && inst.instanceState.attachedToInstanceId) {
+              const pairKey = `${inst.instanceId}::${inst.instanceState.attachedToInstanceId}`;
+              if (!notifiedAgNO3CompletePairsRef.current.has(pairKey)) {
+                notifiedAgNO3CompletePairsRef.current.add(pairKey);
+                completedPairToNotify = pairKey;
+              }
+            }
+            return {
+              ...inst,
+              instanceState: {
+                ...inst.instanceState,
+                reactionProgress: nextProg,
+                reactionStartedAtMs:
+                  nextProg >= 1 ? null : inst.instanceState.reactionStartedAtMs,
+              },
+            };
+          }
+          if (
+            inst.instanceState.liquidSubstance === 'agno3' ||
+            inst.instanceState.liquidSubstance === 'cu-no3-2'
+          ) {
+            const cur = inst.instanceState.solutionReactionProgress ?? 0;
+            if (cur >= 1) return inst;
+            const nextProg = Number(Math.min(1, cur + 0.011).toFixed(3));
+            changed = true;
+            return {
+              ...inst,
+              instanceState: {
+                ...inst.instanceState,
+                liquidSubstance: (nextProg >= 0.35
+                  ? 'cu-no3-2'
+                  : 'agno3') as SceneInstance['instanceState']['liquidSubstance'],
+                solutionReactionProgress: nextProg,
+                reactionStartedAtMs:
+                  nextProg >= 1 ? null : inst.instanceState.reactionStartedAtMs,
+              },
+            };
+          }
+          return inst;
+        });
+
+        if (!changed) return prev;
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: nextInstances,
+        };
+      });
+
+      if (completedPairToNotify) {
+        notify(
+          '✨ Phản ứng Cu + 2AgNO₃ hoàn tất: Lớp tinh thể bạc trắng (Ag) đã bám dày quanh sợi dây đồng và dung dịch chuyển sang màu xanh lam nhạt Cu(NO₃)₂.',
+          'success',
+        );
+      }
+    }, 125);
+
+    return () => window.clearInterval(timer);
+  }, [scene.instances, assetsMap, notify]);
+
+  // Tiến trình 5 phản ứng trong ống nghiệm: tiến dần 0 → 1 theo thời gian
+  // (mỗi tick 125 ms, bước theo durationSec của từng phản ứng). Chất rắn
+  // tan dần (Zn trong HCl/Br2, CaCO3 trong HCl); bọt khí dừng khi xong.
+  const tubeReactionStartMassRef = useRef<Map<string, number>>(new Map());
+  const notifiedTubeCompleteRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const hasActiveTubeReaction = scene.instances.some(
+      (inst) =>
+        inst.visible &&
+        (inst.instanceState.vesselGasReaction ?? 'none') !== 'none' &&
+        (inst.instanceState.reactionProgress ?? 0) < 0.999,
+    );
+    if (!hasActiveTubeReaction) return;
+    const timer = window.setInterval(() => {
+      const completed = { rx: null as Exclude<TubeReactionId, 'none'> | null };
+      setScene((prev) => {
+        let changed = false;
+        const nextInstances = prev.instances.map((inst) => {
+          const rx = inst.instanceState.vesselGasReaction ?? 'none';
+          if (!inst.visible || rx === 'none') {
+            tubeReactionStartMassRef.current.delete(inst.instanceId);
+            notifiedTubeCompleteRef.current.delete(inst.instanceId);
+            return inst;
+          }
+          const spec = TUBE_REACTIONS[rx];
+          const cur = inst.instanceState.reactionProgress ?? 0;
+          if (cur >= 1) return inst;
+          const step = 1 / (spec.durationSec * 8);
+          const nextProg = Number(Math.min(1, cur + step).toFixed(3));
+          if (cur <= 0.001) {
+            tubeReactionStartMassRef.current.set(
+              inst.instanceId,
+              inst.instanceState.vesselSolidMassG ?? 0,
+            );
+          }
+          const startMass =
+            tubeReactionStartMassRef.current.get(inst.instanceId) ??
+            inst.instanceState.vesselSolidMassG ??
+            0;
+          const dissolving = rx === 'zn-hcl' || rx === 'caco3-hcl' || rx === 'zn-br2';
+          const nextMass = dissolving
+            ? Number((startMass * (1 - nextProg)).toFixed(2))
+            : inst.instanceState.vesselSolidMassG;
+          changed = true;
+          if (nextProg >= 1) {
+            tubeReactionStartMassRef.current.delete(inst.instanceId);
+            if (!notifiedTubeCompleteRef.current.has(inst.instanceId)) {
+              notifiedTubeCompleteRef.current.add(inst.instanceId);
+              completed.rx = rx;
+            }
+          }
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              reactionProgress: nextProg,
+              vesselSolidMassG: nextMass,
+              ...(nextProg >= 1 ? { vesselHeating: false } : {}),
+            },
+          };
+        });
+        if (!changed) return prev;
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: nextInstances,
+        };
+      });
+      if (completed.rx) {
+        const spec = TUBE_REACTIONS[completed.rx];
+        notify(`✅ Phản ứng hoàn tất: ${spec.equation} — ${spec.observations.join(' ')}`, 'success');
+      }
+    }, 125);
+    return () => window.clearInterval(timer);
+  }, [scene.instances, assetsMap, notify]);
+
+  // Đun nóng ống nghiệm trên đèn cồn: Zn + S chỉ bắt đầu phản ứng khi có
+  // đèn cồn đang cháy trong scene. Nếu chưa bật đèn thì cảnh báo 1 lần
+  // và hạ ống xuống để người dùng bật đèn rồi làm lại.
+  const warnedNoBurnerRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    for (const inst of scene.instances) {
+      if (!inst.instanceState.vesselHeating) {
+        warnedNoBurnerRef.current.delete(inst.instanceId);
+      }
+    }
+    const burnerLit = scene.instances.some(
+      (i) =>
+        assetsMap.get(i.assetId)?.geometry.proceduralArchetype === 'alcohol-burner' &&
+        Boolean(i.instanceState.isHeating),
+    );
+    const heatingTargets = scene.instances.filter(
+      (i) => i.visible && i.instanceState.vesselHeating,
+    );
+    if (heatingTargets.length === 0) return;
+    let changed = false;
+    const patchedIds = new Set<string>();
+    for (const target of heatingTargets) {
+      const solids = new Set([
+        target.instanceState.vesselSolidType ?? 'none',
+        target.instanceState.vesselSecondSolidType ?? 'none',
+      ]);
+      if (!solids.has('zn') || !solids.has('s')) continue;
+      if (target.instanceState.vesselGasReaction === 'zn-s-heated') continue;
+      if (!burnerLit) {
+        if (!warnedNoBurnerRef.current.has(target.instanceId)) {
+          warnedNoBurnerRef.current.add(target.instanceId);
+          notify(
+            '🔥 Chưa có đèn cồn đang cháy! Hãy bật đèn cồn trước, rồi bấm "Đưa ống nghiệm lên đèn cồn" lại để đun hỗn hợp Zn + S.',
+            'warning',
+          );
+        }
+        patchedIds.add(target.instanceId);
+        changed = true;
+        continue;
+      }
+      patchedIds.add(target.instanceId);
+      changed = true;
+    }
+    if (!changed) return;
+    setScene((prev) => ({
+      ...prev,
+      sceneRevision: prev.sceneRevision + 1,
+      instances: prev.instances.map((inst) => {
+        if (!patchedIds.has(inst.instanceId)) return inst;
+        const solids = new Set([
+          inst.instanceState.vesselSolidType ?? 'none',
+          inst.instanceState.vesselSecondSolidType ?? 'none',
+        ]);
+        if (solids.has('zn') && solids.has('s') && burnerLit) {
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              vesselGasReaction: 'zn-s-heated',
+              reactionProgress: 0,
+            },
+          };
+        }
+        return {
+          ...inst,
+          instanceState: { ...inst.instanceState, vesselHeating: false },
+        };
+      }),
+    }));
+    if (burnerLit) {
+      notify(
+        '🔥 Đang đun hỗn hợp Zn + S trên đèn cồn (kẹp gỗ giữ ống nghiêng 45°): hỗn hợp sắp bùng cháy sáng chói!',
+        'success',
+      );
+    }
+  }, [scene.instances, assetsMap, notify]);
+
+  // Update Instance Transform (Preserves attached items on Electronic Balance pan when balance is rotated or moved)
+  const handleUpdateInstanceTransform = useCallback(
+    (
+      instanceId: string,
+      positionM: [number, number, number],
+      rotationRad: [number, number, number],
+      displayScale?: [number, number, number],
+    ) => {
+      setScene((prev) => {
+        const updated = prev.instances.map((inst) =>
+          inst.instanceId === instanceId
+            ? {
+                ...inst,
+                transform: {
+                  positionM,
+                  rotationRad,
+                  displayScale: displayScale ?? inst.transform.displayScale,
+                },
+              }
+            : inst,
+        );
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          updatedAt: new Date().toISOString(),
+          instances: reconcileCumulativeLabMeasurements(updated),
+        };
+      });
+    },
+    [reconcileCumulativeLabMeasurements],
+  );
+
+  // Real-Life Physical Lab Docking Handler (Cumulative Multi-Object Balance Weighing, Liquid Pouring, Submersion, Dynamometer & Caliper)
+  const handlePhysicalDockInteraction = useCallback(
+    (
+      draggedInstanceId: string,
+      targetInstanceId: string | null,
+      slot: PhysicalDockTargetSlot,
+      finalPositionM: [number, number, number],
+    ) => {
+      const draggedInst = scene.instances.find(
+        (i) => i.instanceId === draggedInstanceId,
+      );
+      if (!draggedInst) return;
+      const draggedAsset = assetsMap.get(draggedInst.assetId);
+      const dryMassG =
+        draggedAsset?.scientificProperties.referenceMass?.value ?? 66.25;
+      const draggedArch = draggedAsset?.geometry.proceduralArchetype;
+      const isLiquidVessel =
+        draggedArch === 'beaker-250' ||
+        draggedArch === 'beaker-bomex-100' ||
+        draggedArch === 'graduated-cylinder' ||
+        draggedArch === 'erlenmeyer-flask' ||
+        draggedArch === 'porcelain-dish' ||
+        draggedArch === 'evaporating-porcelain-dish';
+      const waterMassG = isLiquidVessel
+        ? draggedInst.instanceState.baseLiquidLevelMl ??
+          draggedInst.instanceState.liquidLevelMl ??
+          0
+        : 0;
+      const singleItemMassG = Number((dryMassG + waterMassG).toFixed(2));
+      const specimenVolumeCm3 =
+        draggedArch === 'thermometer'
+          ? 0
+          : draggedAsset?.scientificProperties.referenceVolume?.value ?? 24.5;
+      const specimenWidthMm = Number(
+        ((draggedAsset?.geometry.boundingBoxM.width ?? 0.025) * 1000).toFixed(1),
+      );
+
+      // Khi người dùng quăng hoặc kéo dụng cụ vào Tủ kính 2 tầng hoặc Tủ Vật Phẩm Trái / Phải:
+      // Dụng cụ sẽ cất gọn vào trong tủ tương ứng.
+      if (
+        slot === 'storage-cabinet' ||
+        slot === 'under-shelf-cabinet-left' ||
+        slot === 'under-shelf-cabinet-right'
+      ) {
+        setScene((prev) => {
+          const remaining = prev.instances
+            .filter((i) => i.instanceId !== draggedInstanceId)
+            .map((item) =>
+              item.instanceState.attachedToInstanceId === draggedInstanceId
+                ? {
+                    ...item,
+                    transform: {
+                      ...item.transform,
+                      positionM: [
+                        item.transform.positionM[0],
+                        0,
+                        item.transform.positionM[2],
+                      ] as [number, number, number],
+                    },
+                    instanceState: {
+                      ...item.instanceState,
+                      attachedToInstanceId: null,
+                      attachmentSlot: 'bench' as const,
+                    },
+                  }
+                : item,
+            );
+          return {
+            ...prev,
+            sceneRevision: prev.sceneRevision + 1,
+            updatedAt: new Date().toISOString(),
+            instances: reconcileCumulativeLabMeasurements(remaining),
+          };
+        });
+        if (selectedInstanceId === draggedInstanceId) {
+          setSelectedInstanceId(null);
+        }
+        labSoundEngine.play('wood-place', { intensity: 0.9 });
+        const cabinetLabel =
+          slot === 'under-shelf-cabinet-left'
+            ? 'TỦ VẬT PHẨM TRÁI'
+            : slot === 'under-shelf-cabinet-right'
+              ? 'TỦ VẬT PHẨM PHẢI'
+              : 'Tủ Kính 2 Tầng';
+        notify(
+          `Đã cất "${draggedInst.customLabel || draggedAsset?.name.vi || draggedInst.assetId}" vào ${cabinetLabel}.`,
+          'info',
+        );
+        return;
+      }
+
+      const targetInst = targetInstanceId
+        ? scene.instances.find((i) => i.instanceId === targetInstanceId)
+        : null;
+      const targetAsset = targetInst ? assetsMap.get(targetInst.assetId) : null;
+      const targetArch = targetAsset?.geometry.proceduralArchetype;
+
+      // Calculate liquid transfer amount if slot === 'pour-liquid'
+      const draggedHoachatSpec = draggedArch
+        ? HOACHAT_BY_ARCHETYPE[draggedArch]
+        : undefined;
+      const sourceAvailMl =
+        draggedInst.instanceState.baseLiquidLevelMl ??
+        draggedInst.instanceState.liquidLevelMl ??
+        (draggedHoachatSpec?.state === 'liquid'
+          ? draggedHoachatSpec.initialCapacity
+          : draggedArch === 'beaker-bomex-100' ||
+              draggedArch === 'thermal-heating-vessel' ||
+              draggedArch === 'evaporating-porcelain-dish' ||
+              draggedArch === 'porcelain-dish'
+            ? 0
+            : 40);
+      const targetCapMl =
+        targetArch === 'overflow-can'
+          ? 210
+          : targetAsset?.scientificProperties.capacity?.value ?? 100;
+      const targetCurBaseMl =
+        targetInst?.instanceState.baseLiquidLevelMl ??
+        targetInst?.instanceState.liquidLevelMl ??
+        (targetArch === 'beaker-bomex-100' ||
+        targetArch === 'thermal-heating-vessel' ||
+        targetArch === 'evaporating-porcelain-dish' ||
+        targetArch === 'porcelain-dish'
+          ? 0
+          : targetCapMl * 0.5);
+      const defaultPourAmt =
+        targetArch === 'overflow-can' && targetCurBaseMl < 210
+          ? Math.min(50, 210 - targetCurBaseMl)
+          : 20;
+      const isSourceCapLocked =
+        isHoachatLiquidArchetype(draggedArch) &&
+        !Boolean(draggedInst.instanceState.capOpen);
+      const pourAmountMl =
+        slot === 'pour-liquid' && !isSourceCapLocked
+          ? Math.max(
+              0,
+              Math.min(defaultPourAmt, sourceAvailMl, targetCapMl - targetCurBaseMl),
+            )
+          : 0;
+
+      // Spoon scooping & dropping 5.0 g per transfer
+      const isSpoonScoopDock =
+        slot === 'spoon-scoop' &&
+        draggedArch === 'chemical-lab-spoon' &&
+        Boolean(targetInst) &&
+        isHoachatSolidArchetype(targetArch) &&
+        Boolean(targetInst?.instanceState.capOpen);
+      const spoonTargetSolidSpec =
+        isSpoonScoopDock && targetArch ? HOACHAT_BY_ARCHETYPE[targetArch] : undefined;
+      const jarAvailSolidG =
+        targetInst?.instanceState.solidMassG ??
+        spoonTargetSolidSpec?.initialCapacity ??
+        100;
+      const spoonScoopTransferG =
+        isSpoonScoopDock && jarAvailSolidG > 0.2
+          ? Math.min(5.0, jarAvailSolidG)
+          : 0;
+
+      const isSpoonDropDock =
+        slot === 'spoon-drop' &&
+        draggedArch === 'chemical-lab-spoon' &&
+        Boolean(targetInst) &&
+        Boolean(draggedInst.instanceState.spoonSolidType) &&
+        draggedInst.instanceState.spoonSolidType !== 'none' &&
+        (draggedInst.instanceState.spoonSolidMassG ?? 0) > 0.05;
+      const spoonDropSolidType =
+        (draggedInst.instanceState.spoonSolidType ?? 'none') as
+          | 'zn'
+          | 's'
+          | 'caco3'
+          | 'none';
+      const spoonDropMassG = isSpoonDropDock
+        ? (draggedInst.instanceState.spoonSolidMassG ?? 5.0)
+        : 0;
+
+      // Calculate automatic water dispensing when docking a vessel with the Water Dispenser ('dispenser-outlet')
+      const isDraggingDispenser = draggedArch === 'water-dispenser';
+      const dispenserPeer =
+        slot === 'dispenser-outlet'
+          ? isDraggingDispenser
+            ? draggedInst
+            : targetInst
+          : null;
+      const vesselPeer =
+        slot === 'dispenser-outlet'
+          ? isDraggingDispenser
+            ? targetInst
+            : draggedInst
+          : null;
+      const vesselPeerAsset = vesselPeer
+        ? assetsMap.get(vesselPeer.assetId)
+        : null;
+      const vesselPeerArch = vesselPeerAsset?.geometry.proceduralArchetype;
+      const vesselPeerCapMl =
+        vesselPeerArch === 'overflow-can'
+          ? 210
+          : vesselPeerAsset?.scientificProperties.capacity?.value ?? 100;
+      const vesselPeerCurBaseMl =
+        vesselPeer?.instanceState.baseLiquidLevelMl ??
+        vesselPeer?.instanceState.liquidLevelMl ??
+        (vesselPeerArch === 'beaker-bomex-100' ||
+        vesselPeerArch === 'thermal-heating-vessel' ||
+        vesselPeerArch === 'evaporating-porcelain-dish' ||
+        vesselPeerArch === 'porcelain-dish'
+          ? 0
+          : vesselPeerCapMl * 0.5);
+      const dispenserAvailMl =
+        dispenserPeer?.instanceState.liquidLevelMl ?? 850;
+      // Khi đặt dụng cụ chứa vào vị trí hứng vòi của Bình cấp nước ('dispenser-outlet'):
+      // KHÔNG tự xả ngay — giữ nguyên tư thế đứng thẳng của Bình cấp nước và để hộp thoại chọn ml điều khiển việc rót!
+      const autoDispenseMl = 0;
+
+      // Thermal reading if dragging thermometer into a vessel
+      const measuredTempC =
+        draggedArch === 'thermometer' && slot === 'inside-vessel'
+          ? typeof targetInst?.instanceState.temperatureC === 'number'
+            ? targetInst.instanceState.temperatureC
+            : (targetArch === 'porcelain-dish' ||
+                  targetArch === 'distillation-flask') &&
+                targetInst?.instanceState.isHeating !== false
+              ? 78.5
+              : 25.0
+          : draggedInst.instanceState.temperatureC;
+
+      const isOverflowCan = targetArch === 'overflow-can';
+
+      const dispenserDockSpoutPos: [number, number, number] | null =
+        slot === 'dispenser-outlet' && dispenserPeer && vesselPeer
+          ? (() => {
+              const dispRotY = dispenserPeer.transform.rotationRad[1] ?? 0;
+              const dispPos = isDraggingDispenser
+                ? finalPositionM
+                : dispenserPeer.transform.positionM;
+              return [
+                Number(
+                  Math.min(
+                    1.15,
+                    Math.max(-1.15, dispPos[0] + Math.cos(dispRotY) * 0.095),
+                  ).toFixed(3),
+                ),
+                0,
+                Number(
+                  Math.min(
+                    0.325,
+                    Math.max(-0.325, dispPos[2] - Math.sin(dispRotY) * 0.095),
+                  ).toFixed(3),
+                ),
+              ] as [number, number, number];
+            })()
+          : null;
+
+      const draftInstances = scene.instances.map((inst) => {
+        // Case A: Dispenser-Outlet Docking (giữ Bình cấp nước đứng yên, đặt dụng cụ hứng đúng dưới vòi và đẩy nhẹ bình cũ nếu trùng vị trí)
+        if (
+          slot === 'dispenser-outlet' &&
+          dispenserPeer &&
+          vesselPeer &&
+          dispenserDockSpoutPos
+        ) {
+          if (inst.instanceId === dispenserPeer.instanceId) {
+            const dispRotY = inst.transform.rotationRad[1] ?? 0;
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                positionM:
+                  inst.instanceId === draggedInstanceId
+                    ? finalPositionM
+                    : inst.transform.positionM,
+                rotationRad: [0, dispRotY, 0] as [number, number, number],
+              },
+              instanceState: {
+                ...inst.instanceState,
+                isValveOpen: false,
+              },
+            };
+          }
+          if (inst.instanceId === vesselPeer.instanceId) {
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                positionM: dispenserDockSpoutPos,
+              },
+              instanceState: {
+                ...inst.instanceState,
+                overflowingVolumeMl: 0,
+                attachedToInstanceId: dispenserPeer.instanceId,
+                attachmentSlot: 'dispenser-outlet' as const,
+                attachedLocalOffset: null,
+              },
+            };
+          }
+          // Đẩy nhẹ bất kỳ vật chứa khác đang chiếm chỗ ngay dưới vòi sang bên cạnh để không chồng lên nhau
+          if (
+            inst.visible &&
+            inst.instanceId !== dispenserPeer.instanceId &&
+            inst.instanceId !== vesselPeer.instanceId &&
+            inst.instanceState.attachmentSlot !== 'balance-pan' &&
+            inst.instanceState.attachmentSlot !== 'inside-vessel'
+          ) {
+            const dxSpout = inst.transform.positionM[0] - dispenserDockSpoutPos[0];
+            const dzSpout = inst.transform.positionM[2] - dispenserDockSpoutPos[2];
+            if (Math.hypot(dxSpout, dzSpout) < 0.08) {
+              const shiftDir = dispenserDockSpoutPos[0] >= 0.85 ? -0.13 : 0.13;
+              const shiftedX = Number(
+                Math.min(
+                  1.14,
+                  Math.max(-1.14, dispenserDockSpoutPos[0] + shiftDir),
+                ).toFixed(3),
+              );
+              return {
+                ...inst,
+                transform: {
+                  ...inst.transform,
+                  positionM: [
+                    shiftedX,
+                    inst.transform.positionM[1],
+                    inst.transform.positionM[2],
+                  ] as [number, number, number],
+                },
+                instanceState: {
+                  ...inst.instanceState,
+                  attachedToInstanceId: null,
+                  attachmentSlot: 'bench' as const,
+                  attachedLocalOffset: null,
+                },
+              };
+            }
+          }
+        }
+
+        const isIceTransferDock =
+          draggedArch === 'ice-cubes-tray' &&
+          slot === 'inside-vessel' &&
+          Boolean(targetInstanceId);
+        const trayAvailIceG = draggedInst.instanceState.iceMassG ?? 100;
+        const iceTransferG =
+          isIceTransferDock && trayAvailIceG > 0.5
+            ? Math.min(trayAvailIceG, 100)
+            : 0;
+
+        const isPascalWeightDock =
+          (slot === 'pascal-piston-1' || slot === 'pascal-piston-2') &&
+          Boolean(targetInstanceId);
+
+        if (inst.instanceId === draggedInstanceId) {
+          const curBaseMl =
+            inst.instanceState.baseLiquidLevelMl ??
+            inst.instanceState.liquidLevelMl ??
+            (draggedHoachatSpec?.state === 'liquid'
+              ? draggedHoachatSpec.initialCapacity
+              : draggedArch === 'beaker-bomex-100' ||
+                  draggedArch === 'thermal-heating-vessel' ||
+                  draggedArch === 'evaporating-porcelain-dish' ||
+                  draggedArch === 'porcelain-dish'
+                ? 0
+                : 40);
+          const nextLiquidMl =
+            slot === 'pour-liquid'
+              ? Math.max(0, curBaseMl - pourAmountMl)
+              : inst.instanceState.liquidLevelMl;
+
+          // Tính tọa độ cục bộ tương đối so với vật chứa cha để vật thể bên trong di chuyển đồng bộ theo vật chứa
+          let nextLocalOffset: [number, number, number] | null = null;
+          if (
+            slot === 'inside-vessel' &&
+            targetInst &&
+            !isIceTransferDock
+          ) {
+            const dx = finalPositionM[0] - targetInst.transform.positionM[0];
+            const dy = finalPositionM[1] - targetInst.transform.positionM[1];
+            const dz = finalPositionM[2] - targetInst.transform.positionM[2];
+            const pRotY = targetInst.transform.rotationRad[1] ?? 0;
+            const cosInv = Math.cos(-pRotY);
+            const sinInv = Math.sin(-pRotY);
+            const lx = Number((dx * cosInv - dz * sinInv).toFixed(4));
+            const ly = Number(Math.max(0.008, dy).toFixed(4));
+            const lz = Number((dx * sinInv + dz * cosInv).toFixed(4));
+            nextLocalOffset = [lx, ly, lz];
+          }
+
+          return {
+            ...inst,
+            transform: {
+              ...inst.transform,
+              positionM: finalPositionM,
+              ...((slot === 'mic-stand-yoke' ||
+                slot === 'dyn-stand-slot-0' ||
+                slot === 'dyn-stand-slot-1' ||
+                slot === 'dyn-stand-slot-2') &&
+              targetInst
+                ? {
+                    rotationRad: [...targetInst.transform.rotationRad] as [
+                      number,
+                      number,
+                      number,
+                    ],
+                  }
+                : {}),
+              displayScale: [1, 1, 1] as [number, number, number],
+            },
+            instanceState: {
+              ...inst.instanceState,
+              temperatureC: measuredTempC,
+              liquidLevelMl: nextLiquidMl,
+              baseLiquidLevelMl:
+                slot === 'pour-liquid'
+                  ? nextLiquidMl
+                  : inst.instanceState.baseLiquidLevelMl,
+              ...(isIceTransferDock
+                ? {
+                    iceMassG: Number(
+                      Math.max(0, trayAvailIceG - iceTransferG).toFixed(1),
+                    ),
+                  }
+                : {}),
+              ...(isSpoonScoopDock && spoonTargetSolidSpec && spoonScoopTransferG > 0
+                ? {
+                    spoonSolidType: spoonTargetSolidSpec.id as 'zn' | 's' | 'caco3',
+                    spoonSolidMassG: Number(spoonScoopTransferG.toFixed(1)),
+                  }
+                : {}),
+              ...(isSpoonDropDock
+                ? {
+                    spoonSolidType: 'none' as const,
+                    spoonSolidMassG: 0,
+                  }
+                : {}),
+              // If pouring liquid, transferring ice, spoon transfer, docking weight to Pascal press, or placing on side-shelf/bench, keep it unattached
+              attachedToInstanceId:
+                slot === 'pour-liquid' ||
+                slot === 'spoon-scoop' ||
+                slot === 'spoon-drop' ||
+                slot === 'bench' ||
+                slot === 'side-shelf' ||
+                isIceTransferDock ||
+                isPascalWeightDock
+                  ? null
+                  : targetInstanceId,
+              attachmentSlot:
+                slot === 'pour-liquid' ||
+                slot === 'spoon-scoop' ||
+                slot === 'spoon-drop' ||
+                slot === 'side-shelf' ||
+                isIceTransferDock ||
+                isPascalWeightDock
+                  ? 'bench'
+                  : slot,
+              attachedLocalOffset: nextLocalOffset,
+            },
+          };
+        }
+
+        // Nếu người dùng kéo Quả nặng chuẩn Pascal 100g (hoặc quả cân/vật mẫu) thả lên Pit-tông (1) hoặc Pit-tông (2) của Bình thông nhau Pascal
+        if (isPascalWeightDock && inst.instanceId === targetInstanceId) {
+          const curN1 = inst.instanceState.weightsPiston1 ?? 0;
+          const curN2 = inst.instanceState.weightsPiston2 ?? 0;
+          if (curN1 + curN2 < 8) {
+            return {
+              ...inst,
+              instanceState: {
+                ...inst.instanceState,
+                weightsPiston1:
+                  slot === 'pascal-piston-1' ? curN1 + 1 : curN1,
+                weightsPiston2:
+                  slot === 'pascal-piston-2' ? curN2 + 1 : curN2,
+              },
+            };
+          }
+        }
+
+        // Nếu người dùng kéo Khay Nước Đá Viên (`ice-cubes-tray`) thả vào Bình thủy tinh chịu nhiệt / Cốc đựng -> Đổ đá viên vào bình!
+        if (
+          isIceTransferDock &&
+          inst.instanceId === targetInstanceId &&
+          iceTransferG > 0
+        ) {
+          const prevIceG = inst.instanceState.iceMassG ?? 0;
+          const prevLiquidMl = inst.instanceState.liquidLevelMl ?? 0;
+          const prevTempC = inst.instanceState.temperatureC ?? 25.0;
+          const nextIceG = Number((prevIceG + iceTransferG).toFixed(1));
+          const nextTempC =
+            prevLiquidMl > 1 && Math.abs(prevTempC) > 0.5
+              ? Number(
+                  (prevTempC > 0
+                    ? Math.max(4.0, prevTempC - 3.0)
+                    : prevTempC
+                  ).toFixed(1),
+                )
+              : -4.0;
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              iceMassG: nextIceG,
+              temperatureC: nextTempC,
+              thermalPhase: (nextTempC < 0 ? 'subzero-ice' : 'melting-0c') as
+                | 'subzero-ice'
+                | 'melting-0c',
+            },
+          };
+        }
+
+        const instAsset = assetsMap.get(inst.assetId);
+        const arch = instAsset?.geometry.proceduralArchetype;
+
+        // Nếu người dùng kéo Đèn cồn (`alcohol-burner`) đặt vào dưới Bình thủy tinh chịu nhiệt / Cốc 250ml -> Tự động nâng Bình lên trên vòng đỡ của Đèn cồn (y = 0.118 m)!
+        if (
+          draggedArch === 'alcohol-burner' &&
+          slot === 'under-tripod' &&
+          inst.instanceId === targetInstanceId &&
+          (arch === 'thermal-heating-vessel' ||
+            arch === 'beaker-250' ||
+            arch === 'beaker-bomex-100' ||
+            arch === 'erlenmeyer-flask' ||
+            arch === 'distillation-flask' ||
+            arch === 'porcelain-dish' ||
+            arch === 'evaporating-porcelain-dish')
+        ) {
+          return {
+            ...inst,
+            transform: {
+              ...inst.transform,
+              positionM: [
+                finalPositionM[0],
+                0.118,
+                finalPositionM[2],
+              ] as [number, number, number],
+            },
+            instanceState: {
+              ...inst.instanceState,
+              attachedToInstanceId: draggedInstanceId,
+              attachmentSlot: 'tripod-top' as const,
+            },
+          };
+        }
+
+        // Spoon scoops solid from open jar
+        if (
+          isSpoonScoopDock &&
+          inst.instanceId === targetInstanceId &&
+          spoonScoopTransferG > 0
+        ) {
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              solidMassG: Number(Math.max(0, jarAvailSolidG - spoonScoopTransferG).toFixed(1)),
+            },
+          };
+        }
+
+        // Spoon deposits solid into receiving vessel and checks for chemical reactions
+        // (Zn/CaCO3 + HCl, Zn + CuSO4, Zn + Br2, Zn + S khi đun nóng).
+        // Bình có thể chứa 2 chất rắn cùng lúc (ví dụ Zn + S để đun nóng).
+        if (isSpoonDropDock && inst.instanceId === targetInstanceId) {
+          const prevSolidType = inst.instanceState.vesselSolidType ?? 'none';
+          const prevSolidMass = inst.instanceState.vesselSolidMassG ?? 0;
+          const prevSecondType = inst.instanceState.vesselSecondSolidType ?? 'none';
+          const prevSecondMass = inst.instanceState.vesselSecondSolidMassG ?? 0;
+          let nextSolidType = prevSolidType;
+          let nextSolidMass = prevSolidMass;
+          let nextSecondType = prevSecondType;
+          let nextSecondMass = prevSecondMass;
+          if (prevSolidType === 'none') {
+            nextSolidType = spoonDropSolidType;
+            nextSolidMass = spoonDropMassG;
+          } else if (prevSolidType === spoonDropSolidType) {
+            nextSolidMass = Number((prevSolidMass + spoonDropMassG).toFixed(1));
+          } else if (prevSecondType === 'none') {
+            nextSecondType = spoonDropSolidType;
+            nextSecondMass = spoonDropMassG;
+          } else if (prevSecondType === spoonDropSolidType) {
+            nextSecondMass = Number((prevSecondMass + spoonDropMassG).toFixed(1));
+          } else {
+            nextSolidType = spoonDropSolidType;
+            nextSolidMass = spoonDropMassG;
+          }
+          const curLiquidMl = inst.instanceState.liquidLevelMl ?? 0;
+          const curSub = inst.instanceState.liquidSubstance;
+          const nextReaction = computeVesselChemReaction(
+            nextSolidType,
+            nextSecondType,
+            curSub,
+            curLiquidMl,
+            Boolean(inst.instanceState.vesselHeating),
+          );
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              vesselSolidType: nextSolidType,
+              vesselSolidMassG: nextSolidMass,
+              vesselSecondSolidType: nextSecondType,
+              vesselSecondSolidMassG: nextSecondMass,
+              vesselGasReaction: nextReaction,
+              reactionProgress: nextReaction === 'none' ? 0 : 0,
+            },
+          };
+        }
+
+        // Pouring target vessel receives liquid (updates its baseLiquidLevelMl and chemical substance + reaction)
+        if (slot === 'pour-liquid' && inst.instanceId === targetInstanceId) {
+          const nextMl = Number((targetCurBaseMl + pourAmountMl).toFixed(1));
+          const isPouringAgNO3 =
+            draggedArch === 'reagent-bottle-agno3-400' ||
+            draggedInst.instanceState.liquidSubstance === 'agno3' ||
+            draggedInst.instanceState.liquidSubstance === 'cu-no3-2';
+          const srcSub = getSourceLiquidSubstanceForArch(
+            draggedArch,
+            draggedInst.instanceState.liquidSubstance,
+          );
+          const prevSubstance = inst.instanceState.liquidSubstance;
+          const nextSubstance = isPouringAgNO3
+            ? ('agno3' as const)
+            : targetCurBaseMl <= 0.2 ||
+                srcSub === 'cuso4' ||
+                srcSub === 'br2' ||
+                srcSub === 'hcl' ||
+                srcSub === 'naoh'
+              ? srcSub
+              : inst.instanceState.liquidSubstance;
+          const nextReaction = computeVesselChemReaction(
+            inst.instanceState.vesselSolidType,
+            inst.instanceState.vesselSecondSolidType,
+            nextSubstance,
+            nextMl,
+            Boolean(inst.instanceState.vesselHeating),
+          );
+          // Phản ứng lỏng – lỏng khi rót trộn 2 dung dịch (AgNO3+HCl → AgCl↓,
+          // NaOH+HCl → trung hòa, NaOH+CuSO4 → Cu(OH)2↓). Chỉ xét khi bình
+          // đã có sẵn dung dịch thuốc thử.
+          const nextLiquidReaction =
+            targetCurBaseMl > 0.2 && prevSubstance && prevSubstance !== 'water'
+              ? resolveLiquidReaction(prevSubstance, srcSub)
+              : 'none';
+          const nextPrecipitate =
+            nextLiquidReaction !== 'none'
+              ? LIQUID_REACTIONS[nextLiquidReaction].precipitate
+              : (inst.instanceState.vesselPrecipitate ?? 'none');
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              liquidLevelMl: nextMl,
+              baseLiquidLevelMl: nextMl,
+              liquidSubstance: nextSubstance,
+              vesselGasReaction: nextReaction,
+              reactionProgress:
+                nextReaction !== 'none' &&
+                inst.instanceState.vesselGasReaction !== nextReaction
+                  ? 0
+                  : (inst.instanceState.reactionProgress ?? 0),
+              liquidReaction:
+                nextLiquidReaction !== 'none'
+                  ? nextLiquidReaction
+                  : (inst.instanceState.liquidReaction ?? 'none'),
+              vesselPrecipitate: nextPrecipitate,
+              solutionReactionProgress: isPouringAgNO3
+                ? inst.instanceState.solutionReactionProgress ?? 0
+                : targetCurBaseMl <= 0.2
+                  ? 0
+                  : inst.instanceState.solutionReactionProgress,
+            },
+          };
+        }
+
+        // Overflow Can activates transient spout stream ONLY while excess water (> 210.0 ml) is actively spilling
+        if (
+          arch === 'overflow-can' &&
+          slot === 'inside-vessel' &&
+          inst.instanceId === targetInstanceId &&
+          draggedArch !== 'thermometer' &&
+          draggedInst.instanceState.attachedToInstanceId !== targetInstanceId
+        ) {
+          const canCurLevelMl = inst.instanceState.liquidLevelMl ?? 210;
+          const actualSpillMl = Math.max(
+            0,
+            Number((canCurLevelMl + specimenVolumeCm3 - 210).toFixed(1)),
+          );
+          if (actualSpillMl > 0.05) {
+            return {
+              ...inst,
+              instanceState: {
+                ...inst.instanceState,
+                isValveOpen: true,
+              },
+            };
+          }
+        }
+
+        // Beaker catches actual overflow water exceeding 210.0 ml when a specimen is newly dropped into Overflow Can
+        if (
+          arch === 'beaker-250' &&
+          slot === 'inside-vessel' &&
+          isOverflowCan &&
+          targetInst &&
+          draggedArch !== 'thermometer' &&
+          draggedInst.instanceState.attachedToInstanceId !== targetInstanceId
+        ) {
+          const canCurLevelMl = targetInst.instanceState.liquidLevelMl ?? 210;
+          const actualSpillMl = Math.max(
+            0,
+            Number((canCurLevelMl + specimenVolumeCm3 - 210).toFixed(1)),
+          );
+          const curBeakerBase =
+            inst.instanceState.baseLiquidLevelMl ??
+            inst.instanceState.liquidLevelMl ??
+            40;
+          const nextBeakerMl = Number(
+            (curBeakerBase + actualSpillMl).toFixed(1),
+          );
+          // Automatically position beaker right under the overflow spout (+X side of overflow can) if it is on the bench
+          const nextBeakerPos: [number, number, number] =
+            inst.instanceState.attachmentSlot === 'balance-pan'
+              ? inst.transform.positionM
+              : [
+                  Number(Math.min(1.15, targetInst.transform.positionM[0] + 0.122).toFixed(3)),
+                  0,
+                  Number(targetInst.transform.positionM[2].toFixed(3)),
+                ];
+          return {
+            ...inst,
+            transform: {
+              ...inst.transform,
+              positionM: nextBeakerPos,
+            },
+            instanceState: {
+              ...inst.instanceState,
+              baseLiquidLevelMl: nextBeakerMl,
+              liquidLevelMl: nextBeakerMl,
+            },
+          };
+        }
+
+        // Vernier Caliper jaw measurement
+        if (arch === 'vernier-caliper') {
+          if (slot === 'caliper-jaws' && inst.instanceId === targetInstanceId) {
+            return {
+              ...inst,
+              instanceState: {
+                ...inst.instanceState,
+                jawOpeningMm: specimenWidthMm,
+              },
+            };
+          }
+        }
+
+        return inst;
+      });
+
+      const targetPascalPress =
+        (slot === 'pascal-piston-1' || slot === 'pascal-piston-2') &&
+        targetInstanceId
+          ? scene.instances.find((i) => i.instanceId === targetInstanceId)
+          : undefined;
+      const canAbsorbIntoPascalPress =
+        Boolean(targetPascalPress) &&
+        ((targetPascalPress?.instanceState.weightsPiston1 ?? 0) +
+          (targetPascalPress?.instanceState.weightsPiston2 ?? 0) <
+          8) &&
+        (draggedAsset?.geometry.proceduralArchetype === 'pascal-weight-100g' ||
+          draggedAsset?.geometry.proceduralArchetype === 'calibration-weight');
+
+      const filteredDraftInstances = canAbsorbIntoPascalPress
+        ? draftInstances.filter((i) => i.instanceId !== draggedInstanceId)
+        : draftInstances;
+
+      const reconciledInstances =
+        reconcileCumulativeLabMeasurements(filteredDraftInstances);
+
+      if (canAbsorbIntoPascalPress && targetInstanceId) {
+        setSelectedInstanceId(targetInstanceId);
+      }
+
+      setScene((prev) => ({
+        ...prev,
+        sceneRevision: prev.sceneRevision + 1,
+        updatedAt: new Date().toISOString(),
+        instances: reconciledInstances,
+      }));
+
+      // Sync student data table & toast notifications with the reconciled cumulative values
+      const activeBalance = reconciledInstances.find(
+        (i) =>
+          assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+          'electronic-balance',
+      );
+      if (activeBalance) {
+        const netMassG = Math.max(
+          0,
+          (activeBalance.instanceState.measuredMassG ?? 0) -
+            (activeBalance.instanceState.tareOffsetG ?? 0),
+        );
+        if (netMassG > 0) {
+          setMeasuredMassG(Number(netMassG.toFixed(2)));
+        }
+      }
+
+      if (slot === 'balance-pan' && targetInstanceId) {
+        const updatedBalance = reconciledInstances.find(
+          (i) => i.instanceId === targetInstanceId,
+        );
+        const itemsOnPanCount = reconciledInstances.filter(
+          (i) =>
+            i.visible &&
+            i.instanceState.attachedToInstanceId === targetInstanceId &&
+            i.instanceState.attachmentSlot === 'balance-pan',
+        ).length;
+        const rawTotalG = updatedBalance?.instanceState.measuredMassG ?? singleItemMassG;
+        const tareG = updatedBalance?.instanceState.tareOffsetG ?? 0;
+        const netDisplayG = Math.max(0, rawTotalG - tareG);
+
+        if (studentGuidedStep < 2) setStudentGuidedStep(2);
+        labSoundEngine.play('scale-place', {
+          value: netDisplayG,
+          fillRatio: Math.min(1, netDisplayG / 500),
+        });
+        notify(
+          itemsOnPanCount > 1
+            ? `Đã đặt thêm "${draggedInst.customLabel || draggedAsset?.name.vi}" (+${singleItemMassG.toFixed(2)} g) lên Cân điện tử → Tổng ${itemsOnPanCount} vật: m = ${netDisplayG.toFixed(2)} g`
+            : `Đã đặt "${draggedInst.customLabel || draggedAsset?.name.vi}" lên Cân điện tử: m = ${netDisplayG.toFixed(2)} g`,
+          'success',
+        );
+      } else if (
+        draggedInst.instanceState.attachmentSlot === 'balance-pan' &&
+        slot !== 'balance-pan'
+      ) {
+        const prevBalanceId = draggedInst.instanceState.attachedToInstanceId;
+        const updatedBalance = reconciledInstances.find(
+          (i) => i.instanceId === prevBalanceId,
+        );
+        const remainingG = Math.max(
+          0,
+          (updatedBalance?.instanceState.measuredMassG ?? 0) -
+            (updatedBalance?.instanceState.tareOffsetG ?? 0),
+        );
+        labSoundEngine.play('wood-place', { intensity: 0.85 });
+        notify(
+          `Đã lấy "${draggedInst.customLabel || draggedAsset?.name.vi}" (-${singleItemMassG.toFixed(2)} g) khỏi đĩa cân → Khối lượng còn lại trên cân: ${remainingG.toFixed(2)} g`,
+          'info',
+        );
+      } else if (slot === 'dispenser-outlet' && dispenserPeer && vesselPeer) {
+        labSoundEngine.play('glass-clink', { intensity: 0.7 });
+        notify(
+          `Đã đặt "${vesselPeer.customLabel || vesselPeerAsset?.name.vi}" đúng vị trí hứng vòi Bình cấp nước — Hãy chọn thể tích nước (ml) và nhấn OK để mở vòi rót.`,
+          'info',
+        );
+      } else if (slot === 'spoon-scoop' && targetInstanceId) {
+        if (isSpoonScoopDock && spoonTargetSolidSpec && spoonScoopTransferG > 0) {
+          labSoundEngine.play('wood-place', { intensity: 0.7 });
+          notify(
+            `🥄 Đã múc ${spoonScoopTransferG.toFixed(1)} g ${spoonTargetSolidSpec.nameVi} (${spoonTargetSolidSpec.formula}) lên muỗng! Kéo muỗng đến cốc hoặc đĩa để đổ vào.`,
+            'success',
+          );
+        } else {
+          labSoundEngine.play('glass-clink', { intensity: 0.7 });
+          notify(
+            targetInst && !targetInst.instanceState.capOpen
+              ? '🔒 Nắp lọ đang đóng! Hãy nhấp chuột vào nắp lọ trước rồi mới dùng muỗng múc.'
+              : 'Lọ hóa chất rắn đã hết.',
+            'warning',
+          );
+        }
+      } else if (slot === 'spoon-drop' && targetInstanceId) {
+        if (isSpoonDropDock) {
+          const updatedTarget = reconciledInstances.find(
+            (i) => i.instanceId === targetInstanceId,
+          );
+          const solidSpec = HOACHAT_BY_ID[spoonDropSolidType as HoachatChemicalId];
+          const rx = updatedTarget?.instanceState.vesselGasReaction ?? 'none';
+          labSoundEngine.play('glass-clink', { intensity: 0.8 });
+          if (rx === 'zn-hcl') {
+            notify(
+              `⚗️ Phản ứng: Zn + 2HCl → ZnCl₂ + H₂↑ — Quan sát bọt khí hydrogen (H₂) sủi mạnh trong ${targetAsset?.name.vi}!`,
+              'success',
+            );
+          } else if (rx === 'caco3-hcl') {
+            notify(
+              `⚗️ Phản ứng: CaCO₃ + 2HCl → CaCl₂ + CO₂↑ + H₂O — Quan sát bọt khí CO₂ sủi mạnh trong ${targetAsset?.name.vi}!`,
+              'success',
+            );
+          } else if (rx === 'zn-cuso4') {
+            notify(
+              `⚗️ Phản ứng: Zn + CuSO₄ → ZnSO₄ + Cu↓ — Đồng (Cu) màu đỏ bám xuống đáy và dung dịch nhạt màu xanh!`,
+              'success',
+            );
+          } else if (rx === 'zn-br2') {
+            notify(
+              `⚗️ Phản ứng: Zn + Br₂ → ZnBr₂ — Kẽm tan dần, dung dịch bromine vàng cam nhạt dần rồi mất màu!`,
+              'success',
+            );
+          } else if (rx === 'zn-s-heated') {
+            notify(
+              `⚗️ Phản ứng: Zn + S —(t°)→ ZnS — Hỗn hợp bùng cháy sáng chói, để lại chất rắn trắng xám ZnS!`,
+              'success',
+            );
+          } else {
+            const noRx = resolveTubeReaction(
+              updatedTarget?.instanceState.vesselSolidType ?? 'none',
+              updatedTarget?.instanceState.vesselSecondSolidType ?? 'none',
+              updatedTarget?.instanceState.liquidSubstance,
+              updatedTarget?.instanceState.liquidLevelMl ?? 0,
+              Boolean(updatedTarget?.instanceState.vesselHeating),
+            ).noReaction;
+            if (noRx && (updatedTarget?.instanceState.liquidLevelMl ?? 0) > 0.3) {
+              notify(
+                `${NO_REACTION_MESSAGE}${noRx.note ? ` ${noRx.note}` : ''}`,
+                'warning',
+              );
+            } else {
+              notify(
+                `🧪 Đã cho ${spoonDropMassG.toFixed(1)} g ${solidSpec?.nameVi ?? spoonDropSolidType} vào ${targetAsset?.name.vi}.`,
+                'success',
+              );
+            }
+          }
+        }
+      } else if (slot === 'pour-liquid') {
+        if (isSourceCapLocked) {
+          labSoundEngine.play('glass-clink', { intensity: 0.7 });
+          notify(
+            `🔒 Nắp lọ "${draggedAsset?.name.vi}" đang đóng — Nhấp chuột trực tiếp vào nắp lọ để mở trước khi rót!`,
+            'warning',
+          );
+        } else if (pourAmountMl > 0) {
+          const updatedTarget = reconciledInstances.find(
+            (i) => i.instanceId === targetInstanceId,
+          );
+          const newTargetMl =
+            updatedTarget?.instanceState.liquidLevelMl ??
+            targetCurBaseMl + pourAmountMl;
+          if (targetArch === 'graduated-cylinder') {
+            setInitialVolumeCm3(Number(newTargetMl.toFixed(1)));
+          }
+          const capVal =
+            targetArch === 'overflow-can'
+              ? 210
+              : targetAsset?.scientificProperties.capacity?.value ?? 100;
+          labSoundEngine.play('water-pour', {
+            fillRatio: Math.min(1, newTargetMl / Math.max(10, capVal)),
+            intensity: 1,
+          });
+          const rx = updatedTarget?.instanceState.vesselGasReaction ?? 'none';
+          const liqRx = updatedTarget?.instanceState.liquidReaction ?? 'none';
+          if (rx === 'zn-hcl') {
+            notify(
+              `⚗️ Rót +${pourAmountMl.toFixed(1)} mL HCl vào Zn → Sủi bọt khí H₂↑ (Zn + 2HCl → ZnCl₂ + H₂↑)!`,
+              'success',
+            );
+          } else if (rx === 'caco3-hcl') {
+            notify(
+              `⚗️ Rót +${pourAmountMl.toFixed(1)} mL HCl vào CaCO₃ → Sủi bọt khí CO₂↑ (CaCO₃ + 2HCl → CaCl₂ + CO₂↑ + H₂O)!`,
+              'success',
+            );
+          } else if (rx === 'zn-cuso4') {
+            notify(
+              `⚗️ Rót +${pourAmountMl.toFixed(1)} mL CuSO₄ vào Zn → Kết tủa Cu↓ màu đỏ & nhạt màu xanh!`,
+              'success',
+            );
+          } else if (rx === 'zn-br2') {
+            notify(
+              `⚗️ Rót +${pourAmountMl.toFixed(1)} mL Br₂ vào Zn → Kẽm tan dần, dung dịch vàng cam nhạt dần rồi mất màu!`,
+              'success',
+            );
+          } else if (liqRx !== 'none') {
+            const spec = LIQUID_REACTIONS[liqRx];
+            notify(`⚗️ Phản ứng: ${spec.equation} — ${spec.observations[0]}`, 'success');
+          } else {
+            const noRx = resolveTubeReaction(
+              updatedTarget?.instanceState.vesselSolidType ?? 'none',
+              updatedTarget?.instanceState.vesselSecondSolidType ?? 'none',
+              updatedTarget?.instanceState.liquidSubstance,
+              updatedTarget?.instanceState.liquidLevelMl ?? 0,
+              Boolean(updatedTarget?.instanceState.vesselHeating),
+            ).noReaction;
+            if (noRx) {
+              notify(
+                `${NO_REACTION_MESSAGE}${noRx.note ? ` ${noRx.note}` : ''}`,
+                'warning',
+              );
+            } else {
+              notify(
+                `Đã nghiêng rót +${pourAmountMl.toFixed(1)} ml dung dịch từ ${draggedAsset?.name.vi} sang ${targetAsset?.name.vi} (Mực chất lỏng: ${newTargetMl.toFixed(1)} ml).`,
+                'success',
+              );
+            }
+          }
+        } else {
+          labSoundEngine.play('glass-clink', { intensity: 0.7 });
+          notify(
+            `${targetAsset?.name.vi} đã đầy hoặc bình nguồn đã hết chất lỏng.`,
+            'warning',
+          );
+        }
+      } else if (slot === 'inside-vessel') {
+        if (draggedArch === 'ice-cubes-tray') {
+          const trayHadIce = (draggedInst.instanceState.iceMassG ?? 100) > 0.5;
+          if (trayHadIce) {
+            const updatedVessel = reconciledInstances.find(
+              (i) => i.instanceId === targetInstanceId,
+            );
+            const totalIceG = updatedVessel?.instanceState.iceMassG ?? 100;
+            labSoundEngine.play('dock-hover-snap', 0.95);
+            notify(
+              `🧊 Đã cho Nước đá viên (-4.0 °C) vào ${targetAsset?.name.vi ?? 'Bình thủy tinh chịu nhiệt'} (Đá trong bình: ${totalIceG.toFixed(0)} g)! Đặt bình lên Đèn cồn đang cháy (100 °C) để quan sát đá tan từ từ và nước sôi lên.`,
+              'success',
+            );
+          } else {
+            labSoundEngine.play('glass-clink', { intensity: 0.7 });
+            notify(
+              'Khay nước đá đã hết (0g)! Chọn khay đá và bấm "❄️ Lấy đầy 100g đá" để tiếp tục cho đá vào bình.',
+              'warning',
+            );
+          }
+        } else if (draggedArch === 'thermometer') {
+          labSoundEngine.play('probe-measure', {
+            value: measuredTempC ?? 25,
+          });
+          notify(
+            `Nhiệt kế rượu đo nhiệt độ tại ${targetAsset?.name.vi}: T = ${(measuredTempC ?? 25).toFixed(1)} °C`,
+            'success',
+          );
+        } else {
+          const updatedVessel = reconciledInstances.find(
+            (i) => i.instanceId === targetInstanceId,
+          );
+          const nextV2 =
+            updatedVessel?.instanceState.liquidLevelMl ??
+            initialVolumeCm3 + specimenVolumeCm3;
+          const baseV1 =
+            updatedVessel?.instanceState.baseLiquidLevelMl ?? initialVolumeCm3;
+          setFinalVolumeCm3(Number(nextV2.toFixed(1)));
+          if (studentGuidedStep < 3) setStudentGuidedStep(3);
+          const isOverflowCan =
+            targetAsset?.geometry.proceduralArchetype === 'overflow-can';
+          if (isOverflowCan && targetInstanceId) {
+            window.setTimeout(() => {
+              setScene((prev) => ({
+                ...prev,
+                instances: prev.instances.map((item) =>
+                  item.instanceId === targetInstanceId
+                    ? {
+                        ...item,
+                        instanceState: {
+                          ...item.instanceState,
+                          isValveOpen: false,
+                        },
+                      }
+                    : item,
+                ),
+              }));
+            }, 1350);
+          }
+          labSoundEngine.play(
+            isOverflowCan ? 'water-overflow' : 'water-splash',
+            {
+              fillRatio: Math.min(1, nextV2 / 100),
+              intensity: 1,
+            },
+          );
+          notify(
+            isOverflowCan
+              ? `Đã thả ngập vật vào Bình tràn: ${specimenVolumeCm3.toFixed(1)} ml nước tràn qua vòi chảy sang Cốc thủy tinh!`
+              : `Đã nhúng ngập vật rắn: Mực nước dâng lên V₂ = ${nextV2.toFixed(1)} cm³ (Tổng ΔV = +${(nextV2 - baseV1).toFixed(1)} cm³)`,
+            'success',
+          );
+        }
+      } else if (slot === 'dynamometer-hook') {
+        const updatedDyn = reconciledInstances.find(
+          (i) => i.instanceId === targetInstanceId,
+        );
+        const totalForceN = updatedDyn?.instanceState.springExtensionN ?? 0;
+        labSoundEngine.play('spring-stretch', { value: totalForceN });
+        notify(
+          `Đã treo vật vào Lực kế lò xo: Tổng trọng lượng P = ${totalForceN.toFixed(2)} N`,
+          'success',
+        );
+      } else if (slot === 'pascal-piston-1' || slot === 'pascal-piston-2') {
+        const updatedPress = reconciledInstances.find(
+          (i) => i.instanceId === targetInstanceId,
+        );
+        const m = computePascalSimulationMetrics(
+          updatedPress?.instanceState.weightsPiston1 ?? 0,
+          updatedPress?.instanceState.weightsPiston2 ?? 0,
+        );
+        labSoundEngine.play('dock-hover-snap', { intensity: 0.9 });
+        notify(
+          `⚖️ Đã đặt Quả nặng 100g (1.0N) lên ${
+            slot === 'pascal-piston-1'
+              ? 'Đĩa Pit-tông (1) nhánh lớn S₁ = 20 cm²'
+              : 'Đĩa Pit-tông (2) nhánh nhỏ S₂ = 10 cm²'
+          }: n₁=${m.n1} (${m.p1NCm2.toFixed(2)} N/cm²) | n₂=${m.n2} (${m.p2NCm2.toFixed(2)} N/cm²) · ${
+            m.isBalanced
+              ? '✓ CÂN BẰNG THỦY TĨNH (p₁ = p₂, Δh₁ = Δh₂ = 0 cm)'
+              : `Δh₁ = ${m.deltaH1Cm > 0 ? '+' : ''}${m.deltaH1Cm.toFixed(1)} cm, Δh₂ = ${m.deltaH2Cm > 0 ? '+' : ''}${m.deltaH2Cm.toFixed(1)} cm`
+          }`,
+          m.isBalanced ? 'success' : 'info',
+        );
+      } else if (slot === 'caliper-jaws') {
+        labSoundEngine.play('caliper-slide', { value: specimenWidthMm });
+        notify(
+          `Thước cặp đo kích thước ngoài của mẫu vật: d = ${specimenWidthMm.toFixed(1)} mm`,
+          'success',
+        );
+      } else if (slot === 'mic-stand-yoke') {
+        labSoundEngine.play('dock-hover-snap', { intensity: 0.95 });
+        notify(
+          '🎙️ Đã gắn Micro thu âm hít khớp vào ngàm chữ U trên đỉnh Giá đỡ micro!',
+          'success',
+        );
+      } else if (
+        slot === 'dyn-stand-slot-0' ||
+        slot === 'dyn-stand-slot-1' ||
+        slot === 'dyn-stand-slot-2'
+      ) {
+        const sIdx = (parseDynStandSlotIndex(slot) ?? 0) + 1;
+        labSoundEngine.play('spring-stretch', { intensity: 0.72 });
+        notify(
+          `⚖️ Đã treo ${draggedAsset?.name.vi ?? 'Lực kế lò xo'} lên Móc số ${sIdx} của Giá đỡ lực kế — Kéo móc Inox dưới để đo lực!`,
+          'success',
+        );
+      } else if (slot === 'roberval-pan-left' || slot === 'roberval-pan-right') {
+        labSoundEngine.play('dock-hover-snap', { intensity: 0.9 });
+        notify(
+          `⚖️ Đã đặt ${draggedAsset?.name.vi ?? 'vật mẫu'} lên Đĩa ${
+            slot === 'roberval-pan-left' ? 'TRÁI' : 'PHẢI'
+          } của Cân Roberval (200g)!`,
+          'success',
+        );
+      } else {
+        labSoundEngine.play(
+          draggedAsset?.materialCategory === 'borosilicate-glass'
+            ? 'glass-clink'
+            : 'wood-place',
+          { intensity: 0.75 },
+        );
+      }
+    },
+    [
+      scene.instances,
+      assetsMap,
+      selectedInstanceId,
+      initialVolumeCm3,
+      studentGuidedStep,
+      reconcileCumulativeLabMeasurements,
+      notify,
+    ],
+  );
+
+  // Quick helper: automatically place specimen onto Electronic Balance pan (respects 360° balance rotation)
+  const handleQuickWeighSpecimen = useCallback(() => {
+    const specimen = scene.instances.find((i) => {
+      const a = assetsMap.get(i.assetId);
+      return (
+        a?.geometry.proceduralArchetype === 'solid-cylinder' ||
+        a?.geometry.proceduralArchetype === 'solid-block' ||
+        a?.geometry.proceduralArchetype === 'solid-sphere'
+      );
+    });
+    const balance = scene.instances.find(
+      (i) =>
+        assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+        'electronic-balance',
+    );
+    if (!specimen || !balance) return;
+
+    const rotY = balance.transform.rotationRad[1] ?? 0;
+    const targetPos: [number, number, number] = [
+      Number((balance.transform.positionM[0] - Math.sin(rotY) * 0.02).toFixed(3)),
+      0.068,
+      Number((balance.transform.positionM[2] - Math.cos(rotY) * 0.02).toFixed(3)),
+    ];
+    setSelectedInstanceId(specimen.instanceId);
+    handlePhysicalDockInteraction(
+      specimen.instanceId,
+      balance.instanceId,
+      'balance-pan',
+      targetPos,
+    );
+  }, [scene.instances, assetsMap, handlePhysicalDockInteraction]);
+
+  // Quick helper: automatically submerge specimen into the 100 ml Graduated Cylinder
+  const handleQuickSubmergeSpecimen = useCallback(() => {
+    const specimen = scene.instances.find((i) => {
+      const a = assetsMap.get(i.assetId);
+      return (
+        a?.geometry.proceduralArchetype === 'solid-cylinder' ||
+        a?.geometry.proceduralArchetype === 'solid-block' ||
+        a?.geometry.proceduralArchetype === 'solid-sphere'
+      );
+    });
+    const cylinder = scene.instances.find(
+      (i) =>
+        assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+        'graduated-cylinder',
+    );
+    if (!specimen || !cylinder) return;
+
+    const targetPos: [number, number, number] = [
+      cylinder.transform.positionM[0],
+      0.016,
+      cylinder.transform.positionM[2],
+    ];
+    setSelectedInstanceId(specimen.instanceId);
+    handlePhysicalDockInteraction(
+      specimen.instanceId,
+      cylinder.instanceId,
+      'inside-vessel',
+      targetPos,
+    );
+  }, [scene.instances, assetsMap, handlePhysicalDockInteraction]);
+
+  // Guided Step Change Handler
+  const handleChangeStudentGuidedStep = useCallback(
+    (nextStep: StudentGuidedStepNumber) => {
+      setStudentGuidedStep(nextStep);
+      labSoundEngine.play('step-complete', 0.85);
+      if (nextStep === 2) {
+        handleQuickWeighSpecimen();
+      } else if (nextStep === 3) {
+        if (measuredMassG === null) {
+          setMeasuredMassG(66.25);
+        }
+        handleQuickSubmergeSpecimen();
+      } else if (nextStep === 4 || nextStep === 5) {
+        if (measuredMassG === null) {
+          setMeasuredMassG(66.25);
+        }
+        if (finalVolumeCm3 === null) {
+          handleQuickSubmergeSpecimen();
+        }
+        notify(
+          'Khối lượng riêng của vật rắn: ρ = m / V = 66.25 / 24.5 = 2.70 g/cm³ (Nhôm).',
+          'success',
+        );
+      }
+    },
+    [
+      handleQuickWeighSpecimen,
+      handleQuickSubmergeSpecimen,
+      measuredMassG,
+      finalVolumeCm3,
+      notify,
+    ],
+  );
+
+  // Header 4-step bar click handler
+  const handleChangeHeaderProgressStep = useCallback(
+    (hStep: HeaderProgressStep) => {
+      if (hStep === 1) handleChangeStudentGuidedStep(1);
+      else if (hStep === 2) handleChangeStudentGuidedStep(2);
+      else if (hStep === 3) handleChangeStudentGuidedStep(3);
+      else handleChangeStudentGuidedStep(5);
+    },
+    [handleChangeStudentGuidedStep],
+  );
+
+  // Quick Physical Lab Action Handler (Triggered from the contextual 3D bottom bar)
+  const handleQuickLabAction = useCallback(
+    (action: QuickLabActionType, instanceId: string) => {
+      const inst = scene.instances.find((i) => i.instanceId === instanceId);
+      const asset = inst ? assetsMap.get(inst.assetId) : null;
+      const balance = scene.instances.find(
+        (i) =>
+          assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+          'electronic-balance',
+      );
+      const cylinder = scene.instances.find(
+        (i) =>
+          assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+          'graduated-cylinder',
+      );
+      const overflowCan = scene.instances.find(
+        (i) =>
+          assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+          'overflow-can',
+      );
+      const beaker = scene.instances.find(
+        (i) =>
+          assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+          'beaker-250',
+      );
+      const specimen = scene.instances.find((i) => {
+        const a = assetsMap.get(i.assetId);
+        return (
+          a?.geometry.proceduralArchetype === 'solid-cylinder' ||
+          a?.geometry.proceduralArchetype === 'solid-block' ||
+          a?.geometry.proceduralArchetype === 'solid-sphere' ||
+          a?.geometry.proceduralArchetype === 'calibration-weight'
+        );
+      });
+
+      if (action === 'tare-balance' && balance) {
+        const currentRaw = balance.instanceState.measuredMassG ?? 0;
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((item) =>
+            item.instanceId === balance.instanceId
+              ? {
+                  ...item,
+                  instanceState: {
+                    ...item.instanceState,
+                    tareOffsetG: currentRaw > 0 ? currentRaw : 0,
+                  },
+                }
+              : item,
+          ),
+        }));
+        labSoundEngine.play('scale-tare');
+        notify(
+          currentRaw > 0
+            ? `Đã bấm TARE (Trừ bì ${currentRaw.toFixed(2)} g): Màn hình cân điện tử về 0.00 g.`
+            : 'Màn hình cân điện tử đã được đặt chuẩn về 0.00 g.',
+          'info',
+        );
+        return;
+      }
+
+      if (action === 'clear-balance-pan' && balance) {
+        let clearedCount = 0;
+        setScene((prev) => {
+          const draft = prev.instances.map((item, idx) => {
+            if (
+              item.instanceState.attachedToInstanceId === balance.instanceId &&
+              item.instanceState.attachmentSlot === 'balance-pan'
+            ) {
+              clearedCount++;
+              const benchX = Number(
+                Math.min(1.15, balance.transform.positionM[0] + 0.16 + (idx % 3) * 0.06).toFixed(3),
+              );
+              const benchZ = Number(
+                Math.min(0.325, balance.transform.positionM[2] + 0.04 + (clearedCount - 1) * 0.06).toFixed(3),
+              );
+              return {
+                ...item,
+                transform: {
+                  ...item.transform,
+                  positionM: [benchX, 0, benchZ] as [number, number, number],
+                },
+                instanceState: {
+                  ...item.instanceState,
+                  attachedToInstanceId: null,
+                  attachmentSlot: 'bench' as const,
+                },
+              };
+            }
+            return item;
+          });
+          return {
+            ...prev,
+            sceneRevision: prev.sceneRevision + 1,
+            instances: reconcileCumulativeLabMeasurements(draft),
+          };
+        });
+        labSoundEngine.play('wood-place', { intensity: 0.9 });
+        notify(
+          `Đã dọn các vật khỏi đĩa Cân điện tử về mặt bàn gỗ (Màn hình cân về 0.00 g).`,
+          'info',
+        );
+        return;
+      }
+
+      if (action === 'weigh-selected') {
+        // When clicking "Đặt thêm vật mẫu (+m)" from the balance, pick the next unweighed specimen/weight on the bench!
+        const nextUnweighedSpecimen = scene.instances.find((i) => {
+          if (
+            !i.visible ||
+            (balance &&
+              i.instanceState.attachedToInstanceId === balance.instanceId &&
+              i.instanceState.attachmentSlot === 'balance-pan')
+          ) {
+            return false;
+          }
+          const a = assetsMap.get(i.assetId);
+          const arch = a?.geometry.proceduralArchetype;
+          return (
+            a?.kind === 'specimen' ||
+            arch === 'solid-cylinder' ||
+            arch === 'solid-block' ||
+            arch === 'solid-sphere' ||
+            arch === 'hollow-cylinder' ||
+            arch === 'calibration-weight'
+          );
+        });
+
+        const itemToWeigh =
+          asset?.geometry.proceduralArchetype === 'electronic-balance'
+            ? nextUnweighedSpecimen ?? specimen
+            : inst ?? nextUnweighedSpecimen ?? specimen;
+        if (!itemToWeigh || !balance) return;
+        const rotY = balance.transform.rotationRad[1] ?? 0;
+        const targetPos: [number, number, number] = [
+          Number((balance.transform.positionM[0] - Math.sin(rotY) * 0.02).toFixed(3)),
+          0.068,
+          Number((balance.transform.positionM[2] - Math.cos(rotY) * 0.02).toFixed(3)),
+        ];
+        setSelectedInstanceId(itemToWeigh.instanceId);
+        handlePhysicalDockInteraction(
+          itemToWeigh.instanceId,
+          balance.instanceId,
+          'balance-pan',
+          targetPos,
+        );
+        return;
+      }
+
+      if (action === 'submerge-cylinder') {
+        const nextUnsubmergedSpecimen = scene.instances.find((i) => {
+          if (
+            !i.visible ||
+            (cylinder &&
+              i.instanceState.attachedToInstanceId === cylinder.instanceId &&
+              i.instanceState.attachmentSlot === 'inside-vessel')
+          ) {
+            return false;
+          }
+          const a = assetsMap.get(i.assetId);
+          const arch = a?.geometry.proceduralArchetype;
+          return (
+            a?.kind === 'specimen' ||
+            arch === 'solid-cylinder' ||
+            arch === 'solid-block' ||
+            arch === 'solid-sphere' ||
+            arch === 'hollow-cylinder' ||
+            arch === 'calibration-weight'
+          );
+        });
+        const itemToSubmerge =
+          asset?.geometry.proceduralArchetype === 'graduated-cylinder'
+            ? nextUnsubmergedSpecimen ?? specimen
+            : inst ?? nextUnsubmergedSpecimen ?? specimen;
+        if (!itemToSubmerge || !cylinder) return;
+        const targetPos: [number, number, number] = [
+          cylinder.transform.positionM[0],
+          0.016,
+          cylinder.transform.positionM[2],
+        ];
+        setSelectedInstanceId(itemToSubmerge.instanceId);
+        handlePhysicalDockInteraction(
+          itemToSubmerge.instanceId,
+          cylinder.instanceId,
+          'inside-vessel',
+          targetPos,
+        );
+        return;
+      }
+
+      if (action === 'submerge-overflow') {
+        const itemToSubmerge =
+          asset?.geometry.proceduralArchetype === 'overflow-can'
+            ? specimen
+            : inst ?? specimen;
+        if (!itemToSubmerge || !overflowCan) return;
+        const targetPos: [number, number, number] = [
+          overflowCan.transform.positionM[0],
+          0.016,
+          overflowCan.transform.positionM[2],
+        ];
+        setSelectedInstanceId(itemToSubmerge.instanceId);
+        handlePhysicalDockInteraction(
+          itemToSubmerge.instanceId,
+          overflowCan.instanceId,
+          'inside-vessel',
+          targetPos,
+        );
+        return;
+      }
+
+      if (action === 'pour-to-cylinder' && inst && cylinder) {
+        const settlePos: [number, number, number] = [
+          Number(Math.max(-1.15, cylinder.transform.positionM[0] - 0.105).toFixed(3)),
+          0,
+          Number(Math.min(0.325, cylinder.transform.positionM[2] + 0.025).toFixed(3)),
+        ];
+        handlePhysicalDockInteraction(
+          inst.instanceId,
+          cylinder.instanceId,
+          'pour-liquid',
+          settlePos,
+        );
+        return;
+      }
+
+      if (action === 'pour-to-beaker' && inst && beaker) {
+        const settlePos: [number, number, number] = [
+          Number(Math.max(-1.15, beaker.transform.positionM[0] - 0.105).toFixed(3)),
+          0,
+          Number(Math.min(0.325, beaker.transform.positionM[2] + 0.025).toFixed(3)),
+        ];
+        handlePhysicalDockInteraction(
+          inst.instanceId,
+          beaker.instanceId,
+          'pour-liquid',
+          settlePos,
+        );
+        return;
+      }
+
+      if (action === 'pour-to-overflow' && inst && overflowCan) {
+        const settlePos: [number, number, number] = [
+          Number(Math.max(-1.15, overflowCan.transform.positionM[0] - 0.115).toFixed(3)),
+          0,
+          Number(Math.min(0.325, overflowCan.transform.positionM[2] + 0.025).toFixed(3)),
+        ];
+        handlePhysicalDockInteraction(
+          inst.instanceId,
+          overflowCan.instanceId,
+          'pour-liquid',
+          settlePos,
+        );
+        return;
+      }
+
+      if (action === 'dock-to-dispenser' && inst) {
+        const dispenser = scene.instances.find(
+          (i) =>
+            i.visible &&
+            assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+              'water-dispenser',
+        );
+        if (dispenser) {
+          const dispRotY = dispenser.transform.rotationRad[1] ?? 0;
+          const spoutPos: [number, number, number] = [
+            Number(
+              (
+                dispenser.transform.positionM[0] +
+                Math.cos(dispRotY) * 0.095
+              ).toFixed(3),
+            ),
+            0,
+            Number(
+              (
+                dispenser.transform.positionM[2] -
+                Math.sin(dispRotY) * 0.095
+              ).toFixed(3),
+            ),
+          ];
+          handlePhysicalDockInteraction(
+            inst.instanceId,
+            dispenser.instanceId,
+            'dispenser-outlet',
+            spoutPos,
+          );
+        }
+        return;
+      }
+
+      if (action === 'refill-water' && inst && asset) {
+        const arch = asset.geometry.proceduralArchetype;
+        const cap = asset.scientificProperties.capacity?.value ?? 100;
+        const nextMl =
+          arch === 'graduated-cylinder'
+            ? 50
+            : arch === 'overflow-can'
+              ? 210
+              : Math.min(cap, (inst.instanceState.liquidLevelMl ?? 40) + 25);
+        setScene((prev) => {
+          const draft = prev.instances.map((item) =>
+            item.instanceId === inst.instanceId
+              ? {
+                  ...item,
+                  instanceState: {
+                    ...item.instanceState,
+                    liquidLevelMl: nextMl,
+                    baseLiquidLevelMl: nextMl,
+                  },
+                }
+              : item,
+          );
+          return {
+            ...prev,
+            sceneRevision: prev.sceneRevision + 1,
+            instances: reconcileCumulativeLabMeasurements(draft),
+          };
+        });
+        labSoundEngine.play('water-pour', {
+          fillRatio: Math.min(1, nextMl / Math.max(10, cap)),
+        });
+        notify(
+          `Đã cập nhật lượng nước trong ${asset.name.vi}: ${nextMl.toFixed(1)} ml.`,
+          'success',
+        );
+        return;
+      }
+
+      if (action === 'toggle-laser' && inst && asset) {
+        const nextOn = inst.instanceState.isPoweredOn === false;
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((item) =>
+            item.instanceId === inst.instanceId
+              ? {
+                  ...item,
+                  instanceState: {
+                    ...item.instanceState,
+                    isPoweredOn: nextOn,
+                  },
+                }
+              : item,
+          ),
+        }));
+        labSoundEngine.play('laser-switch', { value: nextOn ? 1 : 0 });
+        notify(
+          nextOn
+            ? `Đã bật chùm tia sáng trên ${asset.name.vi} (Quan sát đường truyền tia sáng Chương II SGK KHTN 9).`
+            : `Đã tắt nguồn sáng trên ${asset.name.vi}.`,
+          'info',
+        );
+        return;
+      }
+
+      if (
+        (action === 'refraction-angle-20' ||
+          action === 'refraction-angle-40' ||
+          action === 'refraction-angle-60') &&
+        inst
+      ) {
+        const angle =
+          action === 'refraction-angle-20'
+            ? 20
+            : action === 'refraction-angle-40'
+              ? 40
+              : 60;
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((item) =>
+            item.instanceId === inst.instanceId
+              ? {
+                  ...item,
+                  instanceState: {
+                    ...item.instanceState,
+                    incidentAngleDeg: angle,
+                  },
+                }
+              : item,
+          ),
+        }));
+        labSoundEngine.play('optics-angle', { value: angle });
+        notify(
+          angle >= 42
+            ? `Góc tới i = ${angle}° > i_th (41.8°): Xảy ra hiện tượng PHẢN XẠ TOÀN PHẦN (Bài 6 SGK KHTN 9)!`
+            : `Góc tới i = ${angle}°: Tia sáng truyền từ bản bán trụ ra không khí bị KHÚC XẠ (Bài 5 SGK KHTN 9).`,
+          angle >= 42 ? 'warning' : 'success',
+        );
+        return;
+      }
+
+      if (
+        (action === 'induce-current-pos' ||
+          action === 'induce-current-neg' ||
+          action === 'induce-current-zero') &&
+        inst
+      ) {
+        const defl =
+          action === 'induce-current-pos'
+            ? 0.75
+            : action === 'induce-current-neg'
+              ? -0.75
+              : 0;
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((item) => {
+            const itemArch = assetsMap.get(item.assetId)?.geometry
+              .proceduralArchetype;
+            if (
+              item.instanceId === inst.instanceId ||
+              itemArch === 'galvanometer' ||
+              itemArch === 'induction-coil-led'
+            ) {
+              return {
+                ...item,
+                instanceState: {
+                  ...item.instanceState,
+                  galvanometerDeflection: defl,
+                },
+              };
+            }
+            return item;
+          }),
+        }));
+        labSoundEngine.play('electric-induction', { value: defl });
+        notify(
+          defl > 0
+            ? 'Đưa nam châm lại gần cuộn dây: Số đường sức từ tăng → Xuất hiện dòng điện cảm ứng làm kim điện kế lệch phải / Đèn LED 1 đỏ sáng (Bài 14 SGK KHTN 9)!'
+            : defl < 0
+              ? 'Kéo nam châm ra xa cuộn dây: Dòng điện cảm ứng đổi chiều làm kim điện kế lệch trái / Đèn LED 2 xanh sáng (Bài 14 SGK KHTN 9)!'
+              : 'Nam châm đứng yên: Số đường sức từ xuyên qua tiết diện cuộn dây không đổi → Không có dòng điện cảm ứng (I = 0).',
+          defl === 0 ? 'info' : 'success',
+        );
+        return;
+      }
+
+      if (
+        (action === 'multimeter-mode-v' ||
+          action === 'multimeter-mode-a' ||
+          action === 'multimeter-mode-ohm') &&
+        inst
+      ) {
+        const mode =
+          action === 'multimeter-mode-v'
+            ? 'V'
+            : action === 'multimeter-mode-a'
+              ? 'A'
+              : 'Ω';
+        const val = mode === 'V' ? 12.0 : mode === 'A' ? 0.75 : 16.0;
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((item) =>
+            item.instanceId === inst.instanceId
+              ? {
+                  ...item,
+                  instanceState: {
+                    ...item.instanceState,
+                    multimeterMode: mode,
+                    multimeterValue: val,
+                  },
+                }
+              : item,
+          ),
+        }));
+        labSoundEngine.play('mechanical-click', { value: val });
+        notify(
+          mode === 'V'
+            ? 'Đồng hồ đo điện đa năng (Thang DCV): Hiệu điện thế U = 12.00 V (Bài 11 SGK KHTN 9).'
+            : mode === 'A'
+              ? 'Đồng hồ đo điện đa năng (Thang DCA): Cường độ dòng điện I = 0.75 A (Bài 11 SGK KHTN 9).'
+              : 'Đồng hồ đo điện đa năng (Thang Ω): Điện trở dây dẫn R = U / I = 16.0 Ω.',
+          'success',
+        );
+        return;
+      }
+
+      if (action === 'toggle-burner-flame' && inst && asset) {
+        const nextHeat = inst.instanceState.isHeating === false;
+        const isAlcoholBurner =
+          asset.geometry.proceduralArchetype === 'alcohol-burner';
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((item) =>
+            item.instanceId === inst.instanceId
+              ? {
+                  ...item,
+                  instanceState: {
+                    ...item.instanceState,
+                    isHeating: nextHeat,
+                    ...(isAlcoholBurner
+                      ? { temperatureC: nextHeat ? 100.0 : 0.0 }
+                      : {}),
+                  },
+                }
+              : item,
+          ),
+        }));
+        labSoundEngine.play(nextHeat ? 'burner-ignite' : 'burner-extinguish');
+        notify(
+          nextHeat
+            ? isAlcoholBurner
+              ? '🔥 Đã châm lửa Đèn cồn (Nhiệt độ ngọn lửa: 100.0 °C)! Đặt Bình thủy tinh chịu nhiệt lên trên để đun tan đá và đun sôi nước.'
+              : `Đã châm ngọn lửa đun nóng trên ${asset.name.vi}.`
+            : `Đã đậy nắp dập tắt ngọn lửa đèn cồn an toàn trên ${asset.name.vi}.`,
+          nextHeat ? 'warning' : 'info',
+        );
+        return;
+      }
+
+      if (action === 'pour-ice-to-vessel' && inst) {
+        const trayIceG = inst.instanceState.iceMassG ?? 100;
+        if (trayIceG <= 0.5) {
+          notify(
+            'Khay nước đá đang trống (0g)! Bấm "❄️ Lấy đầy 100g đá" để lấy thêm đá viên.',
+            'warning',
+          );
+          return;
+        }
+        const preferredVessel =
+          scene.instances.find(
+            (item) =>
+              item.visible &&
+              assetsMap.get(item.assetId)?.geometry.proceduralArchetype ===
+                'thermal-heating-vessel',
+          ) ??
+          scene.instances.find((item) => {
+            if (!item.visible) return false;
+            const a = assetsMap.get(item.assetId)?.geometry.proceduralArchetype;
+            return (
+              a === 'beaker-250' ||
+              a === 'beaker-bomex-100' ||
+              a === 'erlenmeyer-flask' ||
+              a === 'distillation-flask' ||
+              a === 'porcelain-dish' ||
+              a === 'evaporating-porcelain-dish'
+            );
+          });
+        if (!preferredVessel) {
+          notify(
+            'Chưa có Bình thủy tinh chịu nhiệt trên bàn! Hãy lấy Bình thủy tinh chịu nhiệt ra bàn trước để cho đá vào.',
+            'warning',
+          );
+          return;
+        }
+        const targetAsset = assetsMap.get(preferredVessel.assetId);
+        const transferG = Math.min(trayIceG, 100);
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          updatedAt: new Date().toISOString(),
+          instances: prev.instances.map((item) => {
+            if (item.instanceId === inst.instanceId) {
+              return {
+                ...item,
+                instanceState: {
+                  ...item.instanceState,
+                  iceMassG: Number(Math.max(0, trayIceG - transferG).toFixed(1)),
+                },
+              };
+            }
+            if (item.instanceId === preferredVessel.instanceId) {
+              const prevIceG = item.instanceState.iceMassG ?? 0;
+              const prevLiqMl = item.instanceState.liquidLevelMl ?? 0;
+              const prevTempC = item.instanceState.temperatureC ?? 25.0;
+              const nextTempC =
+                prevLiqMl > 5
+                  ? Number(Math.max(4.0, prevTempC - 3.0).toFixed(1))
+                  : -4.0;
+              return {
+                ...item,
+                instanceState: {
+                  ...item.instanceState,
+                  iceMassG: Number((prevIceG + transferG).toFixed(1)),
+                  temperatureC: nextTempC,
+                  thermalPhase: (nextTempC < 0 ? 'subzero-ice' : 'melting-0c') as
+                    | 'subzero-ice'
+                    | 'melting-0c',
+                },
+              };
+            }
+            return item;
+          }),
+        }));
+        setSelectedInstanceId(preferredVessel.instanceId);
+        labSoundEngine.play('dock-hover-snap', 0.95);
+        notify(
+          `🧊 Đã cho ${transferG.toFixed(0)}g Nước đá viên (-4.0 °C) vào ${targetAsset?.name.vi ?? 'Bình thủy tinh chịu nhiệt'}!`,
+          'success',
+        );
+        return;
+      }
+
+      if (action === 'refill-ice-tray' && inst) {
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          updatedAt: new Date().toISOString(),
+          instances: prev.instances.map((item) =>
+            item.instanceId === inst.instanceId
+              ? {
+                  ...item,
+                  instanceState: {
+                    ...item.instanceState,
+                    iceMassG: 100,
+                    temperatureC: -5.0,
+                  },
+                }
+              : item,
+          ),
+        }));
+        labSoundEngine.play('dock-hover-snap', 0.8);
+        notify('❄️ Đã lấy đầy 100g Nước đá viên (-5.0 °C) vào khay!', 'info');
+        return;
+      }
+
+      if (
+        (action === 'microscope-10x' ||
+          action === 'microscope-40x' ||
+          action === 'microscope-100x') &&
+        inst
+      ) {
+        const mag =
+          action === 'microscope-10x'
+            ? 10
+            : action === 'microscope-40x'
+              ? 40
+              : 100;
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((item) =>
+            item.instanceId === inst.instanceId
+              ? {
+                  ...item,
+                  instanceState: {
+                    ...item.instanceState,
+                    magnification: mag,
+                  },
+                }
+              : item,
+          ),
+        }));
+        labSoundEngine.play('mechanical-click', { value: mag });
+        notify(
+          `Đã xoay mâm vật kính kính hiển vi sang độ phóng đại ${mag}x để quan sát tiêu bản Nhiễm sắc thể (Bài 42 SGK KHTN 9).`,
+          'success',
+        );
+        return;
+      }
+
+      if (
+        (action === 'temp-room-25' ||
+          action === 'temp-warm-78' ||
+          action === 'temp-boil-100') &&
+        inst
+      ) {
+        const tempC =
+          action === 'temp-room-25'
+            ? 25.0
+            : action === 'temp-warm-78'
+              ? 78.5
+              : 100.0;
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((item) =>
+            item.instanceId === inst.instanceId
+              ? {
+                  ...item,
+                  instanceState: {
+                    ...item.instanceState,
+                    temperatureC: tempC,
+                  },
+                }
+              : item,
+          ),
+        }));
+        labSoundEngine.play('probe-measure', { value: tempC });
+        notify(
+          `Nhiệt kế rượu hiển thị: T = ${tempC.toFixed(1)} °C (Cột chất lỏng dâng theo nhiệt độ thực tế).`,
+          'success',
+        );
+        return;
+      }
+
+      if (action === 'dynamometer-weigh' && inst && specimen) {
+        const targetPos: [number, number, number] = [
+          inst.transform.positionM[0],
+          0.025,
+          inst.transform.positionM[2] + 0.018,
+        ];
+        handlePhysicalDockInteraction(
+          specimen.instanceId,
+          inst.instanceId,
+          'dynamometer-hook',
+          targetPos,
+        );
+        return;
+      }
+
+      if (action === 'dynamometer-zero' && inst) {
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((item) =>
+            item.instanceId === inst.instanceId
+              ? {
+                  ...item,
+                  instanceState: {
+                    ...item.instanceState,
+                    springExtensionN: 0,
+                  },
+                }
+              : item,
+          ),
+        }));
+        labSoundEngine.play('spring-stretch', { value: 0 });
+        notify('Đã hiệu chỉnh vạch 0 cho Lực kế lò xo (F = 0.00 N).', 'info');
+        return;
+      }
+
+      if (action === 'caliper-measure' && inst && specimen) {
+        const targetPos: [number, number, number] = [
+          inst.transform.positionM[0] - 0.045,
+          0.008,
+          inst.transform.positionM[2] + 0.024,
+        ];
+        handlePhysicalDockInteraction(
+          specimen.instanceId,
+          inst.instanceId,
+          'caliper-jaws',
+          targetPos,
+        );
+        return;
+      }
+
+      if (action === 'caliper-zero' && inst) {
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((item) =>
+            item.instanceId === inst.instanceId
+              ? {
+                  ...item,
+                  instanceState: {
+                    ...item.instanceState,
+                    jawOpeningMm: 0,
+                  },
+                }
+              : item,
+          ),
+        }));
+        labSoundEngine.play('caliper-slide', { value: 0 });
+        notify('Đã đóng hàm kẹp Thước cặp về vạch 0.0 mm.', 'info');
+        return;
+      }
+
+      if (action === 'funnel-extract' && inst) {
+        const curMl = inst.instanceState.liquidLevelMl ?? 125;
+        const extracted = Math.min(30, Math.max(0, curMl - 20));
+        const nextMl = Number((curMl - extracted).toFixed(1));
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((item) => {
+            if (item.instanceId === inst.instanceId) {
+              return {
+                ...item,
+                instanceState: {
+                  ...item.instanceState,
+                  liquidLevelMl: nextMl,
+                  baseLiquidLevelMl: nextMl,
+                  isValveOpen: extracted > 0,
+                },
+              };
+            }
+            if (beaker && item.instanceId === beaker.instanceId && extracted > 0) {
+              const bMl = (item.instanceState.liquidLevelMl ?? 40) + extracted;
+              const nextBeakerPos: [number, number, number] =
+                item.instanceState.attachmentSlot === 'balance-pan'
+                  ? item.transform.positionM
+                  : [
+                      Number(inst.transform.positionM[0].toFixed(3)),
+                      0,
+                      Number(inst.transform.positionM[2].toFixed(3)),
+                    ];
+              return {
+                ...item,
+                transform: {
+                  ...item.transform,
+                  positionM: nextBeakerPos,
+                },
+                instanceState: {
+                  ...item.instanceState,
+                  liquidLevelMl: bMl,
+                  baseLiquidLevelMl: bMl,
+                },
+              };
+            }
+            return item;
+          }),
+        }));
+        if (extracted > 0) {
+          const funnelId = inst.instanceId;
+          window.setTimeout(() => {
+            setScene((prev) => ({
+              ...prev,
+              instances: prev.instances.map((item) =>
+                item.instanceId === funnelId
+                  ? {
+                      ...item,
+                      instanceState: {
+                        ...item.instanceState,
+                        isValveOpen: false,
+                      },
+                    }
+                  : item,
+              ),
+            }));
+          }, 1250);
+        }
+        labSoundEngine.play('funnel-valve', {
+          fillRatio: Math.min(1, nextMl / 150),
+        });
+        notify(
+          extracted > 0
+            ? `Đã mở khóa Phễu chiết tách ${extracted.toFixed(0)} ml lớp chất lỏng dưới sang Cốc thủy tinh.`
+            : 'Đã chiết hết lớp chất lỏng phía dưới trong Phễu chiết.',
+          'success',
+        );
+        return;
+      }
+
+      if (action === 'rotate-90' && inst) {
+        const nextRotY = Number(
+          ((inst.transform.rotationRad[1] ?? 0) + Math.PI / 2).toFixed(3),
+        );
+        handleUpdateInstanceTransform(
+          inst.instanceId,
+          inst.transform.positionM,
+          [inst.transform.rotationRad[0], nextRotY, inst.transform.rotationRad[2]],
+        );
+        labSoundEngine.play('rotate-object', { intensity: 0.85 });
+        notify(
+          `Đã xoay "${inst.customLabel || asset?.name.vi}" 90° — Màn hình/vạch chia hiển thị đa hướng 360°.`,
+          'info',
+        );
+        return;
+      }
+
+      if (action === 'open-sgk-profile' && asset) {
+        labSoundEngine.play('ui-toggle', 0.8);
+        setDetailModalEditMode(false);
+        setStudentDetailModalAsset(asset);
+        return;
+      }
+
+      if (action === 'edit-product-info' && asset) {
+        labSoundEngine.play('ui-toggle', 0.85);
+        setDetailModalEditMode(true);
+        setStudentDetailModalAsset(asset);
+        return;
+      }
+
+      if (action === 'open-html-updater' && asset) {
+        labSoundEngine.play('ui-toggle', 0.85);
+        setHtmlUpdaterTargetAsset(asset);
+        setShowHtmlModuleImporterModal(true);
+        return;
+      }
+
+      if (action === 'delete-instance') {
+        const target = scene.instances.find((i) => i.instanceId === instanceId);
+        setScene((prev) => {
+          const remaining = prev.instances
+            .filter((i) => i.instanceId !== instanceId)
+            .map((item) =>
+              item.instanceState.attachedToInstanceId === instanceId
+                ? {
+                    ...item,
+                    transform: {
+                      ...item.transform,
+                      positionM: [
+                        item.transform.positionM[0],
+                        0,
+                        item.transform.positionM[2],
+                      ] as [number, number, number],
+                    },
+                    instanceState: {
+                      ...item.instanceState,
+                      attachedToInstanceId: null,
+                      attachmentSlot: 'bench' as const,
+                      attachedLocalOffset: null,
+                    },
+                  }
+                : item,
+            );
+          return {
+            ...prev,
+            sceneRevision: prev.sceneRevision + 1,
+            instances: reconcileCumulativeLabMeasurements(remaining),
+          };
+        });
+        if (selectedInstanceId === instanceId) {
+          setSelectedInstanceId(null);
+        }
+        labSoundEngine.play('ui-click', 0.8);
+        if (target) {
+          notify(
+            `Đã xóa "${target.customLabel || asset?.name.vi || target.assetId}" khỏi bàn thí nghiệm.`,
+            'info',
+          );
+        }
+        return;
+      }
+
+      if (action === 'permanently-delete-asset' && asset) {
+        labSoundEngine.play('ui-toggle', 0.85);
+        setPendingDeleteAsset(asset);
+        return;
+      }
+    },
+    [
+      scene.instances,
+      assetsMap,
+      selectedInstanceId,
+      handlePhysicalDockInteraction,
+      handleUpdateInstanceTransform,
+      reconcileCumulativeLabMeasurements,
+      notify,
+    ],
+  );
+
+  // Volumetric Water Dispenser Valve Handler (Mở van lấy nước chính xác theo số ml nhập vào)
+  const handleDispenseWaterVolume = useCallback(
+    (
+      targetInstanceId: string,
+      volumeMl: number,
+      mode: 'add' | 'set' | 'refill-dispenser',
+    ) => {
+      if (mode === 'refill-dispenser') {
+        setScene((prev) => ({
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: prev.instances.map((inst) =>
+            inst.instanceId === targetInstanceId
+              ? {
+                  ...inst,
+                  instanceState: {
+                    ...inst.instanceState,
+                    baseLiquidLevelMl: 1000,
+                    liquidLevelMl: 1000,
+                    isValveOpen: false,
+                  },
+                }
+              : inst,
+          ),
+        }));
+        notify(
+          'Đã châm đầy 1000.0 ml nước cất vào Bình cấp nước định lượng.',
+          'success',
+        );
+        return;
+      }
+
+      const targetInst = scene.instances.find(
+        (i) => i.instanceId === targetInstanceId,
+      );
+      if (!targetInst) return;
+      const targetAsset = assetsMap.get(targetInst.assetId);
+      const targetArch = targetAsset?.geometry.proceduralArchetype;
+      const maxCap =
+        targetArch === 'overflow-can'
+          ? 210
+          : targetAsset?.scientificProperties.capacity?.value ?? 100;
+      const curBaseMl =
+        targetInst.instanceState.baseLiquidLevelMl ??
+        targetInst.instanceState.liquidLevelMl ??
+        (targetArch === 'beaker-bomex-100' ||
+        targetArch === 'thermal-heating-vessel' ||
+        targetArch === 'evaporating-porcelain-dish' ||
+        targetArch === 'porcelain-dish'
+          ? 0
+          : maxCap * 0.5);
+
+      const dispenserInst = scene.instances.find(
+        (i) =>
+          i.visible &&
+          assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+            'water-dispenser',
+      );
+      const availDispenserMl =
+        dispenserInst?.instanceState.liquidLevelMl ?? 850;
+
+      const desiredBaseMl =
+        mode === 'set'
+          ? Math.max(0, Math.min(maxCap, volumeMl))
+          : Math.max(0, Math.min(maxCap, curBaseMl + volumeMl));
+      const deltaAddedMl = Math.max(0, desiredBaseMl - curBaseMl);
+
+      if (mode === 'add' && availDispenserMl <= 0.5) {
+        notify(
+          'Bình cấp nước đã cạn! Hãy nhấn "Đổ đầy 1L" để tiếp thêm nước cất.',
+          'warning',
+        );
+        return;
+      }
+
+      const actualAddedMl =
+        mode === 'add' ? Math.min(deltaAddedMl, availDispenserMl) : 0;
+      const finalBaseMl =
+        mode === 'add'
+          ? Number((curBaseMl + actualAddedMl).toFixed(1))
+          : Number(desiredBaseMl.toFixed(1));
+
+      if (targetArch === 'graduated-cylinder') {
+        setInitialVolumeCm3(finalBaseMl);
+      }
+
+      const dispenseDurationMs = Math.round(
+        Math.min(2200, Math.max(1250, 1150 + actualAddedMl * 5.5)),
+      );
+      const spoutTargetPos: [number, number, number] | null = dispenserInst
+        ? (() => {
+            const dispRotY = dispenserInst.transform.rotationRad[1] ?? 0;
+            return [
+              Number(
+                Math.min(
+                  1.15,
+                  Math.max(
+                    -1.15,
+                    dispenserInst.transform.positionM[0] +
+                      Math.cos(dispRotY) * 0.095,
+                  ),
+                ).toFixed(3),
+              ),
+              0,
+              Number(
+                Math.min(
+                  0.325,
+                  Math.max(
+                    -0.325,
+                    dispenserInst.transform.positionM[2] -
+                      Math.sin(dispRotY) * 0.095,
+                  ),
+                ).toFixed(3),
+              ),
+            ] as [number, number, number];
+          })()
+        : null;
+
+      setScene((prev) => {
+        const draft = prev.instances.map((inst) => {
+          if (dispenserInst && inst.instanceId === dispenserInst.instanceId) {
+            const nextDispMl = Math.max(
+              0,
+              Number((availDispenserMl - actualAddedMl).toFixed(1)),
+            );
+            const dispRotY = inst.transform.rotationRad[1] ?? 0;
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                // Giữ tuyệt đối Bình cấp nước đứng yên thẳng đứng, không nghiêng khi rót
+                rotationRad: [0, dispRotY, 0] as [number, number, number],
+              },
+              instanceState: {
+                ...inst.instanceState,
+                baseLiquidLevelMl: nextDispMl,
+                liquidLevelMl: nextDispMl,
+                isValveOpen: true,
+              },
+            };
+          }
+          if (inst.instanceId === targetInstanceId) {
+            const nextPosM: [number, number, number] =
+              spoutTargetPos &&
+              inst.instanceState.attachmentSlot !== 'balance-pan'
+                ? spoutTargetPos
+                : inst.transform.positionM;
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                positionM: nextPosM,
+              },
+              instanceState: {
+                ...inst.instanceState,
+                baseLiquidLevelMl: finalBaseMl,
+                liquidLevelMl: finalBaseMl,
+                overflowingVolumeMl: 0,
+                attachedToInstanceId:
+                  dispenserInst &&
+                  inst.instanceState.attachmentSlot !== 'balance-pan'
+                    ? dispenserInst.instanceId
+                    : inst.instanceState.attachedToInstanceId,
+                attachmentSlot:
+                  dispenserInst &&
+                  inst.instanceState.attachmentSlot !== 'balance-pan'
+                    ? ('dispenser-outlet' as const)
+                    : inst.instanceState.attachmentSlot,
+              },
+            };
+          }
+          // Đẩy nhẹ bất kỳ vật chứa khác đang đứng trùng vị trí vòi sang bên cạnh
+          if (
+            spoutTargetPos &&
+            dispenserInst &&
+            inst.visible &&
+            inst.instanceId !== dispenserInst.instanceId &&
+            inst.instanceId !== targetInstanceId &&
+            inst.instanceState.attachmentSlot !== 'balance-pan' &&
+            inst.instanceState.attachmentSlot !== 'inside-vessel'
+          ) {
+            const dxSpout = inst.transform.positionM[0] - spoutTargetPos[0];
+            const dzSpout = inst.transform.positionM[2] - spoutTargetPos[2];
+            if (Math.hypot(dxSpout, dzSpout) < 0.08) {
+              const shiftDir = spoutTargetPos[0] >= 0.85 ? -0.13 : 0.13;
+              const shiftedX = Number(
+                Math.min(1.14, Math.max(-1.14, spoutTargetPos[0] + shiftDir)).toFixed(3),
+              );
+              return {
+                ...inst,
+                transform: {
+                  ...inst.transform,
+                  positionM: [
+                    shiftedX,
+                    inst.transform.positionM[1],
+                    inst.transform.positionM[2],
+                  ] as [number, number, number],
+                },
+                instanceState: {
+                  ...inst.instanceState,
+                  attachedToInstanceId: null,
+                  attachmentSlot: 'bench' as const,
+                  attachedLocalOffset: null,
+                },
+              };
+            }
+          }
+          return inst;
+        });
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: reconcileCumulativeLabMeasurements(draft),
+        };
+      });
+
+      // Tự động đóng van 3D sau khi dòng nước chảy đủ thể tích đã chọn
+      if (dispenserInst) {
+        window.setTimeout(() => {
+          setScene((prev) => ({
+            ...prev,
+            instances: prev.instances.map((inst) =>
+              inst.instanceId === dispenserInst.instanceId
+                ? {
+                    ...inst,
+                    instanceState: {
+                      ...inst.instanceState,
+                      isValveOpen: false,
+                    },
+                  }
+                : inst,
+            ),
+          }));
+        }, dispenseDurationMs);
+      }
+
+      labSoundEngine.play('water-pour', {
+        fillRatio: Math.min(1, finalBaseMl / Math.max(10, maxCap)),
+        intensity: 1,
+      });
+
+      notify(
+        mode === 'add'
+          ? `Đã mở van xả +${actualAddedMl.toFixed(1)} ml nước vào "${targetInst.customLabel || targetAsset?.name.vi}" → Mực nước hiện tại: ${finalBaseMl.toFixed(1)} ml.`
+          : `Đã điều chỉnh chuẩn lượng nước trong "${targetInst.customLabel || targetAsset?.name.vi}" = ${finalBaseMl.toFixed(1)} ml.`,
+        'success',
+      );
+    },
+    [
+      scene.instances,
+      assetsMap,
+      reconcileCumulativeLabMeasurements,
+      notify,
+    ],
+  );
+
+  // Real-time Tilt-Based Pouring Simulation Handler (Cập nhật thể tích thời gian thực khi nghiêng bình >= 45°)
+  const handleRealtimeTiltPour = useCallback(
+    (
+      sourceInstanceId: string,
+      targetInstanceId: string | null,
+      deltaVolumeMl: number,
+      currentTiltDeg: number,
+      isFinalSummary = false,
+      totalSessionPouredMl = 0,
+    ) => {
+      if (deltaVolumeMl <= 0.001 && !isFinalSummary) return;
+
+      const srcInst = scene.instances.find(
+        (i) => i.instanceId === sourceInstanceId,
+      );
+      if (!srcInst) return;
+      const srcAsset = assetsMap.get(srcInst.assetId);
+      const dstInst = targetInstanceId
+        ? scene.instances.find((i) => i.instanceId === targetInstanceId)
+        : null;
+      const dstAsset = dstInst ? assetsMap.get(dstInst.assetId) : null;
+      const dstArch = dstAsset?.geometry.proceduralArchetype;
+      const dstCap =
+        dstArch === 'overflow-can'
+          ? 210
+          : dstAsset?.scientificProperties.capacity?.value ?? 100;
+
+      if (deltaVolumeMl > 0.001) {
+        setScene((prev) => {
+          const curSrc = prev.instances.find(
+            (i) => i.instanceId === sourceInstanceId,
+          );
+          if (!curSrc) return prev;
+          const curSrcAsset = assetsMap.get(curSrc.assetId);
+          const curSrcArch = curSrcAsset?.geometry.proceduralArchetype;
+          const curSrcHoachat = curSrcArch ? HOACHAT_BY_ARCHETYPE[curSrcArch] : undefined;
+          const curSrcCap =
+            curSrcArch === 'overflow-can'
+              ? 210
+              : curSrcArch === 'reagent-bottle-naoh-400' ||
+                  curSrcArch === 'reagent-bottle-agno3-400'
+                ? 400
+                : curSrcHoachat?.state === 'liquid'
+                  ? curSrcHoachat.initialCapacity
+                  : curSrcArch === 'water-dispenser'
+                    ? 1000
+                    : curSrcAsset?.scientificProperties.capacity?.value ?? 100;
+          const defaultSrcAvail =
+            curSrcArch === 'beaker-bomex-100' ||
+            curSrcArch === 'thermal-heating-vessel' ||
+            curSrcArch === 'evaporating-porcelain-dish' ||
+            curSrcArch === 'porcelain-dish'
+              ? 0
+              : curSrcArch === 'reagent-bottle-naoh-400' ||
+                  curSrcArch === 'reagent-bottle-agno3-400'
+                ? 300
+                : curSrcHoachat?.state === 'liquid'
+                  ? curSrcHoachat.initialCapacity
+                  : curSrcArch === 'water-dispenser'
+                    ? 850
+                    : curSrcArch === 'overflow-can'
+                      ? 210
+                      : curSrcArch === 'graduated-cylinder'
+                        ? 50
+                        : curSrcArch === 'beaker-250'
+                          ? 40
+                          : curSrcCap * 0.5;
+          const srcAvail =
+            curSrc.instanceState.baseLiquidLevelMl ??
+            curSrc.instanceState.liquidLevelMl ??
+            defaultSrcAvail;
+          const actualDrain = Math.max(0, Math.min(srcAvail, deltaVolumeMl));
+          if (actualDrain <= 0.0005) return prev;
+
+          const nextSrcMl = Number(Math.max(0, srcAvail - actualDrain).toFixed(2));
+
+          const draft = prev.instances.map((inst) => {
+            if (inst.instanceId === sourceInstanceId) {
+              return {
+                ...inst,
+                instanceState: {
+                  ...inst.instanceState,
+                  baseLiquidLevelMl: nextSrcMl,
+                  liquidLevelMl: nextSrcMl,
+                },
+              };
+            }
+            if (targetInstanceId && inst.instanceId === targetInstanceId) {
+              const curDstBase =
+                inst.instanceState.baseLiquidLevelMl ??
+                inst.instanceState.liquidLevelMl ??
+                (dstArch === 'beaker-bomex-100' ||
+                dstArch === 'thermal-heating-vessel' ||
+                dstArch === 'evaporating-porcelain-dish' ||
+                dstArch === 'porcelain-dish'
+                  ? 0
+                  : dstCap * 0.5);
+              const nextDstBase = Number(
+                Math.min(dstCap, curDstBase + actualDrain).toFixed(2),
+              );
+              const isPouringAgNO3 =
+                curSrcArch === 'reagent-bottle-agno3-400' ||
+                curSrc.instanceState.liquidSubstance === 'agno3' ||
+                curSrc.instanceState.liquidSubstance === 'cu-no3-2';
+              const srcSub = getSourceLiquidSubstanceForArch(
+                curSrcArch,
+                curSrc.instanceState.liquidSubstance,
+              );
+              const prevSubstance = inst.instanceState.liquidSubstance;
+              const nextSubstance = isPouringAgNO3
+                ? ('agno3' as const)
+                : curDstBase <= 0.2 ||
+                    srcSub === 'cuso4' ||
+                    srcSub === 'br2' ||
+                    srcSub === 'hcl' ||
+                    srcSub === 'naoh'
+                  ? srcSub
+                  : inst.instanceState.liquidSubstance;
+              const nextReaction = computeVesselChemReaction(
+                inst.instanceState.vesselSolidType,
+                inst.instanceState.vesselSecondSolidType,
+                nextSubstance,
+                nextDstBase,
+                Boolean(inst.instanceState.vesselHeating),
+              );
+              const nextLiquidReaction =
+                curDstBase > 0.2 && prevSubstance && prevSubstance !== 'water'
+                  ? resolveLiquidReaction(prevSubstance, srcSub)
+                  : 'none';
+              const nextPrecipitate =
+                nextLiquidReaction !== 'none'
+                  ? LIQUID_REACTIONS[nextLiquidReaction].precipitate
+                  : (inst.instanceState.vesselPrecipitate ?? 'none');
+              if (dstArch === 'graduated-cylinder') {
+                setInitialVolumeCm3(Number(nextDstBase.toFixed(1)));
+              }
+              return {
+                ...inst,
+                instanceState: {
+                  ...inst.instanceState,
+                  baseLiquidLevelMl: nextDstBase,
+                  liquidLevelMl: nextDstBase,
+                  liquidSubstance: nextSubstance,
+                  vesselGasReaction: nextReaction,
+                  reactionProgress:
+                    nextReaction !== 'none' &&
+                    inst.instanceState.vesselGasReaction !== nextReaction
+                      ? 0
+                      : (inst.instanceState.reactionProgress ?? 0),
+                  liquidReaction:
+                    nextLiquidReaction !== 'none'
+                      ? nextLiquidReaction
+                      : (inst.instanceState.liquidReaction ?? 'none'),
+                  vesselPrecipitate: nextPrecipitate,
+                  solutionReactionProgress: isPouringAgNO3
+                    ? inst.instanceState.solutionReactionProgress ?? 0
+                    : curDstBase <= 0.2
+                      ? 0
+                      : inst.instanceState.solutionReactionProgress,
+                },
+              };
+            }
+            return inst;
+          });
+
+          const reconciled = reconcileCumulativeLabMeasurements(draft);
+          const activeBalance = reconciled.find(
+            (i) =>
+              assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+              'electronic-balance',
+          );
+          if (activeBalance) {
+            const netG = Math.max(
+              0,
+              (activeBalance.instanceState.measuredMassG ?? 0) -
+                (activeBalance.instanceState.tareOffsetG ?? 0),
+            );
+            if (netG > 0) {
+              setMeasuredMassG(Number(netG.toFixed(2)));
+            }
+          }
+
+          return {
+            ...prev,
+            sceneRevision: prev.sceneRevision + 1,
+            instances: reconciled,
+          };
+        });
+      }
+
+      if (isFinalSummary && totalSessionPouredMl >= 0.4) {
+        if (dstInst && dstAsset) {
+          notify(
+            `Đã rót chuẩn +${totalSessionPouredMl.toFixed(1)} ml (${totalSessionPouredMl.toFixed(1)} g) dung dịch từ "${srcInst.customLabel || srcAsset?.name.vi}" vào "${dstInst.customLabel || dstAsset.name.vi}".`,
+            'success',
+          );
+        } else {
+          notify(
+            `Đã nghiêng rót (góc ${Math.round(currentTiltDeg)}°) ${totalSessionPouredMl.toFixed(1)} ml chất lỏng từ ${srcInst.customLabel || srcAsset?.name.vi} ra ngoài mặt bàn.`,
+            'info',
+          );
+        }
+      }
+    },
+    [scene.instances, assetsMap, reconcileCumulativeLabMeasurements, notify],
+  );
+
+  const handleUpdateInstanceState = useCallback(
+    (
+      instanceId: string,
+      patch: Partial<SceneInstance['instanceState']>,
+      notificationMsg?: string,
+    ) => {
+      const targetInst = scene.instances.find((i) => i.instanceId === instanceId);
+      if (targetInst) {
+        const customMod = htmlEquipmentModuleRegistry.getModule(targetInst.assetId);
+        if (customMod) {
+          const ctrl = customMod.moduleControls;
+          const nextVal = Number(
+            (patch as Record<string, unknown>)[ctrl.stateKey] ?? ctrl.defaultValue,
+          );
+          if (customMod.playEquipmentSound && !labSoundEngine.isMuted()) {
+            try {
+              customMod.playEquipmentSound('change-state', nextVal);
+            } catch {
+              labSoundEngine.play(ctrl.soundPhenomenon ?? 'probe-measure', {
+                value: nextVal,
+              });
+            }
+          } else {
+            labSoundEngine.play(ctrl.soundPhenomenon ?? 'probe-measure', {
+              value: nextVal,
+            });
+          }
+        }
+      }
+
+      setScene((prev) => {
+        const draft = prev.instances.map((inst) => {
+          if (inst.instanceId !== instanceId) return inst;
+          const nextState: SceneInstance['instanceState'] = {
+            ...inst.instanceState,
+            ...patch,
+          };
+          // Khi người dùng kéo thanh trượt Thể tích chất lỏng (liquidLevelMl), cập nhật đồng bộ cả baseLiquidLevelMl
+          // để hàm reconcileCumulativeLabMeasurements không ghi đè ngược về mức nước cũ!
+          if (
+            patch.liquidLevelMl !== undefined &&
+            patch.baseLiquidLevelMl === undefined
+          ) {
+            nextState.baseLiquidLevelMl = patch.liquidLevelMl;
+          }
+          // Khi điều chỉnh nhiệt độ ngọn lửa (temperatureC), đồng bộ trạng thái đang đun (isHeating)
+          if (
+            patch.temperatureC !== undefined &&
+            patch.isHeating === undefined
+          ) {
+            const customMod = htmlEquipmentModuleRegistry.getModule(inst.assetId);
+            const minTemp = customMod?.moduleControls.min ?? 0;
+            if (minTemp >= 0) {
+              nextState.isHeating = patch.temperatureC > minTemp + 0.5;
+            }
+          }
+          return {
+            ...inst,
+            instanceState: nextState,
+          };
+        });
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: reconcileCumulativeLabMeasurements(draft),
+        };
+      });
+      if (notificationMsg) {
+        notify(notificationMsg, 'info');
+      }
+    },
+    [scene.instances, reconcileCumulativeLabMeasurements, notify],
+  );
+
+  const handleToggleInstanceVisibility = useCallback((instanceId: string) => {
+    setScene((prev) => ({
+      ...prev,
+      instances: prev.instances.map((inst) =>
+        inst.instanceId === instanceId ? { ...inst, visible: !inst.visible } : inst,
+      ),
+    }));
+  }, []);
+
+  const handleToggleInstanceLock = useCallback((instanceId: string) => {
+    setScene((prev) => ({
+      ...prev,
+      instances: prev.instances.map((inst) =>
+        inst.instanceId === instanceId ? { ...inst, locked: !inst.locked } : inst,
+      ),
+    }));
+  }, []);
+
+  const handleDuplicateInstance = useCallback(
+    (instanceId: string) => {
+      const source = scene.instances.find((i) => i.instanceId === instanceId);
+      if (!source) return;
+      handleAddAssetToScene(source.assetId, [
+        Number(Math.min(1.15, source.transform.positionM[0] + 0.09).toFixed(3)),
+        0,
+        Number(Math.min(0.325, source.transform.positionM[2] + 0.06).toFixed(3)),
+      ]);
+    },
+    [scene.instances, handleAddAssetToScene],
+  );
+
+  const handleDeleteInstance = useCallback(
+    (instanceId: string) => {
+      const target = scene.instances.find((i) => i.instanceId === instanceId);
+      setScene((prev) => {
+        const remaining = prev.instances
+          .filter((i) => i.instanceId !== instanceId)
+          .map((item) =>
+            item.instanceState.attachedToInstanceId === instanceId
+              ? {
+                  ...item,
+                  transform: {
+                    ...item.transform,
+                    positionM: [
+                      item.transform.positionM[0],
+                      0,
+                      item.transform.positionM[2],
+                    ] as [number, number, number],
+                  },
+                  instanceState: {
+                    ...item.instanceState,
+                    attachedToInstanceId: null,
+                    attachmentSlot: 'bench' as const,
+                    attachedLocalOffset: null,
+                  },
+                }
+              : item,
+          );
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: reconcileCumulativeLabMeasurements(remaining),
+        };
+      });
+      if (selectedInstanceId === instanceId) {
+        setSelectedInstanceId(null);
+      }
+      labSoundEngine.play('ui-click', 0.8);
+      if (target) {
+        const label =
+          target.customLabel ||
+          assetsMap.get(target.assetId)?.name.vi ||
+          target.assetId;
+        notify(`Đã xóa "${label}" khỏi bàn thí nghiệm.`, 'info');
+      }
+    },
+    [
+      scene.instances,
+      assetsMap,
+      selectedInstanceId,
+      reconcileCumulativeLabMeasurements,
+      notify,
+    ],
+  );
+
+  // Reset Scene to Initial Layout
+  const handleResetScene = useCallback(() => {
+    const fresh = sceneRepository.cloneInitialScene();
+    setScene(fresh);
+    setSelectedInstanceId(null);
+    setViewMode('lab-scene');
+    setStudentGuidedStep(1);
+    setMeasuredMassG(null);
+    setFinalVolumeCm3(null);
+    notify('Đã đặt lại bàn gỗ thí nghiệm và bảng kết quả về trạng thái ban đầu.', 'info');
+  }, [notify]);
+
+  // Switch Environment
+  const handleSelectEnvironment = useCallback(
+    (environmentId: string) => {
+      const env = environmentRepository.getById(environmentId);
+      if (!env) return;
+      setScene((prev) => ({
+        ...prev,
+        sceneRevision: prev.sceneRevision + 1,
+        environmentId,
+      }));
+      notify(`Đã đổi không gian sang "${env.name.vi}".`, 'success');
+    },
+    [notify],
+  );
+
+  // Switch Active Experiment
+  const handleSelectExperiment = useCallback(
+    (experimentId: string, preloadKit = false) => {
+      const exp = experimentRepository.getById(experimentId);
+      if (!exp) return;
+
+      if (preloadKit) {
+        const kit = kitRepository.getById(exp.recommendedKitId);
+        if (kit) {
+          handleLoadKitToScene(kit);
+        }
+      }
+
+      setScene((prev) => ({
+        ...prev,
+        experimentId,
+        environmentId: exp.recommendedEnvironmentId || prev.environmentId,
+      }));
+      setCurrentStepIndex(0);
+      setStudentGuidedStep(1);
+      notify(`Đã chọn bài thực hành: "${exp.title}".`, 'info');
+    },
+    [handleLoadKitToScene, notify],
+  );
+
+  // Student Screen Navigation Handler
+  const handleSelectStudentScreen = useCallback(
+    (screen: StudentScreenId) => {
+      setStudentScreen(screen);
+      if (screen === 'explore-equipment') {
+        setViewMode('single-asset');
+        setSelectedCatalogAssetId(
+          (prev) =>
+            prev ??
+            selectedInstance?.assetId ??
+            allAssets[0]?.assetId ??
+            'OL3D-EQP-BAL-0001',
+        );
+      } else if (screen === 'lab-room') {
+        setViewMode('lab-scene');
+      }
+    },
+    [selectedInstance?.assetId, allAssets],
+  );
+
+  // Teacher Section Navigation Handler
+  const handleSelectNavSection = (section: NavSectionId) => {
+    setActiveNavSection(section);
+    if (section === 'overview') {
+      setGovernanceModalMode('overview');
+    } else if (section === 'governance') {
+      setGovernanceModalMode('governance');
+    } else if (section === 'library-3d') {
+      setExplorerTab('equipment');
+      setIsExplorerCollapsed(false);
+    } else if (section === 'kits') {
+      setExplorerTab('kits');
+      setIsExplorerCollapsed(false);
+    } else if (section === 'environments') {
+      setExplorerTab('environments');
+      setIsExplorerCollapsed(false);
+    } else if (section === 'lab-workspace') {
+      setGovernanceModalMode(null);
+    }
+  };
+
+  // Switch between Student and Teacher Roles
+  const handleChangeUserRole = (nextRole: UserRoleMode) => {
+    setUserRole(nextRole);
+    if (nextRole === 'teacher') {
+      setViewMode('lab-scene');
+      setShowAxes(true);
+    } else {
+      setShowAxes(false);
+      setShowDimensions(false);
+      setGovernanceModalMode(null);
+    }
+  };
+
+  return (
+    <div
+      className={`ol3d-app-shell w-full overflow-hidden flex flex-col transition-colors ${
+        isDarkMode
+          ? 'bg-[#0B121E] text-slate-100'
+          : 'bg-[#D5E0ED] text-[#123059]'
+      }`}
+    >
+      {/* A. Top Header Bar (~70px) with Library Toggle, Guide Toggle, Fullscreen Toggle & Dark Theme Toggle */}
+      <TopNavBar
+        userRole={userRole}
+        studentScreen={studentScreen}
+        activeSection={activeNavSection}
+        globalSearch={searchQuery}
+        headerProgressStep={headerProgressStep}
+        isDarkMode={isDarkMode}
+        isLibraryOpen={!isExplorerCollapsed}
+        isGuideOpen={isStudentGuideOpen}
+        isFullscreen={isViewportFullscreen}
+        isNeuralGuideEnabled={isNeuralGuideEnabled}
+        onToggleNeuralGuide={() => {
+          const next = neuralConnectionEngine.toggleGuideEnabled();
+          setIsNeuralGuideEnabled(next);
+          notify(
+            next
+              ? '🧠 Trợ lý Nơ-ron: ĐÃ BẬT (Hiện tia liên kết 3D & chỉ dẫn thao tác)'
+              : '🧠 Trợ lý Nơ-ron: ĐÃ TẮT (Chế độ tự do / Đánh giá thi)',
+            next ? 'success' : 'info',
+          );
+        }}
+        onOpenNeuralModal={() => {
+          setNeuralModalTargetDeviceId(null);
+          setShowNeuralNetworkModal(true);
+        }}
+        onToggleDarkMode={() => setIsDarkMode((v) => !v)}
+        onToggleLibraryPanel={handleToggleLibrarySidebar}
+        onToggleGuidePanel={handleToggleStudentGuide}
+        onToggleFullscreen={handleToggleViewportFullscreen}
+        onChangeHeaderProgressStep={handleChangeHeaderProgressStep}
+        onResetLab={handleResetScene}
+        onChangeUserRole={handleChangeUserRole}
+        onSelectStudentScreen={handleSelectStudentScreen}
+        onOpenStudentHelp={() => setShowStudentHelpModal(true)}
+        onOpenHtmlModuleImporter={() => {
+          setHtmlUpdaterTargetAsset(null);
+          setShowHtmlModuleImporterModal(true);
+        }}
+        onSelectSection={handleSelectNavSection}
+        onGlobalSearchChange={(val) => {
+          setSearchQuery(val);
+          if (explorerTab !== 'equipment') setExplorerTab('equipment');
+          if (isExplorerCollapsed) setIsExplorerCollapsed(false);
+        }}
+        recentSearches={recentSearches}
+        onCommitSearch={handleRecordRecentSearch}
+        onSelectRecentSearch={handleSelectRecentSearch}
+        onRemoveRecentSearch={handleRemoveRecentSearch}
+        onClearRecentSearches={handleClearRecentSearches}
+        onQuickAddSelectedAsset={() => {
+          const targetId = activeInspectedAsset?.assetId ?? 'OL3D-EQP-BAL-0001';
+          handleAddAssetToScene(targetId);
+        }}
+        notificationCount={recentLogs.length}
+        recentLogs={recentLogs}
+      />
+
+      {/* =====================================================================
+          MODE 1: STUDENT MODE — Official Reference 6-Region Desktop Layout
+         ===================================================================== */}
+      {userRole === 'student' ? (
+        <div
+          className={`flex-1 flex min-h-0 overflow-hidden relative transition-colors ${
+            isDarkMode ? 'bg-[#0B121E]' : 'bg-[#D5E0ED]'
+          }`}
+        >
+          {/* SCREEN 0: MÀN HÌNH TRANG CHỦ (HOME DASHBOARD VỚI 3 KHỐI CHỨC NĂNG) */}
+          {studentScreen === 'home' && (
+            <StudentHomeDashboardView
+              projectsCount={personalProjects.length}
+              equipmentCount={allAssets.length}
+              experimentsCount={experiments.length}
+              scienceInLifeCount={scienceInLifeProjects.length}
+              isDarkMode={isDarkMode}
+              onSelectProjectManager={() =>
+                handleSelectStudentScreen('lab-projects')
+              }
+              onSelectEquipmentManager={() =>
+                handleSelectStudentScreen('explore-equipment')
+              }
+              onSelectScienceInLife={() =>
+                handleSelectStudentScreen('science-in-life')
+              }
+            />
+          )}
+
+          {/* SCREEN 0B: KHOA HỌC TRONG ĐỜI SỐNG */}
+          {studentScreen === 'science-in-life' && (
+            <ScienceInLifeHubView
+              projects={scienceInLifeProjects}
+              isDarkMode={isDarkMode}
+              onBackToHome={() => handleSelectStudentScreen('home')}
+              onAddProject={(newProject) => {
+                setScienceInLifeProjects((prev) => [newProject, ...prev]);
+                notify(
+                  `Đã duyệt (${newProject.validationScore}) và lưu dự án "${newProject.title}"!`,
+                  'success',
+                );
+              }}
+              onUpdateProject={(updatedProject) => {
+                setScienceInLifeProjects((prev) =>
+                  prev.map((item) =>
+                    item.projectId === updatedProject.projectId
+                      ? updatedProject
+                      : item,
+                  ),
+                );
+                notify(
+                  `Đã cập nhật thông tin dự án "${updatedProject.title}".`,
+                  'success',
+                );
+              }}
+              onDeleteProject={(projectId) => {
+                const target = scienceInLifeProjects.find(
+                  (item) => item.projectId === projectId,
+                );
+                if (
+                  typeof window !== 'undefined' &&
+                  DEFAULT_SCIENCE_IN_LIFE_PROJECTS.some(
+                    (def) => def.projectId === projectId,
+                  )
+                ) {
+                  try {
+                    const prevRaw = window.localStorage.getItem(
+                      SCIENCE_IN_LIFE_DELETED_DEFAULTS_KEY,
+                    );
+                    const prevIds: string[] = prevRaw
+                      ? JSON.parse(prevRaw)
+                      : [];
+                    if (!prevIds.includes(projectId)) {
+                      window.localStorage.setItem(
+                        SCIENCE_IN_LIFE_DELETED_DEFAULTS_KEY,
+                        JSON.stringify([...prevIds, projectId]),
+                      );
+                    }
+                  } catch {
+                    // Ignore storage error
+                  }
+                }
+                setScienceInLifeProjects((prev) =>
+                  prev.filter((item) => item.projectId !== projectId),
+                );
+                notify(
+                  target
+                    ? `Đã xóa dự án "${target.title}".`
+                    : 'Đã xóa dự án ứng dụng.',
+                  'info',
+                );
+              }}
+            />
+          )}
+
+          {/* SCREEN 1: QUẢN LÝ DỰ ÁN THÍ NGHIỆM 3D TOÀN CHIỀU RỘNG */}
+          {studentScreen === 'lab-projects' && (
+            <StudentPersonalProjectsView
+              projects={personalProjects}
+              experiments={experiments}
+              kits={kits}
+              assetsMap={assetsMap}
+              isDarkMode={isDarkMode}
+              onBackToHomeDashboard={() => handleSelectStudentScreen('home')}
+              onCreateProject={(newProj, openImmediately) => {
+                setPersonalProjects((prev) => [newProj, ...prev]);
+                setActivePersonalProject(newProj);
+                setDraftProjectName(newProj.title);
+                notify(
+                  `Đã lưu dự án "${newProj.title}" (${newProj.createdAt})!`,
+                  'success',
+                );
+                if (openImmediately) {
+                  handleSelectStudentScreen('lab-room');
+                }
+              }}
+              onUpdateProjectImage={(projectId, newImageUrl) => {
+                setPersonalProjects((prev) =>
+                  prev.map((p) =>
+                    p.projectId === projectId
+                      ? { ...p, imageUrl: newImageUrl }
+                      : p,
+                  ),
+                );
+                setActivePersonalProject((prev) =>
+                  prev && prev.projectId === projectId
+                    ? { ...prev, imageUrl: newImageUrl }
+                    : prev,
+                );
+                notify(
+                  'Đã tải lên và cập nhật hình ảnh minh họa cho thẻ dự án!',
+                  'success',
+                );
+              }}
+              onDeleteProject={(projectId) => {
+                setPersonalProjects((prev) =>
+                  prev.filter((p) => p.projectId !== projectId),
+                );
+                if (activePersonalProject?.projectId === projectId) {
+                  setActivePersonalProject(null);
+                  setDraftProjectName('');
+                }
+              }}
+              onOpenProjectIn3DWorkbench={(project) => {
+                setActivePersonalProject(project);
+                setDraftProjectName(project.title);
+                setIsProjectNameConfirmed(true);
+                setLastSavedProjectTime(project.createdAt);
+                if (project.savedInstancesJson) {
+                  try {
+                    const parsedInstances = JSON.parse(
+                      project.savedInstancesJson,
+                    );
+                    if (Array.isArray(parsedInstances)) {
+                      const filteredInstances = (
+                        parsedInstances as SceneInstance[]
+                      ).filter(
+                        (inst) =>
+                          inst &&
+                          typeof inst.assetId === 'string' &&
+                          !PERMANENTLY_REMOVED_ASSET_IDS.has(inst.assetId),
+                      );
+                      setScene((prev) => ({
+                        ...prev,
+                        sceneRevision: prev.sceneRevision + 1,
+                        instances: filteredInstances,
+                      }));
+                    }
+                  } catch {
+                    // Ignore invalid snapshot
+                  }
+                } else if (project.experimentId) {
+                  handleSelectExperiment(project.experimentId, false);
+                }
+                handleSelectStudentScreen('lab-room');
+                notify(
+                  `Đang mở dự án "${project.title}" (Lưu lúc: ${project.createdAt}).`,
+                  'info',
+                );
+              }}
+              onEnterFree3DWorkbench={() => {
+                // Mở Phòng thí nghiệm với bàn trống để tự do kéo thả dụng cụ 3D
+                setScene((prev) => ({
+                  ...prev,
+                  sceneRevision: prev.sceneRevision + 1,
+                  instances: [],
+                }));
+                setSelectedInstanceId(null);
+                setMeasuredMassG(null);
+                setFinalVolumeCm3(null);
+                setActivePersonalProject(null);
+                setDraftProjectName('');
+                setIsProjectNameConfirmed(false);
+                setLastSavedProjectTime('');
+                handleSelectStudentScreen('lab-room');
+                setTimeout(() => {
+                  projectNameInputRef.current?.focus();
+                }, 80);
+                notify(
+                  'Đã mở Phòng thí nghiệm với bàn trống. Nhập Tên dự án, bấm dấu tick xác nhận và Lưu!',
+                  'info',
+                );
+              }}
+              onStartExperiment={(expId) => {
+                handleSelectExperiment(expId, true);
+                handleSelectStudentScreen('lab-room');
+              }}
+              onOpenExploreEquipment={() =>
+                handleSelectStudentScreen('explore-equipment')
+              }
+              onOpenMyKits={() => handleSelectStudentScreen('my-kits')}
+              onOpenHelp={() => setShowStudentHelpModal(true)}
+              onExportProjectPptxSuccess={(fileName, projectTitle) => {
+                labSoundEngine.play('success', { intensity: 0.75 });
+                notify(
+                  `Đã xuất bản dự án "${projectTitle}" thành file PowerPoint (${fileName})!`,
+                  'success',
+                );
+              }}
+            />
+          )}
+
+          {/* SCREEN 2: STUDENT MY KITS SCREEN */}
+          {studentScreen === 'my-kits' && (
+            <StudentKitsView
+              kits={kits}
+              assetsMap={assetsMap}
+              onBackHome={() => handleSelectStudentScreen('lab-projects')}
+              onSelectKitAndStartLab={(kit) => {
+                handleLoadKitToScene(kit);
+                handleSelectStudentScreen('lab-room');
+              }}
+            />
+          )}
+
+          {/* SCREEN 3: PHÂN VÙNG "DỤNG CỤ THÍ NGHIỆM" — TỰ THIẾT KẾ DỤNG CỤ THÍ NGHIỆM TÍCH HỢP AI */}
+          {studentScreen === 'explore-equipment' && (
+            <StudentAiEquipmentDesignerView
+              assets={allAssets}
+              isDarkMode={isDarkMode}
+              onBackToHomeDashboard={() => handleSelectStudentScreen('home')}
+              onOpenProjectManager={() =>
+                handleSelectStudentScreen('lab-projects')
+              }
+              onOpen3DWorkbench={() => handleSelectStudentScreen('lab-room')}
+              onConfirmAndAddToProject={(pkg, initialStatePatch) => {
+                openLabAssetLoader.invalidateAssetCache(pkg.asset.assetId);
+                setModuleRegistryRevision((r) => r + 1);
+                setSelectedCatalogAssetId(pkg.asset.assetId);
+                handleAddAssetToScene(
+                  pkg.asset.assetId,
+                  undefined,
+                  pkg.asset,
+                  initialStatePatch,
+                );
+                handleSelectStudentScreen('lab-room');
+                labSoundEngine.play('step-complete', 0.95);
+                notify(
+                  `Đã lưu dụng cụ "${pkg.asset.name.vi}" kèm Bảng điều khiển tương tác và đưa thẳng vào bàn thí nghiệm 3D!`,
+                  'success',
+                );
+              }}
+              onAddExistingAssetToLab={(assetId) => {
+                handleAddAssetToScene(assetId);
+                handleSelectStudentScreen('lab-room');
+              }}
+              onInspectExistingAsset={(asset) => {
+                setDetailModalEditMode(true);
+                setStudentDetailModalAsset(asset);
+              }}
+              onDeleteExistingAsset={handleDeleteCatalogAsset}
+            />
+          )}
+
+          {/* SCREEN 4: REFERENCE 6-REGION LABORATORY WORKSPACE (PHÒNG THÍ NGHIỆM 3D) */}
+          {studentScreen === 'lab-room' && (
+            <div
+              id="lab-3d-workspace"
+              className="flex-1 flex gap-1.5 md:gap-2.5 p-1.5 md:p-2.5 min-w-0 min-h-0 overflow-hidden relative"
+            >
+              {/* B. Left Column: Thư viện (290 px, thu gọn tự động trên điện thoại, mở/ẩn linh hoạt cả trong chế độ Toàn màn hình) */}
+              {(!isViewportFullscreen || !isExplorerCollapsed) && (
+                <StudentEquipmentSidebar
+                  assets={allAssets}
+                  presentAssetIds={presentAssetIdsSet}
+                  selectedAssetId={activeInspectedAsset?.assetId ?? null}
+                  requiredAssetIds={requiredExperimentAssetIdsSet}
+                  isExploreOnlyMode={false}
+                  isDarkMode={isDarkMode}
+                  isCollapsed={isExplorerCollapsed}
+                  searchQuery={searchQuery}
+                  recentSearches={recentSearches}
+                  onSearchChange={setSearchQuery}
+                  onCommitSearch={handleRecordRecentSearch}
+                  onSelectRecentSearch={handleSelectRecentSearch}
+                  onRemoveRecentSearch={handleRemoveRecentSearch}
+                  onClearRecentSearches={handleClearRecentSearches}
+                  onToggleCollapse={handleToggleLibrarySidebar}
+                  onSelectAsset={handleSelectCatalogAsset}
+                  onAddAssetToTable={(assetId) => handleAddAssetToScene(assetId)}
+                  onInspectAssetDetail={(asset, editMode = false) => {
+                    setDetailModalEditMode(editMode);
+                    setStudentDetailModalAsset(asset);
+                  }}
+                  onOpenHtmlModuleImporter={() => {
+                    setHtmlUpdaterTargetAsset(null);
+                    setShowHtmlModuleImporterModal(true);
+                  }}
+                  onOpenHtmlUpdaterForAsset={(asset) => {
+                    setHtmlUpdaterTargetAsset(asset);
+                    setShowHtmlModuleImporterModal(true);
+                  }}
+                  onOpenPhotoUpdaterForAsset={(asset) => {
+                    setPhotoUpdaterTargetAsset(asset);
+                  }}
+                  onDeleteAsset={handleDeleteCatalogAsset}
+                  onOpenGlobalEquipmentLibrary={() =>
+                    setShowGlobalEquipmentModal(true)
+                  }
+                />
+              )}
+
+              {/* Host Equipment Real Photo Slide-over Panel (240 × 240, 1:1 contain — Mục 4.3) */}
+              <EquipmentPreviewPanel
+                assetsMap={assetsMap}
+                selectedAsset={activeInspectedAsset}
+                isSidebarCollapsed={isExplorerCollapsed}
+                isDarkMode={isDarkMode}
+                onAddAssetToTable={(assetId) => handleAddAssetToScene(assetId)}
+                onInspectAssetDetail={(asset, editMode = false) => {
+                  setDetailModalEditMode(editMode);
+                  setStudentDetailModalAsset(asset);
+                }}
+                onOpenHtmlUpdaterForAsset={(asset) => {
+                  setHtmlUpdaterTargetAsset(asset);
+                  setShowHtmlModuleImporterModal(true);
+                }}
+                onOpenPhotoUpdaterForAsset={(asset) => {
+                  setPhotoUpdaterTargetAsset(asset);
+                }}
+              />
+
+              {/* Right Main Workspace: Upper Row (3D Viewport) + Optional Top/Bottom Info Bars */}
+              <div className="flex-1 flex flex-col gap-1.5 md:gap-2 min-w-0 min-h-0 overflow-hidden relative">
+                {/* THANH QUẢN LÝ DỰ ÁN Ở PHÍA TRÊN GIAO DIỆN BÀN THÍ NGHIỆM 3D — Mặc định ẩn, chỉ hiện khi bấm Hiện */}
+                {!isViewportFullscreen && !isLabInfoBarsVisible && (
+                  <div className="flex items-center justify-between gap-2 px-2 md:px-2.5 py-1 rounded-[10px] bg-[#0B1528]/90 border border-slate-800/80 text-xs text-slate-300 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectStudentScreen('home')}
+                        className="hidden md:flex px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <Home className="w-3 h-3 text-sky-400" />
+                        <span>Trang chủ</span>
+                      </button>
+                      <span className="text-[11px] text-slate-300 truncate md:hidden">
+                        2 ngón: Zoom · Kéo: Di chuyển · Đúp: Nâng/Xoay
+                      </span>
+                      <span className="text-[11px] text-slate-400 hidden md:inline">
+                        Các thanh thông tin đang thu gọn để mở rộng tối đa phòng thí nghiệm 3D
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsLabInfoBarsVisible(true)}
+                      className="px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-[11px] md:text-[11.5px] cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <span className="md:hidden">Tiện ích</span>
+                      <span className="hidden md:inline">
+                        Hiện Thanh Thông Tin &amp; Tiện Ích
+                      </span>
+                    </button>
+                  </div>
+                )}
+                {!isViewportFullscreen && isLabInfoBarsVisible && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const cleanedTitle = draftProjectName.trim();
+                      if (!cleanedTitle) {
+                        projectNameInputRef.current?.focus();
+                        notify(
+                          'Vui lòng nhập Tên dự án trước khi bấm nút Lưu!',
+                          'warning',
+                        );
+                        return;
+                      }
+                      const exactSavedAt = formatExactSaveDateTime(new Date());
+                      const snapshotJson = JSON.stringify(scene.instances);
+                      setIsProjectNameConfirmed(true);
+                      setLastSavedProjectTime(exactSavedAt);
+
+                      if (
+                        activePersonalProject &&
+                        activePersonalProject.title.toLowerCase() ===
+                          cleanedTitle.toLowerCase()
+                      ) {
+                        const updatedProject: PersonalLabProject = {
+                          ...activePersonalProject,
+                          title: cleanedTitle,
+                          createdAt: exactSavedAt,
+                          savedInstancesJson: snapshotJson,
+                        };
+                        setPersonalProjects((prev) =>
+                          prev.map((p) =>
+                            p.projectId === updatedProject.projectId
+                              ? updatedProject
+                              : p,
+                          ),
+                        );
+                        setActivePersonalProject(updatedProject);
+                        labSoundEngine.play('success', { intensity: 0.8 });
+                        notify(
+                          `Đã lưu dự án "${cleanedTitle}" (${exactSavedAt})!`,
+                          'success',
+                        );
+                      } else {
+                        const newProject: PersonalLabProject = {
+                          projectId: `my-prj-${Date.now()}`,
+                          title: cleanedTitle,
+                          imageUrl: '',
+                          experimentId: scene.experimentId,
+                          createdAt: exactSavedAt,
+                          savedInstancesJson: snapshotJson,
+                        };
+                        setPersonalProjects((prev) => [newProject, ...prev]);
+                        setActivePersonalProject(newProject);
+                        labSoundEngine.play('success', { intensity: 0.8 });
+                        notify(
+                          `Đã lưu dự án "${cleanedTitle}" (${exactSavedAt})! Vào "Danh sách dự án" để tải ảnh minh họa.`,
+                          'success',
+                        );
+                      }
+                    }}
+                    className={`rounded-[12px] px-3 py-2 border flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+                      isDarkMode
+                        ? 'bg-[#0F1E36] border-[#264B82] text-white'
+                        : 'bg-white border-[#C5DCFA] text-[#09234C] shadow-2xs'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectStudentScreen('home')}
+                        className={`px-2.5 py-1.5 rounded-[8px] border text-[12.5px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                          isDarkMode
+                            ? 'bg-[#152A4A] hover:bg-[#1E3B68] border-[#2C528C] text-white'
+                            : 'bg-[#F2F7FF] hover:bg-[#E1EDFF] border-[#C5DCFA] text-[#09234C]'
+                        }`}
+                        title="Quay lại màn hình Trang chủ OPEN LAB 3D"
+                      >
+                        <Home className="w-3.5 h-3.5 text-[#1E6BFF]" />
+                        <span>Trang chủ</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSelectStudentScreen('lab-projects')}
+                        className={`px-2.5 py-1.5 rounded-[8px] border text-[12.5px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                          isDarkMode
+                            ? 'bg-[#152A4A] hover:bg-[#1E3B68] border-[#2C528C] text-white'
+                            : 'bg-[#F2F7FF] hover:bg-[#E1EDFF] border-[#C5DCFA] text-[#09234C]'
+                        }`}
+                        title="Mở danh sách dự án cá nhân để xem thẻ và tải ảnh minh họa"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Danh sách dự án ({personalProjects.length})</span>
+                      </button>
+
+                      <span
+                        className={`px-2.5 py-1 rounded-[7px] text-[12px] font-bold border ${
+                          scene.instances.filter((i) => i.visible).length === 0
+                            ? isDarkMode
+                              ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
+                              : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                            : isDarkMode
+                              ? 'bg-[#132644] border-[#264B82] text-[#7DD3FC]'
+                              : 'bg-[#F3F8FF] border-[#C5DCFA] text-[#1E6BFF]'
+                        }`}
+                      >
+                        {scene.instances.filter((i) => i.visible).length === 0
+                          ? 'Phòng thí nghiệm với bàn trống'
+                          : `${scene.instances.filter((i) => i.visible).length} dụng cụ trên bàn`}
+                      </span>
+
+                      {lastSavedProjectTime && (
+                        <span
+                          className={`px-2.5 py-1 rounded-[7px] text-[11.5px] font-mono font-bold border flex items-center gap-1 ${
+                            isDarkMode
+                              ? 'bg-[#091528] border-[#2C528C] text-[#6EE7B7]'
+                              : 'bg-[#F0FDF4] border-[#BBF7D0] text-[#047857]'
+                          }`}
+                        >
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span>Đã lưu: {lastSavedProjectTime}</span>
+                        </span>
+                      )}
+
+                      {scene.instances.filter((i) => i.visible).length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setScene((prev) => ({
+                              ...prev,
+                              sceneRevision: prev.sceneRevision + 1,
+                              instances: [],
+                            }));
+                            setSelectedInstanceId(null);
+                            setMeasuredMassG(null);
+                            setFinalVolumeCm3(null);
+                            setActivePersonalProject(null);
+                            projectNameInputRef.current?.focus();
+                            notify(
+                              'Đã làm trống bàn thí nghiệm. Tự do kéo thả dụng cụ 3D mới!',
+                              'info',
+                            );
+                          }}
+                          className={`px-2.5 py-1 rounded-[7px] border text-[12px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                            isDarkMode
+                              ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-600 text-slate-200'
+                              : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
+                          }`}
+                          title="Xóa hết dụng cụ để về Phòng thí nghiệm với bàn trống"
+                        >
+                          <Eraser className="w-3.5 h-3.5" />
+                          <span>Làm trống bàn</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Cụm bên phải: Ô nhập "Tên dự án" + Nút xác nhận (dấu tick) + Nút "Lưu" */}
+                    <div className="flex items-center gap-1.5 flex-1 min-w-[260px] max-w-xl justify-end flex-wrap sm:flex-nowrap">
+                      <div className="relative flex-1 min-w-[170px] flex items-center">
+                        <input
+                          ref={projectNameInputRef}
+                          type="text"
+                          value={draftProjectName}
+                          onChange={(e) => {
+                            setDraftProjectName(e.target.value);
+                            setIsProjectNameConfirmed(false);
+                          }}
+                          placeholder="Tên dự án (VD: Khúc xạ ánh sáng)..."
+                          aria-label="Tên dự án"
+                          className={`w-full px-3 py-1.5 rounded-[8px] border text-[13.5px] font-bold focus:outline-none transition-colors ${
+                            isProjectNameConfirmed
+                              ? isDarkMode
+                                ? 'bg-[#091F1B] border-[#34D399] text-white'
+                                : 'bg-[#F0FDF4] border-[#059669] text-[#09234C]'
+                              : isDarkMode
+                                ? 'bg-[#091528] border-[#2C528C] focus:border-[#38BDF8] text-white placeholder:text-slate-400'
+                                : 'bg-[#F7FAFF] border-[#9EC5F8] focus:border-[#1E6BFF] text-[#09234C] placeholder:text-slate-400'
+                          }`}
+                        />
+                      </div>
+
+                      {/* NÚT XÁC NHẬN TÊN DỰ ÁN (DẤU TICK ✓) */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cleaned = draftProjectName.trim();
+                          if (!cleaned) {
+                            projectNameInputRef.current?.focus();
+                            notify(
+                              'Vui lòng nhập Tên dự án trước khi bấm dấu tick xác nhận!',
+                              'warning',
+                            );
+                            return;
+                          }
+                          setDraftProjectName(cleaned);
+                          setIsProjectNameConfirmed(true);
+                          labSoundEngine.play('ui-click', { intensity: 0.65 });
+                          notify(
+                            `Đã xác nhận tên dự án: "${cleaned}". Bấm "Lưu" để ghi nhận thời gian lưu!`,
+                            'info',
+                          );
+                        }}
+                        title="Xác nhận Tên dự án (Dấu tick)"
+                        aria-label="Xác nhận Tên dự án"
+                        className={`p-2 rounded-[8px] border font-extrabold flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                          isProjectNameConfirmed
+                            ? 'bg-[#059669] border-[#34D399] text-white shadow-2xs'
+                            : isDarkMode
+                              ? 'bg-[#152A4A] hover:bg-[#1E3B68] border-[#2C528C] text-emerald-300'
+                              : 'bg-[#EAF3FF] hover:bg-[#D8E8FF] border-[#9EC5F8] text-[#059669]'
+                        }`}
+                      >
+                        <Check className="w-4 h-4 stroke-[3]" />
+                      </button>
+
+                      {/* NÚT LƯU DỰ ÁN */}
+                      <button
+                        type="submit"
+                        className="px-3.5 py-1.5 rounded-[8px] bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-[13px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-2xs"
+                        title="Lưu dự án kèm Tên dự án và Thời gian (ngày, giờ) lưu cụ thể"
+                      >
+                        <Save className="w-4 h-4" />
+                        <span>Lưu</span>
+                      </button>
+
+                      {/* NÚT [📊 Xuất bản file PPT] NGAY TRÊN BÀN THÍ NGHIỆM 3D */}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const cleanedTitle =
+                            draftProjectName.trim() ||
+                            activePersonalProject?.title ||
+                            activeExperiment?.title ||
+                            'Dự án Thí nghiệm Khoa học 3D';
+                          const exactSavedAt =
+                            lastSavedProjectTime ||
+                            formatExactSaveDateTime(new Date());
+                          const snapshotJson = JSON.stringify(scene.instances);
+
+                          const projectToExport: PersonalLabProject =
+                            activePersonalProject
+                              ? {
+                                  ...activePersonalProject,
+                                  title: cleanedTitle,
+                                  createdAt: exactSavedAt,
+                                  savedInstancesJson: snapshotJson,
+                                }
+                              : {
+                                  projectId: `my-prj-${Date.now()}`,
+                                  title: cleanedTitle,
+                                  imageUrl: '',
+                                  experimentId: scene.experimentId,
+                                  createdAt: exactSavedAt,
+                                  savedInstancesJson: snapshotJson,
+                                };
+
+                          try {
+                            const fileName = await exportProjectToPptx({
+                              project: projectToExport,
+                              instances: scene.instances,
+                              assetsMap,
+                              experiment: activeExperiment,
+                              measuredMassG,
+                              initialVolumeCm3,
+                              finalVolumeCm3,
+                              objectVolumeCm3,
+                              densityGCm3,
+                            });
+                            labSoundEngine.play('success', { intensity: 0.8 });
+                            notify(
+                              `Đã xuất bản dự án "${cleanedTitle}" thành file PowerPoint (${fileName})!`,
+                              'success',
+                            );
+                          } catch {
+                            notify(
+                              'Không thể xuất bản file PowerPoint (.pptx). Vui lòng thử lại.',
+                              'error',
+                            );
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-[8px] border text-[12.5px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-2xs ${
+                          isDarkMode
+                            ? 'bg-[#13284A] hover:bg-[#1E6BFF] border-[#38BDF8]/70 text-[#7DD3FC] hover:text-white'
+                            : 'bg-[#F0F7FF] hover:bg-[#1E6BFF] border-[#1E6BFF] text-[#09234C] hover:text-white'
+                        }`}
+                        title="Đóng gói cấu hình dự án hiện tại và tải xuống thành file PowerPoint (.pptx) độc lập"
+                      >
+                        <span role="img" aria-hidden="true">
+                          📊
+                        </span>
+                        <span>Xuất bản file PPT</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsLabInfoBarsVisible(false)}
+                        className="px-2.5 py-1.5 rounded-[8px] border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[12px] font-bold cursor-pointer shrink-0"
+                        title="Ẩn thanh thông tin dự án và thanh tiện ích bên dưới"
+                      >
+                        Ẩn thanh thông tin
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {/* Upper Row: Center 3D Viewport mở rộng toàn bộ chiều rộng (Full-Width, đã gỡ bỏ hoàn toàn Khung Hướng dẫn bên phải) */}
+                <div className="flex-1 w-full flex gap-1.5 md:gap-2.5 min-w-0 min-h-0 overflow-hidden relative">
+                  <main className="flex-1 w-full flex flex-col min-w-0 min-h-0 overflow-hidden">
+                    <LabViewport3D
+                      instances={scene.instances}
+                      assetsMap={assetsMap}
+                      allAssets={allAssets}
+                      selectedInstanceId={selectedInstanceId}
+                      selectedCatalogAsset={activeInspectedAsset}
+                      onSelectCatalogAsset={handleSelectCatalogAsset}
+                      environment={activeEnvironment}
+                      environments={environments}
+                      isStudentMode={true}
+                      isNeuralGuideEnabled={isNeuralGuideEnabled}
+                      toolMode={toolMode}
+                      viewMode={viewMode}
+                      showGrid={showGrid}
+                      showAxes={showAxes}
+                      showLabels={showLabels}
+                      showDimensions={showDimensions}
+                      showDetailedGuides={showDetailedGuides}
+                      onToggleDetailedGuides={() =>
+                        setShowDetailedGuides((v) => !v)
+                      }
+                      isFullscreen={isViewportFullscreen}
+                      isDarkMode={isDarkMode}
+                      isGuideOpen={false}
+                      onToggleGuide={handleToggleStudentGuide}
+                      isLibraryOpen={!isExplorerCollapsed}
+                      onToggleLibrary={handleToggleLibrarySidebar}
+                      equipmentCount={filteredAssets.length}
+                      onSelectInstance={handleSelectSceneInstance}
+                      onUpdateInstanceTransform={(id, pos, rot) =>
+                        handleUpdateInstanceTransform(id, pos, rot)
+                      }
+                      onPhysicalDockInteraction={handlePhysicalDockInteraction}
+                      onQuickLabAction={handleQuickLabAction}
+                      onUpdateInstanceState={handleUpdateInstanceState}
+                      onDispenseWaterVolume={handleDispenseWaterVolume}
+                      onRealtimeTiltPour={handleRealtimeTiltPour}
+                      onDropAssetIntoScene={(assetId, posM) =>
+                        handleAddAssetToScene(assetId, posM)
+                      }
+                      onToolModeChange={setToolMode}
+                      onViewModeChange={setViewMode}
+                      onToggleGrid={() => setShowGrid((v) => !v)}
+                      onToggleAxes={() => setShowAxes((v) => !v)}
+                      onToggleLabels={() => setShowLabels((v) => !v)}
+                      onToggleDimensions={() => setShowDimensions((v) => !v)}
+                      onToggleFullscreen={handleToggleViewportFullscreen}
+                      onResetScene={handleResetScene}
+                      onSelectEnvironment={handleSelectEnvironment}
+                      onNotify={notify}
+                      onOpenAssetDetailModal={(asset, editMode = false) => {
+                        setDetailModalEditMode(editMode);
+                        setStudentDetailModalAsset(asset);
+                      }}
+                      onAddAssetToTable={(assetId) => {
+                        handleAddAssetToScene(assetId);
+                      }}
+                      onOpenGlobalEquipmentLibrary={() =>
+                        setShowGlobalEquipmentModal(true)
+                      }
+                      trashedCount={trashedItems.length}
+                      onOpenTrashBin={() => setShowTrashBinModal(true)}
+                    />
+                  </main>
+                </div>
+
+                {/* F. Bottom Row: Smart Quick-Utility Toolbar — Chỉ hiển thị khi bấm Hiện Thanh Thông Tin */}
+                {viewMode !== 'single-asset' && isLabInfoBarsVisible && (
+                    <StudentBottomPanelsRow
+                      measuredMassG={measuredMassG}
+                      initialVolumeCm3={initialVolumeCm3}
+                      finalVolumeCm3={finalVolumeCm3}
+                      objectVolumeCm3={objectVolumeCm3}
+                      densityGCm3={densityGCm3}
+                      isDarkMode={isDarkMode}
+                      isFullscreen={isViewportFullscreen}
+                      showDetailedGuides={showDetailedGuides}
+                      onToggleDetailedGuides={() =>
+                        setShowDetailedGuides((v) => !v)
+                      }
+                      guidedStep={studentGuidedStep}
+                      onChangeGuidedStep={handleChangeStudentGuidedStep}
+                      onQuickWeighSpecimen={() => handleChangeStudentGuidedStep(2)}
+                      onQuickSubmergeSpecimen={() =>
+                        handleChangeStudentGuidedStep(3)
+                      }
+                      selectedAsset={activeInspectedAsset}
+                      experiments={experiments}
+                      activeExperiment={activeExperiment}
+                      onSelectExperiment={(expId) =>
+                        handleSelectExperiment(expId, false)
+                      }
+                      onAddAssetToTable={(assetId) =>
+                        handleAddAssetToScene(assetId)
+                      }
+                    />
+                  )}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        /* =====================================================================
+           MODE 2: TEACHER / ADMIN MODE
+           ===================================================================== */
+        <div className="flex-1 flex min-h-0 overflow-hidden relative bg-[#0B0F17] text-slate-100">
+          {(!isViewportFullscreen || !isExplorerCollapsed) && (
+            <AssetExplorerPanel
+              activeTab={explorerTab}
+              onTabChange={setExplorerTab}
+              assets={filteredAssets}
+              categories={categories}
+              kits={kits}
+              environments={environments}
+              selectedCatalogAssetId={activeInspectedAsset?.assetId ?? null}
+              activeEnvironmentId={scene.environmentId}
+              searchQuery={searchQuery}
+              recentSearches={recentSearches}
+              selectedSubject={selectedSubject}
+              selectedCategory={selectedCategory}
+              selectedVerification={selectedVerification}
+              selectedFormat={selectedFormat}
+              isCollapsed={isExplorerCollapsed}
+              onToggleCollapse={() => setIsExplorerCollapsed((v) => !v)}
+              onSearchChange={setSearchQuery}
+              onCommitSearch={handleRecordRecentSearch}
+              onSelectRecentSearch={handleSelectRecentSearch}
+              onRemoveRecentSearch={handleRemoveRecentSearch}
+              onClearRecentSearches={handleClearRecentSearches}
+              onSubjectChange={setSelectedSubject}
+              onCategoryChange={setSelectedCategory}
+              onVerificationChange={setSelectedVerification}
+              onFormatChange={setSelectedFormat}
+              onSelectCatalogAsset={handleSelectCatalogAsset}
+              onAddAssetToScene={(assetId) => handleAddAssetToScene(assetId)}
+              onBatchAddAssetsToScene={handleBatchAddAssetsToScene}
+              onLoadKitToScene={handleLoadKitToScene}
+              onSelectEnvironment={handleSelectEnvironment}
+              onDeleteCatalogAsset={handleDeleteCatalogAsset}
+            />
+          )}
+
+          <EquipmentPreviewPanel
+            assetsMap={assetsMap}
+            selectedAsset={activeInspectedAsset}
+            isSidebarCollapsed={isExplorerCollapsed}
+            isDarkMode={true}
+            onAddAssetToTable={(assetId) => handleAddAssetToScene(assetId)}
+            onInspectAssetDetail={(asset, editMode = false) => {
+              setDetailModalEditMode(editMode);
+              setStudentDetailModalAsset(asset);
+            }}
+            onOpenHtmlUpdaterForAsset={(asset) => {
+              setHtmlUpdaterTargetAsset(asset);
+              setShowHtmlModuleImporterModal(true);
+            }}
+            onOpenPhotoUpdaterForAsset={(asset) => {
+              setPhotoUpdaterTargetAsset(asset);
+            }}
+          />
+
+          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+            <LabViewport3D
+              instances={scene.instances}
+              assetsMap={assetsMap}
+              allAssets={allAssets}
+              selectedInstanceId={selectedInstanceId}
+              selectedCatalogAsset={activeInspectedAsset}
+              onSelectCatalogAsset={handleSelectCatalogAsset}
+              environment={activeEnvironment}
+              environments={environments}
+              isStudentMode={false}
+              isNeuralGuideEnabled={isNeuralGuideEnabled}
+              toolMode={toolMode}
+              viewMode={viewMode}
+              showGrid={showGrid}
+              showAxes={showAxes}
+              showLabels={showLabels}
+              showDimensions={showDimensions}
+              showDetailedGuides={showDetailedGuides}
+              onToggleDetailedGuides={() => setShowDetailedGuides((v) => !v)}
+              isFullscreen={isViewportFullscreen}
+              isDarkMode={true}
+              isLibraryOpen={!isExplorerCollapsed}
+              onToggleLibrary={handleToggleLibrarySidebar}
+              equipmentCount={filteredAssets.length}
+              onSelectInstance={handleSelectSceneInstance}
+              onUpdateInstanceTransform={(id, pos, rot) =>
+                handleUpdateInstanceTransform(id, pos, rot)
+              }
+              onPhysicalDockInteraction={handlePhysicalDockInteraction}
+              onQuickLabAction={handleQuickLabAction}
+              onUpdateInstanceState={handleUpdateInstanceState}
+              onDispenseWaterVolume={handleDispenseWaterVolume}
+              onRealtimeTiltPour={handleRealtimeTiltPour}
+              onDropAssetIntoScene={(assetId, posM) =>
+                handleAddAssetToScene(assetId, posM)
+              }
+              onToolModeChange={setToolMode}
+              onViewModeChange={setViewMode}
+              onToggleGrid={() => setShowGrid((v) => !v)}
+              onToggleAxes={() => setShowAxes((v) => !v)}
+              onToggleLabels={() => setShowLabels((v) => !v)}
+              onToggleDimensions={() => setShowDimensions((v) => !v)}
+              onToggleFullscreen={handleToggleViewportFullscreen}
+              onResetScene={handleResetScene}
+              onSelectEnvironment={handleSelectEnvironment}
+              onNotify={notify}
+              onOpenAssetDetailModal={(asset, editMode = false) => {
+                setDetailModalEditMode(editMode);
+                setStudentDetailModalAsset(asset);
+              }}
+              onAddAssetToTable={(assetId) => handleAddAssetToScene(assetId)}
+              trashedCount={trashedItems.length}
+              onOpenTrashBin={() => setShowTrashBinModal(true)}
+            />
+
+            {!isViewportFullscreen && viewMode !== 'single-asset' && isLabInfoBarsVisible && (
+              <BottomWorkspaceTray
+                experiments={experiments}
+                activeExperiment={activeExperiment}
+                currentStepIndex={currentStepIndex}
+                environments={environments}
+                activeEnvironmentId={scene.environmentId}
+                sceneInstances={scene.instances}
+                assetsMap={assetsMap}
+                onSelectExperiment={(expId) =>
+                  handleSelectExperiment(expId, false)
+                }
+                onStepChange={setCurrentStepIndex}
+                onSelectEnvironment={handleSelectEnvironment}
+                onAddAssetToScene={(assetId) => handleAddAssetToScene(assetId)}
+              />
+            )}
+          </main>
+
+          {!isViewportFullscreen &&
+            (isRightPanelCollapsed ? (
+              <aside className="w-10 bg-[#0E1420] border-l border-slate-800/90 flex flex-col items-center py-2.5 gap-3 shrink-0 z-20">
+                <button
+                  type="button"
+                  onClick={() => setIsRightPanelCollapsed(false)}
+                  className="w-8 h-8 rounded-[6px] bg-[#DC2626] hover:bg-[#B91C1C] border border-[#F87171] text-white flex items-center justify-center cursor-pointer shadow-xs"
+                  title="Mở rộng Scene Hierarchy & Inspector"
+                >
+                  <ChevronRight className="w-4 h-4 rotate-180 text-white" />
+                </button>
+              </aside>
+            ) : (
+              <aside className="w-84 xl:w-92 bg-[#0E1420] border-l border-slate-800/90 flex flex-col h-full shrink-0 z-20">
+                <div className="h-8 px-3 bg-[#090D16] border-b border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
+                  <span className="font-mono">
+                    Scene Rev #{scene.sceneRevision}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsRightPanelCollapsed(true)}
+                    className="h-6 px-2 rounded-[6px] bg-[#DC2626] hover:bg-[#B91C1C] border border-[#F87171] text-white text-[11px] font-extrabold flex items-center gap-0.5 cursor-pointer shadow-xs"
+                  >
+                    <span>Ẩn</span>
+                    <ChevronRight className="w-3.5 h-3.5 text-white" />
+                  </button>
+                </div>
+
+                <SceneHierarchyPanel
+                  environment={activeEnvironment}
+                  instances={scene.instances}
+                  assetsMap={assetsMap}
+                  selectedInstanceId={selectedInstanceId}
+                  onSelectInstance={handleSelectSceneInstance}
+                  onToggleInstanceVisibility={handleToggleInstanceVisibility}
+                  onToggleInstanceLock={handleToggleInstanceLock}
+                  onDuplicateInstance={handleDuplicateInstance}
+                  onDeleteInstance={handleDeleteInstance}
+                />
+
+                <InspectorPanel
+                  selectedInstance={selectedInstance}
+                  selectedAsset={activeInspectedAsset}
+                  instances={scene.instances}
+                  assetsMap={assetsMap}
+                  onUpdateInstanceTransform={handleUpdateInstanceTransform}
+                  onUpdateInstanceState={handleUpdateInstanceState}
+                  onAddAssetToScene={(assetId) => handleAddAssetToScene(assetId)}
+                  onDeleteInstance={handleDeleteInstance}
+                />
+              </aside>
+            ))}
+        </div>
+      )}
+
+      {/* Student Help Modal */}
+      {showStudentHelpModal && (
+        <StudentHelpModal onClose={() => setShowStudentHelpModal(false)} />
+      )}
+
+      {/* Student Video Guide Modal */}
+      {showVideoGuideModal && (
+        <StudentVideoGuideModal
+          onClose={() => setShowVideoGuideModal(false)}
+          onRunAutoDemo={() => handleChangeStudentGuidedStep(3)}
+        />
+      )}
+
+      {/* Student Equipment Detail Modal (Includes Real Photo, 3-Way Icon/3D/Photo View & Direct Product Parameter Editor) */}
+      {studentDetailModalAsset && (
+        <StudentEquipmentDetailModal
+          asset={studentDetailModalAsset}
+          initialEditMode={detailModalEditMode}
+          onClose={() => {
+            setStudentDetailModalAsset(null);
+            setDetailModalEditMode(false);
+          }}
+          onAddToLab={(assetId) => {
+            handleAddAssetToScene(assetId);
+            if (studentScreen !== 'lab-room') {
+              handleSelectStudentScreen('lab-room');
+            }
+          }}
+          onSaveUpdatedAsset={(updatedAsset) => {
+            const saved = htmlEquipmentModuleRegistry.updateAssetDefinition(
+              updatedAsset.assetId,
+              updatedAsset,
+            );
+            openLabAssetLoader.invalidateAssetCache(saved.assetId);
+            setModuleRegistryRevision((r) => r + 1);
+            setStudentDetailModalAsset(saved);
+            setScene((prev) => {
+              const draft = prev.instances.map((inst) =>
+                inst.assetId === saved.assetId
+                  ? {
+                      ...inst,
+                      assetVersion: saved.assetVersion,
+                      customLabel: saved.name.vi,
+                    }
+                  : inst,
+              );
+              return {
+                ...prev,
+                sceneRevision: prev.sceneRevision + 1,
+                updatedAt: new Date().toISOString(),
+                instances: reconcileCumulativeLabMeasurements(draft),
+              };
+            });
+            labSoundEngine.play('step-complete', 0.9);
+            notify(
+              `Đã cập nhật trực tiếp thông số sản phẩm "${saved.name.vi}" (${saved.assetId}) trên cả thư viện và bàn 3D!`,
+              'success',
+            );
+          }}
+          onOpenHtmlUpdaterForAsset={(targetAsset) => {
+            setHtmlUpdaterTargetAsset(targetAsset);
+            setShowHtmlModuleImporterModal(true);
+          }}
+          onOpenPhotoUpdaterForAsset={(targetAsset) => {
+            setPhotoUpdaterTargetAsset(targetAsset);
+          }}
+          onDeleteAsset={handleDeleteCatalogAsset}
+        />
+      )}
+
+      {/* Modal Thùng rác (Quản lý thiết bị đã xóa bền vững — Khôi phục / Xóa vĩnh viễn) */}
+      {showTrashBinModal && (
+        <TrashBinModal
+          isOpen={showTrashBinModal}
+          items={trashedItems}
+          isDarkMode={isDarkMode}
+          onClose={() => setShowTrashBinModal(false)}
+          onRestoreItem={handleRestoreTrashedItem}
+          onRestoreAll={handleRestoreAllTrashedItems}
+          onPermanentDeleteItem={handlePermanentDeleteTrashedItem}
+        />
+      )}
+
+      {/* Hộp thoại xác nhận trước khi xóa vĩnh viễn dụng cụ (Confirmation Dialog) */}
+      {pendingDeleteAsset && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPendingDeleteAsset(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-delete-equipment-title"
+            className={`w-full max-w-md rounded-[16px] border-2 p-5 shadow-2xl space-y-4 ${
+              isDarkMode
+                ? 'bg-[#0F1E36] border-rose-500/70 text-white'
+                : 'bg-white border-rose-400 text-[#09234C]'
+            }`}
+          >
+            <div className="space-y-1.5">
+              <h3
+                id="confirm-delete-equipment-title"
+                className="text-[16px] font-black text-rose-600 dark:text-rose-400"
+              >
+                Xác nhận xóa vĩnh viễn dụng cụ
+              </h3>
+              <p className="text-[14px] font-bold leading-relaxed">
+                Bạn có chắc chắn muốn xóa vĩnh viễn dụng cụ này không?
+              </p>
+              <div
+                className={`mt-2 px-3 py-2 rounded-[10px] border text-[12.5px] font-bold ${
+                  isDarkMode
+                    ? 'bg-[#091528] border-[#264B82] text-slate-200'
+                    : 'bg-rose-50/70 border-rose-200 text-[#09234C]'
+                }`}
+              >
+                <div>Tên dụng cụ: {pendingDeleteAsset.name.vi}</div>
+                <div className="text-[11.5px] font-mono opacity-80">
+                  Mã thiết bị: {pendingDeleteAsset.assetId}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteAsset(null)}
+                className={`px-4 py-2 rounded-[10px] border text-[13px] font-extrabold cursor-pointer transition-colors ${
+                  isDarkMode
+                    ? 'bg-[#152A4A] hover:bg-[#1E3B68] border-[#2C528C] text-slate-200'
+                    : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
+                }`}
+              >
+                Cancel (Hủy)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  executePermanentDeleteCatalogAsset(pendingDeleteAsset)
+                }
+                className="px-4 py-2 rounded-[10px] bg-rose-600 hover:bg-rose-700 text-white text-[13px] font-extrabold cursor-pointer transition-colors shadow-sm"
+              >
+                OK (Đồng ý xóa vĩnh viễn)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Cập nhật Hình ảnh Thực tế (240×240, 1:1 contain) cho từng Thiết bị */}
+      {photoUpdaterTargetAsset && (
+        <EquipmentRealPhotoUpdaterModal
+          asset={photoUpdaterTargetAsset}
+          onClose={() => setPhotoUpdaterTargetAsset(null)}
+          onPhotoUpdated={(assetId, _dataUrlOrPath, caption) => {
+            setModuleRegistryRevision((r) => r + 1);
+            labSoundEngine.play('step-complete', 0.9);
+            notify(
+              `Đã cập nhật ảnh thực tế 240×240 cho "${caption}" (${assetId}) trong thư viện libraries3DLab!`,
+              'success',
+            );
+          }}
+          onSwitchToEditParams={(asset) => {
+            setDetailModalEditMode(true);
+            setStudentDetailModalAsset(asset);
+          }}
+          onSwitchToHtmlUpdater={(asset) => {
+            setHtmlUpdaterTargetAsset(asset);
+            setShowHtmlModuleImporterModal(true);
+          }}
+        />
+      )}
+
+      {/* HTML Equipment Module Importer Modal (.html child modules with Icon + 3D + Real Photo + In-Place Product Override) */}
+      {showHtmlModuleImporterModal && (
+        <HtmlModuleImporterModal
+          targetAsset={htmlUpdaterTargetAsset}
+          initialHtmlContent={initialImportHtmlData?.content ?? null}
+          initialFileName={initialImportHtmlData?.fileName ?? null}
+          onClose={() => {
+            setShowHtmlModuleImporterModal(false);
+            setHtmlUpdaterTargetAsset(null);
+            setInitialImportHtmlData(null);
+          }}
+          onModuleImportedAndSpawn={(pkg, updatedExistingInPlace) => {
+            openLabAssetLoader.invalidateAssetCache(pkg.asset.assetId);
+            setModuleRegistryRevision((r) => r + 1);
+            setSelectedCatalogAssetId(pkg.asset.assetId);
+
+            if (updatedExistingInPlace) {
+              const hasInstanceOnTable = scene.instances.some(
+                (i) => i.assetId === pkg.asset.assetId && i.visible,
+              );
+              setScene((prev) => {
+                const pkgArch = pkg.asset.geometry.proceduralArchetype;
+                const defaultCap =
+                  pkgArch === 'thermal-heating-vessel' ||
+                  pkgArch === 'beaker-bomex-100' ||
+                  pkgArch === 'evaporating-porcelain-dish' ||
+                  pkgArch === 'porcelain-dish'
+                    ? 0
+                    : pkg.asset.scientificProperties.capacity
+                      ? pkg.asset.scientificProperties.capacity.value * 0.5
+                      : undefined;
+                const ctrl = pkg.moduleControls;
+                const draft = prev.instances.map((inst) =>
+                  inst.assetId === pkg.asset.assetId
+                    ? {
+                        ...inst,
+                        assetVersion: pkg.asset.assetVersion,
+                        customLabel: pkg.asset.name.vi,
+                        instanceState: {
+                          ...inst.instanceState,
+                          ...(defaultCap !== undefined
+                            ? {
+                                liquidLevelMl: defaultCap,
+                                baseLiquidLevelMl: defaultCap,
+                              }
+                            : {}),
+                          [ctrl.stateKey]: ctrl.defaultValue,
+                        },
+                      }
+                    : inst,
+                );
+                return {
+                  ...prev,
+                  sceneRevision: prev.sceneRevision + 1,
+                  updatedAt: new Date().toISOString(),
+                  instances: reconcileCumulativeLabMeasurements(draft),
+                };
+              });
+
+              if (!hasInstanceOnTable) {
+                handleAddAssetToScene(pkg.asset.assetId, undefined, pkg.asset);
+              }
+              labSoundEngine.play('step-complete', 0.95);
+              notify(
+                `Đã cập nhật chính sản phẩm "${pkg.asset.name.vi}" (${pkg.asset.assetId}) bằng file .HTML thành công!`,
+                'success',
+              );
+            } else {
+              handleAddAssetToScene(pkg.asset.assetId, undefined, pkg.asset);
+              labSoundEngine.play('step-complete', 0.95);
+              notify(
+                `Đã nạp thành công module .HTML "${pkg.asset.name.vi}" (Đầy đủ Icon + Vật 3D + Ảnh thật + Hồ sơ 5 nguồn) lên bàn thí nghiệm!`,
+                'success',
+              );
+            }
+
+            if (userRole === 'student' && studentScreen !== 'lab-room') {
+              handleSelectStudentScreen('lab-room');
+            }
+            setInitialImportHtmlData(null);
+          }}
+        />
+      )}
+
+      {/* Cửa sổ Chọn Thiết Bị Từ Kho Thiết Bị Dùng Chung (`openlab_global_equipment`) cho mọi dự án */}
+      {showGlobalEquipmentModal && (() => {
+        const globalPackages =
+          htmlEquipmentModuleRegistry.listGlobalEquipmentPackages();
+        const customAiPackages = globalPackages.filter(
+          (p) =>
+            p.asset.assetId.startsWith('OL3D-AI-') ||
+            (p.asset.provenance?.createdBy || '').toLowerCase().includes('ai'),
+        );
+        const q = globalEquipmentSearch.trim().toLowerCase();
+        const displayedAssets: AssetDefinition[] = (
+          globalEquipmentFilterTab === 'custom-only'
+            ? globalPackages.map((p) => p.asset)
+            : allAssets
+        ).filter((a) => {
+          if (!q) return true;
+          return (
+            a.name.vi.toLowerCase().includes(q) ||
+            a.name.en.toLowerCase().includes(q) ||
+            a.assetId.toLowerCase().includes(q) ||
+            (a.summary || '').toLowerCase().includes(q)
+          );
+        });
+
+        const currentProjectLabel =
+          draftProjectName.trim() ||
+          activePersonalProject?.title ||
+          activeExperiment?.title ||
+          'Dự án Phòng thí nghiệm 3D hiện tại';
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+            onClick={() => setShowGlobalEquipmentModal(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Kho Thiết Bị Dùng Chung Toàn Cục (openlab_global_equipment)"
+              className={`w-full max-w-5xl max-h-[88vh] rounded-[18px] border-2 flex flex-col overflow-hidden shadow-2xl ${
+                isDarkMode
+                  ? 'bg-[#0B172A] border-[#38BDF8]/80 text-slate-100'
+                  : 'bg-white border-[#1E6BFF] text-[#09234C]'
+              }`}
+            >
+              {/* Header */}
+              <div
+                className={`px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3 shrink-0 ${
+                  isDarkMode
+                    ? 'bg-[#0F223D] border-[#264B82]'
+                    : 'bg-[#F0F7FF] border-[#C5DCFA]'
+                }`}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#059669] text-white text-[11px] font-mono font-black uppercase tracking-wider">
+                      GLOBAL STORAGE · openlab_global_equipment
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11.5px] font-extrabold border ${
+                        isDarkMode
+                          ? 'bg-[#152A4A] border-[#38BDF8]/60 text-[#7DD3FC]'
+                          : 'bg-white border-[#9EC5F8] text-[#1E6BFF]'
+                      }`}
+                    >
+                      Đích nhận: {currentProjectLabel}
+                    </span>
+                  </div>
+                  <h2 className="text-[18px] sm:text-[20px] font-black tracking-tight">
+                    Kho Thiết Bị Dùng Chung Toàn Cục (Tái sử dụng cho mọi dự án)
+                  </h2>
+                  <p
+                    className={`text-[12.5px] font-semibold ${
+                      isDarkMode ? 'text-slate-300' : 'text-[#3B5984]'
+                    }`}
+                  >
+                    Mọi dụng cụ tự thiết kế đều được lưu độc lập trong{' '}
+                    <code className="font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500">
+                      openlab_global_equipment
+                    </code>
+                    . Bấm chọn bất kỳ dụng cụ nào để tự động spawn{' '}
+                    <strong>Mô hình 3D + Trọn gói Bảng điều khiển</strong> (Thanh
+                    trượt, Nút bật/tắt, Màn hình số) lên bàn thí nghiệm của dự án
+                    hiện tại.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowGlobalEquipmentModal(false);
+                      handleSelectStudentScreen('explore-equipment');
+                    }}
+                    className="px-3 py-2 rounded-[10px] bg-[#1E6BFF] hover:bg-[#1557DB] text-white text-[12.5px] font-black flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>+ Thiết kế thêm dụng cụ mới</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowGlobalEquipmentModal(false)}
+                    className={`p-2 rounded-[10px] border cursor-pointer transition-colors ${
+                      isDarkMode
+                        ? 'bg-[#152A4A] hover:bg-rose-950/80 border-[#2C528C] text-slate-200'
+                        : 'bg-white hover:bg-rose-50 border-[#C5DCFA] text-[#09234C]'
+                    }`}
+                    title="Đóng cửa sổ Kho thiết bị chung"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Filter & Search Bar */}
+              <div
+                className={`px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 shrink-0 ${
+                  isDarkMode
+                    ? 'bg-[#091528] border-[#1E3A63]'
+                    : 'bg-[#F8FBFF] border-[#D8E8FF]'
+                }`}
+              >
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setGlobalEquipmentFilterTab('custom-only')}
+                    className={`px-3 py-1.5 rounded-[9px] text-[12.5px] font-black border cursor-pointer transition-colors ${
+                      globalEquipmentFilterTab === 'custom-only'
+                        ? 'bg-[#059669] border-[#34D399] text-white shadow-2xs'
+                        : isDarkMode
+                          ? 'bg-[#132644] border-[#2C528C] text-slate-300 hover:text-white'
+                          : 'bg-white border-[#C5DCFA] text-[#09234C] hover:bg-[#EAF3FF]'
+                    }`}
+                  >
+                    📦 Kho Module &amp; Dụng cụ tự chế ({globalPackages.length}{' '}
+                    thiết bị · {customAiPackages.length} AI tự tạo)
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setGlobalEquipmentFilterTab('all')}
+                    className={`px-3 py-1.5 rounded-[9px] text-[12.5px] font-black border cursor-pointer transition-colors ${
+                      globalEquipmentFilterTab === 'all'
+                        ? 'bg-[#1E6BFF] border-[#60A5FA] text-white shadow-2xs'
+                        : isDarkMode
+                          ? 'bg-[#132644] border-[#2C528C] text-slate-300 hover:text-white'
+                          : 'bg-white border-[#C5DCFA] text-[#09234C] hover:bg-[#EAF3FF]'
+                    }`}
+                  >
+                    🔬 Tất cả thiết bị trong Hệ thống ({allAssets.length})
+                  </button>
+                </div>
+
+                <div className="relative flex-1 min-w-[220px] max-w-sm">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-60" />
+                  <input
+                    type="text"
+                    value={globalEquipmentSearch}
+                    onChange={(e) => setGlobalEquipmentSearch(e.target.value)}
+                    placeholder="Tìm dụng cụ trong Kho chung (VD: đèn cồn, cốc, lực kế)..."
+                    className={`w-full pl-9 pr-8 py-1.5 rounded-[9px] border text-[13px] font-bold focus:outline-none ${
+                      isDarkMode
+                        ? 'bg-[#0F1E36] border-[#2C528C] text-white placeholder:text-slate-400'
+                        : 'bg-white border-[#9EC5F8] text-[#09234C] placeholder:text-slate-400'
+                    }`}
+                  />
+                  {globalEquipmentSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setGlobalEquipmentSearch('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-70 hover:opacity-100 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Equipment Grid */}
+              <div className="flex-1 overflow-y-auto p-5">
+                {displayedAssets.length === 0 ? (
+                  <div className="py-12 text-center space-y-3">
+                    <p className="text-[15px] font-black">
+                      Chưa tìm thấy dụng cụ phù hợp trong Kho Thiết Bị Chung.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowGlobalEquipmentModal(false);
+                        handleSelectStudentScreen('explore-equipment');
+                      }}
+                      className="px-4 py-2.5 rounded-[10px] bg-[#059669] hover:bg-[#047857] text-white text-[13px] font-black inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>Thiết kế dụng cụ 3D mới &amp; Lưu vào Kho chung</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    {displayedAssets.map((asset) => {
+                      const modPkg = htmlEquipmentModuleRegistry.getModule(
+                        asset.assetId,
+                      );
+                      const customPhoto =
+                        htmlEquipmentModuleRegistry.getUploadedRealPhoto(
+                          asset.assetId,
+                        );
+                      const isAiCustom =
+                        asset.assetId.startsWith('OL3D-AI-') ||
+                        (asset.provenance?.createdBy || '')
+                          .toLowerCase()
+                          .includes('ai');
+                      const countOnCurrentTable = scene.instances.filter(
+                        (i) => i.assetId === asset.assetId && i.visible,
+                      ).length;
+
+                      return (
+                        <article
+                          key={asset.assetId}
+                          className={`rounded-[14px] border-2 p-3.5 flex flex-col justify-between gap-3 transition-all ${
+                            isAiCustom
+                              ? isDarkMode
+                                ? 'bg-[#0E243B] border-[#34D399]/80 hover:border-[#34D399]'
+                                : 'bg-[#F0FDF4]/60 border-[#059669] hover:border-[#047857]'
+                              : isDarkMode
+                                ? 'bg-[#0F1E36] border-[#264B82] hover:border-[#38BDF8]'
+                                : 'bg-white border-[#C5DCFA] hover:border-[#1E6BFF]'
+                          }`}
+                        >
+                          <div className="space-y-2.5">
+                            <div className="flex items-start gap-3">
+                              <div
+                                className={`w-16 h-16 rounded-[11px] border flex items-center justify-center shrink-0 overflow-hidden ${
+                                  isDarkMode
+                                    ? 'bg-[#081324] border-[#2C528C]'
+                                    : 'bg-[#F3F8FF] border-[#C5DCFA]'
+                                }`}
+                              >
+                                {customPhoto ? (
+                                  <img
+                                    src={customPhoto}
+                                    alt={asset.name.vi}
+                                    className="w-full h-full object-contain p-1"
+                                  />
+                                ) : (
+                                  <EquipmentThumbnailSvg
+                                    assetId={asset.assetId}
+                                    archetype={
+                                      asset.geometry.proceduralArchetype
+                                    }
+                                    className="w-12 h-12"
+                                  />
+                                )}
+                              </div>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+                                      isAiCustom
+                                        ? 'bg-[#059669] text-white'
+                                        : 'bg-[#1E6BFF]/20 text-[#38BDF8] border border-[#38BDF8]/40'
+                                    }`}
+                                  >
+                                    {isAiCustom
+                                      ? '✨ TỰ CHẾ / KHO CHUNG'
+                                      : '📦 MODULE KHO CHUNG'}
+                                  </span>
+                                  {countOnCurrentTable > 0 && (
+                                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-400 text-[10px] font-extrabold">
+                                      Đang có {countOnCurrentTable} trên bàn
+                                    </span>
+                                  )}
+                                </div>
+                                <h3 className="text-[14.5px] font-black leading-snug">
+                                  {asset.name.vi}
+                                </h3>
+                                <p className="text-[11px] font-mono opacity-75 mt-0.5">
+                                  Mã: {asset.assetId} · Cao{' '}
+                                  {asset.geometry.dimensions.height.value}{' '}
+                                  {asset.geometry.dimensions.height.unit}
+                                </p>
+                              </div>
+                            </div>
+
+                            {/* Thông tin trọn gói Bảng điều khiển (Control Panel Bundle) */}
+                            {modPkg ? (
+                              <div
+                                className={`px-2.5 py-2 rounded-[9px] border text-[11.5px] font-bold flex items-start gap-2 ${
+                                  isDarkMode
+                                    ? 'bg-[#071526] border-[#00BCEB]/55 text-[#7DD3FC]'
+                                    : 'bg-[#EFF6FF] border-[#93C5FD] text-[#0D3B8C]'
+                                }`}
+                              >
+                                <Sliders className="w-3.5 h-3.5 text-[#00BCEB] shrink-0 mt-0.5" />
+                                <div>
+                                  <div className="font-extrabold">
+                                    🎛️ Bảng điều khiển đi kèm:{' '}
+                                    {modPkg.moduleControls.label}
+                                  </div>
+                                  <div className="font-mono text-[11px] opacity-90">
+                                    Dải đo: {modPkg.moduleControls.min} →{' '}
+                                    {modPkg.moduleControls.max}{' '}
+                                    {modPkg.moduleControls.unit} (Mặc định:{' '}
+                                    {modPkg.moduleControls.defaultValue}{' '}
+                                    {modPkg.moduleControls.unit}) + Nút bật/tắt
+                                    &amp; Màn hình số
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <div
+                                className={`px-2.5 py-1.5 rounded-[9px] border text-[11.5px] font-semibold ${
+                                  isDarkMode
+                                    ? 'bg-[#091528] border-[#264B82] text-slate-300'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                🎛️ Kèm bộ nút điều khiển tương tác 3D chuẩn theo
+                                SGK
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Action Buttons */}
+                          <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const savedPatch =
+                                  htmlEquipmentModuleRegistry.getDefaultStatePatch(
+                                    asset.assetId,
+                                  );
+                                handleAddAssetToScene(
+                                  asset.assetId,
+                                  undefined,
+                                  asset,
+                                  savedPatch,
+                                );
+                                setShowGlobalEquipmentModal(false);
+                              }}
+                              className="flex-1 py-2 px-3 rounded-[9px] bg-[#059669] hover:bg-[#047857] text-white text-[12px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                              title="Đưa mô hình 3D kèm trọn gói Bảng điều khiển lên bàn thí nghiệm của dự án này và đóng cửa sổ"
+                            >
+                              <Check className="w-3.5 h-3.5 stroke-[3] shrink-0" />
+                              <span>Chọn &amp; Đưa vào bàn 3D</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const savedPatch =
+                                  htmlEquipmentModuleRegistry.getDefaultStatePatch(
+                                    asset.assetId,
+                                  );
+                                handleAddAssetToScene(
+                                  asset.assetId,
+                                  undefined,
+                                  asset,
+                                  savedPatch,
+                                );
+                              }}
+                              className={`py-2 px-2.5 rounded-[9px] border text-[12px] font-extrabold cursor-pointer transition-colors ${
+                                isDarkMode
+                                  ? 'bg-[#152A4A] hover:bg-[#1E3B68] border-[#38BDF8]/70 text-[#7DD3FC]'
+                                  : 'bg-[#F0F7FF] hover:bg-[#DBEAFE] border-[#1E6BFF] text-[#09234C]'
+                              }`}
+                              title="Thêm tiếp 1 bản sao nữa của thiết bị này lên bàn thí nghiệm mà không đóng cửa sổ"
+                            >
+                              + Thêm nữa
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Teacher Overview & Governance Modal */}
+      {governanceModalMode && (
+        <GovernanceOverviewModal
+          mode={governanceModalMode}
+          assets={allAssets}
+          kits={kits}
+          environments={environments}
+          onClose={() => {
+            setGovernanceModalMode(null);
+            setActiveNavSection('lab-workspace');
+          }}
+          onSelectAssetAndInspect={(assetId) => {
+            handleSelectCatalogAsset(assetId);
+            setIsRightPanelCollapsed(false);
+          }}
+        />
+      )}
+
+      {/* Sơ đồ Mạng Nơ-ron Thần kinh Thiết bị KHTN THCS & Causal Studio Modal */}
+      <NeuralDeviceNetworkModal
+        isOpen={showNeuralNetworkModal}
+        initialDeviceId={neuralModalTargetDeviceId}
+        onClose={() => {
+          setShowNeuralNetworkModal(false);
+          setNeuralModalTargetDeviceId(null);
+        }}
+        onSelectDevice={(deviceId) => {
+          const node = neuralConnectionEngine.getNode(deviceId);
+          const targetAssetId = node?.assetId || deviceId;
+          if (userRole === 'student' && studentScreen !== 'lab-room') {
+            setStudentScreen('lab-room');
+          }
+          handleAddAssetToScene(targetAssetId);
+          setShowNeuralNetworkModal(false);
+          notify(
+            `Đã nạp "${node?.nameVi || targetAssetId}" vào bàn thí nghiệm 3D`,
+            'success',
+          );
+        }}
+        onTriggerMacroCluster={(cluster) => {
+          if (userRole === 'student' && studentScreen !== 'lab-room') {
+            setStudentScreen('lab-room');
+          }
+          cluster.deviceIds.forEach((devSlug) => {
+            const node = neuralConnectionEngine.getNode(devSlug);
+            if (node) {
+              handleAddAssetToScene(node.assetId);
+            }
+          });
+          setShowNeuralNetworkModal(false);
+          notify(
+            `Đã nạp trọn bộ bài thực hành "${cluster.title}" lên bàn 3D`,
+            'success',
+          );
+        }}
+        activeSceneDeviceIds={scene.instances.map((i) => i.assetId)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,779 @@
+/**
+ * OPENLAB 3D — DOMAIN TYPES & MODULE CONTRACTS
+ * Tuân thủ đặc tả OL3D-MASTER-SPEC v1.0
+ * Tách biệt 4 lớp độc lập:
+ * 1. Geometry / Presentation Layer
+ * 2. Scientific / Technical Metadata Layer
+ * 3. Behavior / Capabilities Layer
+ * 4. Scene Instance / Placement Layer
+ */
+
+export type PublicationStatus =
+  | 'draft'
+  | 'submitted'
+  | 'in-review'
+  | 'changes-requested'
+  | 'approved'
+  | 'published'
+  | 'rejected'
+  | 'deprecated';
+
+export type VerificationStatus =
+  | 'not-verified'
+  | 'partially-verified'
+  | 'verified'
+  | 'failed';
+
+export type DataProvenanceStatus =
+  | 'illustrative' // Dữ liệu mẫu minh họa
+  | 'reported'     // Dữ liệu do người tạo cung cấp
+  | 'measured'     // Đã đo đạc thực nghiệm nhưng chờ hội đồng duyệt
+  | 'verified';    // Đã kiểm chứng chuẩn đo lường
+
+export type CapabilityState =
+  | 'ui-demo'
+  | 'implemented'
+  | 'validated'
+  | 'not-implemented';
+
+export type ScienceSubject =
+  | 'physics'
+  | 'chemistry'
+  | 'biology'
+  | 'stem'
+  | 'general-science';
+
+export type EquipmentGroupGId =
+  | 'G01' // Đo chiều dài, kích thước, góc (Thước cặp, Panme, Thước đo góc)
+  | 'G02' // Cân, khối lượng, lực, cơ học (Cân điện tử, Lực kế, Quả cân, Ròng rọc)
+  | 'G03' // Thời gian, nhiệt độ, điện (Đồng hồ bấm giây, Nhiệt kế, Ampe/Vôn kế, Vạn năng)
+  | 'G04' // Chứa & đo thể tích chất lỏng (Ống đong, Buret, Pipet, Bình định mức, Cốc)
+  | 'G05' // Hóa học, gia nhiệt (Ống nghiệm, Đèn cồn, Bình tam giác, Bình tràn, Nhiệt lượng kế)
+  | 'G06' // Quang học, ánh sáng (Thấu kính, Gương cầu, Lăng kính, Nguồn Laser)
+  | 'G07' // Điện tử & mạch điện (Pin, Điện trở, Biến trở, Công tắc, LED, Cuộn cảm ứng)
+  | 'G08' // Cơ học, nhiệt học, năng lượng (Xe lăn, Mặt phẳng nghiêng, Lò xo, Khối ma sát)
+  | 'G09' // Sinh học, mẫu vật quan sát (Kính hiển vi, Tiêu bản lam kính, Mô hình ADN)
+  | 'G10'; // Môi trường, mẫu, sinh thái (Máy đo pH, Máy đo EC/TDS, Độ đục NTU, DO)
+
+export type PhysicsFidelityLevel = 'L1' | 'L2' | 'L3' | 'L4';
+
+export interface MeasurementRecord {
+  recordId: string;
+  assetId: string;
+  assetNameVi: string;
+  groupG?: EquipmentGroupGId;
+  fidelityLevel: PhysicsFidelityLevel;
+  timestamp: number;
+  simulationElapsedSec: number;
+  data: Record<string, number>;
+  unit: string;
+  environmentSnapshot?: {
+    airTemperatureC: number;
+    gravityMps2: number;
+    atmosphericPressureKPa: number;
+  };
+}
+
+export type EquipmentCategoryId =
+  | 'mass-measurement'
+  | 'volume-measurement'
+  | 'force-measurement'
+  | 'length-measurement'
+  | 'measuring-instrument'
+  | 'laboratory-glassware'
+  | 'chemical-apparatus'
+  | 'solid-specimens'
+  | 'hollow-specimens'
+  | 'electrical-equipment'
+  | 'optical-equipment'
+  | 'thermal-equipment'
+  | 'biology-microscopy'
+  | 'support-hardware';
+
+export type ProceduralArchetype =
+  | 'electronic-balance'
+  | 'graduated-cylinder'
+  | 'beaker-250'
+  | 'overflow-can'
+  | 'spring-dynamometer'
+  | 'vernier-caliper'
+  | 'calibration-weight'
+  | 'solid-cylinder'
+  | 'solid-sphere'
+  | 'solid-block'
+  | 'erlenmeyer-flask'
+  | 'retort-stand'
+  | 'optical-lens'
+  | 'optical-bench'
+  | 'optical-lamp'
+  | 'frosted-f-object'
+  | 'optical-screen'
+  | 'optical-power-supply'
+  | 'optical-lens-box'
+  | 'thermometer'
+  | 'alcohol-burner'
+  | 'hollow-cylinder'
+  | 'laser-source'
+  | 'semicircular-slab'
+  | 'optical-prism'
+  | 'magnifying-glass'
+  | 'galvanometer'
+  | 'digital-multimeter'
+  | 'induction-coil-led'
+  | 'porcelain-dish'
+  | 'separatory-funnel'
+  | 'distillation-flask'
+  | 'optical-microscope'
+  | 'dna-double-helix'
+  | 'water-dispenser'
+  | 'stopwatch'
+  | 'dc-battery-holder'
+  | 'dc-con-o-battery'
+  | 'dc-knife-switch'
+  | 'dc-light-bulb-126'
+  | 'dc-rheostat-20'
+  | 'dc-ammeter'
+  | 'dc-voltmeter'
+  | 'dc-series-circuit-kit'
+  | 'thermal-heating-vessel'
+  | 'ice-cubes-tray'
+  | 'tripod-wire-gauze'
+  | 'pascal-hydraulic-press'
+  | 'pascal-weight-100g'
+  | 'reagent-bottle-naoh-400'
+  | 'copper-wire-ring-3g'
+  | 'reagent-bottle-agno3-400'
+  | 'beaker-bomex-100'
+  | 'color-filter-dispersion'
+  | 'bohr-atomic-model'
+  | 'magnetic-spectrum-bar'
+  | 'bar-magnet-3d'
+  | 'acoustic-fork-rack'
+  | 'acoustic-resonance-box'
+  | 'acoustic-rubber-mallet'
+  | 'acoustic-microphone'
+  | 'acoustic-mic-stand'
+  | 'acoustic-oscilloscope'
+  | 'acoustic-bnc-cable'
+  | 'friction-wood-block'
+  | 'rolls-royce-phantom'
+  | 'roberval-balance'
+  | 'roberval-weight-box'
+  | 'roberval-eraser'
+  | 'roberval-chalk-box'
+  | 'roberval-wood-block'
+  | 'roberval-mystery-weight'
+  | 'digital-timer-mc964'
+  | 'ac-power-strip-220v'
+  | 'optical-beam-lamp'
+  | 'spring-dynamometer-stb-1n'
+  | 'spring-dynamometer-stb-2-5n'
+  | 'spring-dynamometer-stb-5n'
+  | 'spring-dynamometer-stb-stand'
+  | 'laser-3beam-source'
+  | 'optic-prism-60'
+  | 'optic-lens-converging'
+  | 'optic-lens-diverging'
+  | 'optic-lens-plano-convex'
+  | 'optic-lens-plano-concave'
+  | 'test-tube-rack-6'
+  | 'wooden-test-tube-clamp'
+  | 'watch-glass-dish'
+  | 'glass-stirring-rod'
+  | 'evaporating-porcelain-dish'
+  | 'chemical-bottle-zn'
+  | 'chemical-bottle-s'
+  | 'chemical-bottle-caco3'
+  | 'chemical-bottle-cuso4'
+  | 'chemical-bottle-br2'
+  | 'chemical-bottle-hcl'
+  | 'chemical-lab-spoon'
+  | 'glass-dropper-pipette'
+  | 'moment-torque-stand'
+  | 'moment-hooked-weight-box';
+
+export interface QuantityValue {
+  value: number;
+  unit: string;
+  uncertainty?: number;
+  uncertaintyUnit?: string;
+  status: DataProvenanceStatus;
+  methodRef?: string;
+  measuredAt?: string;
+  notes?: string;
+}
+
+/**
+ * LỚP 1 — HÌNH HỌC VÀ HIỂN THỊ (Geometry / Presentation Layer)
+ */
+export interface GeometryNodeSpec {
+  nodeName: string;
+  role: 'root' | 'body' | 'scale_display' | 'scale_marks' | 'liquid_surface' | 'plunger' | 'handle' | 'measurement_anchor' | 'lens_element';
+  description: string;
+}
+
+export interface GeometryAssetSpec {
+  modelFormat: 'GLB' | 'glTF' | 'PROCEDURAL_PBR';
+  modelUri: string;
+  modelFileVersion: string;
+  thumbnailUri?: string;
+  realPhotoUris?: string[];
+  proceduralArchetype: ProceduralArchetype;
+  upAxis: 'Y';
+  anchor: 'base-center' | 'center' | 'top-hook';
+  boundingBoxM: {
+    width: number;  // X (m)
+    height: number; // Y (m)
+    depth: number;  // Z (m)
+  };
+  dimensions: {
+    height: QuantityValue;
+    widthOrDiameter: QuantityValue;
+    depth?: QuantityValue;
+  };
+  triangleCount: number;
+  materialCount: number;
+  namedNodes: GeometryNodeSpec[];
+  scaleValidation: VerificationStatus;
+}
+
+/**
+ * LỚP 2 — HỒ SƠ KHOA HỌC VÀ KỸ THUẬT (Scientific / Technical Metadata Layer)
+ */
+export interface ScientificMetadata {
+  material: {
+    value: string;
+    status: DataProvenanceStatus;
+  };
+  referenceMass?: QuantityValue;
+  referenceVolume?: QuantityValue;
+  referenceDensity?: QuantityValue;
+  density?: QuantityValue;
+  capacity?: QuantityValue;
+  focalLength?: QuantityValue;
+  temperatureRating?: QuantityValue;
+  thermalResistance?: QuantityValue;
+  internalCavity?: {
+    isHollow: boolean;
+    cavityVolume?: QuantityValue;
+    wallThickness?: QuantityValue;
+  };
+}
+
+export interface MeasurementMetadata {
+  isMeasuringInstrument: boolean;
+  measuredQuantity?:
+    | 'mass'
+    | 'volume'
+    | 'force'
+    | 'length'
+    | 'temperature'
+    | 'focal-length'
+    | 'electric-current'
+    | 'voltage-resistance'
+    | 'refraction-angle'
+    | 'magnification'
+    | 'pressure'
+    | 'magnetic-flux'
+    | 'frequency'
+    | 'none';
+  rangeMin?: QuantityValue;
+  rangeMax?: QuantityValue;
+  leastCount?: QuantityValue; // Độ chia nhỏ nhất (ĐCNN)
+  zeroOffsetSupported?: boolean;
+  calibrationMethod?: string;
+  referenceStandard?: string;
+  lastMeasuredDate?: string;
+}
+
+/**
+ * LỚP 3 — HÀNH VI VÀ KHẢ NĂNG TƯƠNG TÁC (Behavior / Capabilities Layer)
+ */
+export interface EquipmentCapability {
+  id:
+    | 'selectable'
+    | 'translatable'
+    | 'rotatable'
+    | 'scalableViewOnly'
+    | 'showDimensions'
+    | 'readScale'
+    | 'weighObject'
+    | 'displacementVolume'
+    | 'measureForce'
+    | 'caliperMeasure'
+    | 'opticalFocus';
+  state: CapabilityState;
+  behaviorModuleId?: string;
+  config?: Record<string, string | number | boolean>;
+}
+
+export interface BehaviorDefinition {
+  id: string;
+  name: string;
+  version: string;
+  moduleApiVersion: string;
+  supportedAssetKinds: Array<'equipment' | 'specimen'>;
+  supportedCapabilities: EquipmentCapability['id'][];
+  safetyLevel: 'visual-only' | 'interactive' | 'measurement';
+  implementationState: CapabilityState;
+  description: string;
+  allowedParameters: string[];
+}
+
+/**
+ * HỒ SƠ KIỂM CHỨNG & QUẢN TRỊ (Governance & Provenance)
+ */
+export interface ValidationSummary {
+  assetReviewStatus: PublicationStatus;
+  geometryStatus: VerificationStatus;
+  metrologyStatus: VerificationStatus;
+  behaviorStatus: CapabilityState;
+  safetyStatus: 'reviewed' | 'not-reviewed';
+  reviewerNotes?: string;
+}
+
+export interface ProvenanceMetadata {
+  createdBy: string;
+  authorRole: string;
+  organization: string;
+  sourceType: 'sample-data' | 'school-lab-scan' | 'manufacturer-spec' | 'student-studio-submission';
+  createdAt: string;
+  updatedAt: string;
+  license: string;
+  redistributionAllowed: boolean;
+}
+
+export interface TextbookReferenceMetadata {
+  bookTitle: string;
+  chapter: string;
+  lesson: string;
+  figureRef?: string;
+  figureLabel?: string;
+  standardFunction: string;
+  usageGuidelines: string;
+  safetyNote?: string;
+}
+
+/**
+ * ĐỊNH NGHĨA TÀI SẢN 3D HOÀN CHỈNH (AssetDefinition / EquipmentAsset)
+ */
+export interface AssetDefinition {
+  assetId: string; // Mã bất biến: OL3D-EQP-...
+  slug: string;
+  name: {
+    vi: string;
+    en: string;
+  };
+  kind: 'equipment' | 'specimen';
+  subject: ScienceSubject;
+  category: EquipmentCategoryId;
+  categoryIds: EquipmentCategoryId[];
+  equipmentGroupG?: EquipmentGroupGId;
+  physicsFidelityLevel?: PhysicsFidelityLevel;
+  materialCategory?: string;
+  tags: string[];
+  summary: string;
+  textbookRef?: TextbookReferenceMetadata;
+  // Tách biệt các phiên bản theo Phần IV Mục 10
+  assetVersion: string;
+  manifestSchemaVersion: string;
+  moduleApiVersion: string;
+  // 3 lớp dữ liệu tài sản gốc
+  geometry: GeometryAssetSpec;
+  scientificProperties: ScientificMetadata;
+  measurementMetadata: MeasurementMetadata;
+  capabilities: EquipmentCapability[];
+  behaviorIds: string[];
+  validation: ValidationSummary;
+  provenance: ProvenanceMetadata;
+}
+
+/**
+ * LỚP 4 — PHIÊN BẢN ĐẶT TRONG CẢNH (Scene Instance Layer)
+ * Không bao giờ ghi đè vào AssetDefinition gốc.
+ */
+export interface SceneInstance {
+  instanceId: string;
+  assetId: string;
+  assetVersion: string;
+  customLabel?: string;
+  parentZone: 'bench-main' | 'bench-scale' | 'bench-glassware' | 'retort-holder';
+  transform: {
+    positionM: [number, number, number];
+    rotationRad: [number, number, number];
+    displayScale: [number, number, number];
+  };
+  visible: boolean;
+  locked: boolean;
+  labelVisible: boolean;
+  instanceState: {
+    tareOffsetG?: number;
+    measuredMassG?: number;
+    baseLiquidLevelMl?: number;
+    liquidLevelMl?: number;
+    jawOpeningMm?: number;
+    springExtensionN?: number;
+    isPoweredOn?: boolean;
+    incidentAngleDeg?: number;
+    galvanometerDeflection?: number; // -1..+1 (-50..+50 uA)
+    multimeterMode?: 'DCV' | 'DCA' | 'OHM' | 'V' | 'A' | 'Ω';
+    multimeterValue?: number;
+    magnification?: 10 | 40 | 100;
+    isHeating?: boolean;
+    showHeatedTestTube?: boolean;
+    temperatureC?: number;
+    iceMassG?: number;
+    thermalPhase?: 'subzero-ice' | 'melting-0c' | 'liquid-heating' | 'boiling-100c';
+    isValveOpen?: boolean;
+    overflowingVolumeMl?: number;
+    railCoordCm?: number;
+    isLampLit?: boolean;
+    beamMode?: 'single' | 'triple' | 'white-f';
+    experimentMode?: 'imaging' | 'rays';
+    supplyVoltageV?: number;
+    lensProfileId?: string;
+    focalLengthCm?: number;
+    objectDistanceDCm?: number;
+    screenDistanceCm?: number;
+    projectedImageDPrimeCm?: number;
+    projectedImageMag?: number;
+    projectedImageType?: 'real-inverted' | 'virtual-upright' | 'infinity';
+    rayOffsetYCm?: number;
+    rayAngleDeg?: number;
+    isCablesConnected?: boolean;
+    wirePosConnected?: boolean;
+    wireNegConnected?: boolean;
+    focusZ?: number;
+    specimenId?: string;
+    isLightOn?: boolean;
+    leftHoleIndex?: number;
+    leftMassG?: number;
+    rightHoleIndex?: number;
+    rightMassG?: number;
+    switchClosed?: boolean;
+    slot1Inserted?: boolean;
+    slot1Reversed?: boolean;
+    slot2Inserted?: boolean;
+    slot2Reversed?: boolean;
+    sliderRatio?: number;
+    rheostatOhm?: number;
+    ammeterReadingA?: number;
+    ammeterRangeMaxA?: number;
+    ammeterNeedleAngleRad?: number;
+    voltmeterReadingV?: number;
+    voltmeterRangeMaxV?: number;
+    voltmeterNeedleAngleRad?: number;
+    bulbPowerW?: number;
+    bulbCurrentA?: number;
+    bulbVoltageV?: number;
+    weightsPiston1?: number;
+    weightsPiston2?: number;
+    showPascalArrows?: boolean;
+    showForceVectors?: boolean;
+    showRulerGrid?: boolean;
+    capOpen?: boolean;
+    bottleTilted?: boolean;
+    glassOpacity?: number;
+    chemicalReactionMode?: string;
+    reactionProgress?: number;
+    showIntegratedBalance?: boolean;
+    /** Loại dung dịch trong vật chứa (dùng cho mô phỏng phản ứng hóa chất) */
+    liquidSubstance?: 'water' | 'agno3' | 'naoh' | 'cu-no3-2' | 'cuso4' | 'br2' | 'hcl';
+    /** Khối lượng chất rắn còn lại trong lọ hóa chất rắn (g) */
+    solidMassG?: number;
+    /** Chất rắn đang múc trên đầu muỗng thí nghiệm */
+    spoonSolidType?: 'none' | 'zn' | 's' | 'caco3';
+    /** Khối lượng mẫu rắn trên muỗng (g) */
+    spoonSolidMassG?: number;
+    /** Chất rắn đã cho vào cốc / bát sứ / bình thủy tinh */
+    vesselSolidType?: 'none' | 'zn' | 's' | 'caco3';
+    /** Khối lượng chất rắn nằm trong vật chứa (g) */
+    vesselSolidMassG?: number;
+    /** Trạng thái phản ứng sủi bọt khí / kết tủa trong cốc */
+    vesselGasReaction?: 'none' | 'zn-hcl' | 'caco3-hcl' | 'zn-cuso4' | 'zn-br2' | 'zn-s-heated';
+    /** Chất rắn thứ hai trong bình (ví dụ S khi đã có Zn — cho phản ứng Zn + S) */
+    vesselSecondSolidType?: 'none' | 'zn' | 's' | 'caco3';
+    /** Khối lượng chất rắn thứ hai trong bình (g) */
+    vesselSecondSolidMassG?: number;
+    /** Bình/ống nghiệm đang được đun trên đèn cồn (kẹp gỗ giữ nghiêng 45°) */
+    vesselHeating?: boolean;
+    /** Kết tủa trong bình khi rót trộn 2 dung dịch (AgCl trắng, Cu(OH)2 xanh lam) */
+    vesselPrecipitate?: 'none' | 'agcl' | 'cuoh2';
+    /** Phản ứng lỏng – lỏng khi rót trộn 2 dung dịch trong bình */
+    liquidReaction?: 'none' | 'agno3-hcl' | 'naoh-hcl' | 'naoh-cuso4';
+    /** Tiến trình chuyển màu dung dịch từ không màu sang xanh lam nhạt (0..1) */
+    solutionReactionProgress?: number;
+    /** Mốc thời gian bắt đầu phản ứng tiếp xúc Cu + AgNO3 (ms) */
+    reactionStartedAtMs?: number | null;
+    /** Ẩn cốc tích hợp sẵn của vòng đồng khi vòng đồng đang phản ứng bên trong cốc thủy tinh thật trên bàn */
+    suppressStandaloneVessel?: boolean;
+    // Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
+    filterColor?: 'none' | 'red' | 'green' | 'blue' | 'yellow' | 'cyan' | 'magenta';
+    filterPosition?: 'after-prism' | 'before-prism';
+    prismDispersionEnabled?: boolean;
+    // Mô hình nguyên tử 3D Rutherford - Bohr (`bohr-atomic-model`)
+    atomicZ?: number;
+    atomicProtons?: number;
+    atomicNeutrons?: number;
+    atomicElectrons?: number;
+    atomicOrbitSpeed?: number;
+    atomicPaused?: boolean;
+    atomicViewMode?: '3d' | '2d';
+    atomicNucleusSpread?: number;
+    atomicShowTrails?: boolean;
+    atomicShowQuantumCloud?: boolean;
+    // Từ phổ của nam châm thẳng 3D (`magnetic-spectrum-bar`)
+    magneticPolarity?: 'S-N' | 'N-S';
+    magneticMagnetPlaced?: boolean;
+    magneticShowFieldLines?: boolean;
+    magneticShowCompassProbe?: boolean;
+    magneticFilingCount?: number;
+    magneticStrength?: number;
+    magneticSheetOpacity?: number;
+    // Bộ dụng cụ thí nghiệm Tần số nguồn âm & Độ cao âm 3D (tách riêng 7 dụng cụ)
+    acousticDecayEnabled?: boolean;
+    acousticMuted?: boolean;
+    acousticShowSoundWaves?: boolean;
+    acousticScopePowerOn?: boolean;
+    acousticTimebaseMs?: number;
+    acousticTimebaseLocked?: boolean;
+    acousticVerticalGainV?: number;
+    acousticScopeFrozen?: boolean;
+    acousticCableUnplugged?: boolean;
+    // Dụng cụ thí nghiệm Ma sát (dungcu.git)
+    woodOnEdge?: boolean;
+    carDoorsOpen?: boolean;
+    // Bộ dụng cụ Cân Roberval (can.git)
+    robervalRiderGrams?: number;
+    robervalMysteryMassG?: number;
+    // Đồng hồ đo thời gian hiện số (Hình 1.5 SGK KHTN) & Ổ điện 3 lỗ 220V tách rời
+    timerAcPlugged?: boolean;
+    timerConnectedOutletId?: string | null;
+    timerSocketIndex?: number;
+    timerPowerOn?: boolean;
+    timerRange?: '9.999' | '99.99';
+    timerMode?: 'A' | 'B' | 'A+B' | 'A<->B' | 'T';
+    timerElapsedSec?: number;
+    timerRunning?: boolean;
+    timerShowLabels?: boolean;
+    timerActivePart?: '1' | '2' | '3' | '4' | '5' | null;
+    timerNotice?: string | null;
+    // Ổ điện 3 lỗ 220V Điện Quang tách rời
+    outletPowerOn?: boolean;
+    // Đèn chiếu tạo chùm sáng song song / hội tụ / phân kì (denchieuquanghoc.git — Hình 15.3 KHTN 7)
+    opticalBulbDistanceCm?: number;
+    opticalPowerOn?: boolean;
+    opticalCutaway?: boolean;
+    opticalShowRays?: boolean;
+    // Lực kế lò xo STB tách rời (1N, 2.5N, 5N) & Giá đỡ 3 móc treo (lucke.git)
+    dynStbHoldForce?: boolean;
+    dynStbTargetForceN?: number;
+    dynStbActionToken?: number;
+    dynStbActionType?: 'pull-test' | 'release-force' | 'pull-all-1n' | 'reset-table' | null;
+    // Bộ thí nghiệm Laser 3 tia & Lăng kính / Thấu kính quang học (laser.git)
+    laserPosXCm?: number;
+    laserPosZCm?: number;
+    laserAngleRad?: number;
+    laserBeams?: [boolean, boolean, boolean];
+    laserOpticType?: 'prism' | 'converging' | 'diverging' | 'plano-convex' | 'plano-concave';
+    laserOpticPosXCm?: number;
+    laserOpticPosZCm?: number;
+    laserOpticAngleRad?: number;
+    laserOpticIor?: number;
+    laserShowAnnotations?: boolean;
+    laserWhiteDispersion?: boolean;
+    laserInteractionMode?: 'move' | 'rotate';
+    laserActivePreset?: 'hinh-4-4' | 'song-song' | 'hinh-5-8' | null;
+    // 5 Dụng cụ hỗ trợ thí nghiệm (giado_ongnghiem_kepgo_diathuytinh_duathuytinh_batsu.git)
+    supportDemoActive?: boolean;
+    supportInteractiveStage?: boolean;
+    supportMoveOnBench?: boolean;
+    supportLampLit?: boolean;
+    supportWatchCrystalsVisible?: boolean;
+    supportResetNonce?: number;
+    // Thí nghiệm Mômen lực tách rời: Giá đỡ (thí nghiệm momen lực) & Hộp quả nặng (có móc treo) (momenluc.git)
+    momentPhysicsMode?: 'learning_static' | 'dynamic_rotational';
+    momentObserving?: boolean;
+    momentGravityMps2?: number;
+    momentDefaultMassKg?: number;
+    momentVisualLayers?: {
+      showForceVectors: boolean;
+      showLeverArms: boolean;
+      showTorqueArcs: boolean;
+      show2DDiagram: boolean;
+      showAllHoleMarkers: boolean;
+    };
+    momentActiveScenarioId?: string | null;
+    momentBoxOpen?: boolean;
+    momentSelectedWeightId?: string | null;
+    momentWeights?: Array<{
+      id: string;
+      label: string;
+      massKg: number;
+      holeId: string | null;
+      xFromPivotMeters: number;
+      isAttached: boolean;
+      attachedStandInstanceId: string | null;
+      stackIndex: number;
+    }>;
+    attachedToInstanceId?: string | null;
+    attachedLocalOffset?: [number, number, number] | null;
+    attachmentSlot?:
+      | 'bench'
+      | 'shelf'
+      | 'side-shelf'
+      | 'balance-pan'
+      | 'roberval-pan-left'
+      | 'roberval-pan-right'
+      | 'inside-vessel'
+      | 'dynamometer-hook'
+      | 'caliper-jaws'
+      | 'retort-clamp'
+      | 'dispenser-outlet'
+      | 'pour-liquid'
+      | 'storage-cabinet'
+      | 'tripod-top'
+      | 'under-tripod'
+      | 'pascal-piston-1'
+      | 'pascal-piston-2'
+      | 'mic-stand-yoke'
+      | 'dyn-stand-slot-0'
+      | 'dyn-stand-slot-1'
+      | 'dyn-stand-slot-2';
+  };
+}
+
+/**
+ * THIẾT BỊ TRONG THÙNG RÁC (Persistent Trash Bin Record)
+ */
+export interface TrashedEquipmentItem {
+  trashId: string;
+  assetId: string;
+  instanceId?: string;
+  nameVi: string;
+  archetype?: ProceduralArchetype;
+  subject?: ScienceSubject;
+  deletedFrom: 'lab-scene' | 'catalog';
+  deletedAt: string;
+  instanceSnapshot?: SceneInstance;
+}
+
+/**
+ * BỘ THIẾT BỊ (Equipment Kit)
+ */
+export interface EquipmentKit {
+  kitId: string;
+  kitVersion: string;
+  name: {
+    vi: string;
+    en: string;
+  };
+  subject: ScienceSubject;
+  purpose: string;
+  categoryIds: EquipmentCategoryId[];
+  publicationStatus: PublicationStatus;
+  verificationStatus: VerificationStatus;
+  items: Array<{
+    assetId: string;
+    assetVersion: string;
+    quantity: number;
+    role: string;
+    optional: boolean;
+  }>;
+}
+
+/**
+ * MÔI TRƯỜNG PHÒNG THÍ NGHIỆM 3D (Lab Environment)
+ */
+export interface LabEnvironment {
+  environmentId: string;
+  environmentVersion: string;
+  name: {
+    vi: string;
+    en: string;
+  };
+  subject: ScienceSubject;
+  description: string;
+  publicationStatus: PublicationStatus;
+  visualPreset: {
+    skyColorHex: string;
+    fogColorHex: string;
+    benchTopColorHex: string;
+    benchFrameColorHex: string;
+    floorColorHex: string;
+    keyLightColorHex: string;
+    keyLightIntensity: number;
+    hemisphereSkyHex: string;
+    hemisphereGroundHex: string;
+    accentColorHex: string;
+  };
+  benchDimensionsM: {
+    width: number;
+    depth: number;
+    surfaceHeight: number;
+  };
+  anchors: Array<{
+    anchorId: string;
+    label: string;
+    positionM: [number, number, number];
+  }>;
+}
+
+/**
+ * BÀI THÍ NGHIỆM (Experiment Definition)
+ */
+export interface ExperimentStep {
+  stepNumber: number;
+  id: string;
+  title: string;
+  description: string;
+  instructionDetail: string;
+  requiredAssetIds: string[];
+  highlightCapability?: EquipmentCapability['id'];
+}
+
+export interface ExperimentMeasurementRow {
+  id: string;
+  quantityName: string;
+  symbol: string;
+  value: number | string;
+  unit: string;
+  formulaNote?: string;
+  status: DataProvenanceStatus;
+}
+
+export interface ExperimentDefinition {
+  experimentId: string;
+  experimentVersion: string;
+  title: string;
+  subject: ScienceSubject;
+  gradeLevel: string;
+  objective: string;
+  recommendedKitId: string;
+  recommendedEnvironmentId: string;
+  simulationFidelity: 'illustrative' | 'interactive-demo' | 'validated';
+  safetyNotes: string[];
+  formulas: Array<{
+    expression: string;
+    description: string;
+  }>;
+  steps: ExperimentStep[];
+  sampleResults: ExperimentMeasurementRow[];
+}
+
+/**
+ * CẢNH THÍ NGHIỆM 3D (Lab Scene)
+ */
+export interface LabScene {
+  sceneId: string;
+  sceneRevision: number;
+  name: string;
+  environmentId: string;
+  experimentId: string;
+  instances: SceneInstance[];
+  cameraPreset: {
+    position: [number, number, number];
+    target: [number, number, number];
+  };
+  updatedAt: string;
+}
