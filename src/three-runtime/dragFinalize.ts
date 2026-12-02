@@ -58,7 +58,94 @@ export function shouldGrabRotateRing(
   return ringHitDistance < bodyHitDistance;
 }
 
-/** Một cử chỉ có phải là "chạm nhẹ" (di chuyển dưới ngưỡng px) không. */
+/**
+ * Đợt sửa 3.7, LỖI 3 — Khoảng cách dọc theo tia chuột tới điểm tia chạm
+ * mặt bàn (mặt phẳng ngang y = benchSurfaceY, giới hạn trong hình chữ
+ * nhật mặt bàn |x| ≤ halfX, |z| ≤ halfZ). Trả về Infinity khi tia không
+ * chạm mặt bàn trong hình chữ nhật đó (vd: tia ngắm lên tường, hoặc tia
+ * cắt mặt phẳng ở ngoài mép bàn).
+ *
+ * Dùng để phân biệt "bấm vào mặt bàn" với "bấm vào đồ nội thất phía
+ * sau/dưới bàn": mặt bàn không nằm trong danh sách raycast chọn thiết bị,
+ * nên tia bấm giữa bàn vẫn xuyên qua mặt bàn rồi trúng tủ kính / bảng đen
+ * / ổ tường phía sau — trước đây nhánh kiểm tra đồ nội thất ở pointerup
+ * nhận luôn tia đó là "bấm tủ" và mở bảng tủ thay vì bỏ chọn. Chỉ coi là
+ * bấm đồ nội thất khi khoảng cách tới đồ đó NHỎ HƠN khoảng cách tới mặt
+ * bàn (tức tia chạm đồ đó trước khi chạm mặt bàn).
+ */
+export function benchTopHitDistanceM(
+  ray: THREE.Ray,
+  benchSurfaceY: number,
+  halfX: number,
+  halfZ: number,
+): number {
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -benchSurfaceY);
+  const hit = new THREE.Vector3();
+  if (!ray.intersectPlane(plane, hit)) return Number.POSITIVE_INFINITY;
+  if (Math.abs(hit.x) > halfX || Math.abs(hit.z) > halfZ) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return ray.origin.distanceTo(hit);
+}
+
+/**
+ * Đợt sửa 3.7, LỖI 1 (đường kéo quả cân) — Luật tách va chạm ở mục 6 của
+ * `evaluateLabDockingTarget` có được phép đẩy vật đang kéo ra xa dụng cụ
+ * `other` không. KHÔNG được đẩy khi vật đang kéo là vật mẫu/quả cân có
+ * thể móc (`draggedIsHookable`) và `other` là lực kế (lò xo cũ hoặc STB):
+ * nhánh bắt dính móc (4 / 4b) mới là nơi quyết định việc móc, còn luật
+ * tách va chạm dùng bán kính = max(width, depth) × 0,46 — với lực kế STB
+ * thì `depth` trong catalog là 0,23 m (thật ra đó là CHIỀU CAO của ống
+ * lực kế đứng, không phải vết chân trên mặt bàn) nên bán kính tách lên tới
+ * ~0,106 m và khoảng tách tối thiểu với quả cân 50 g là ~0,124 m, LỚN HƠN
+ * bán kính bắt dính móc 0,105 m — quả cân không bao giờ tới được vùng
+ * bắt dính khi lực kế chưa treo trên giá đỡ (khi đã treo thì luật tách đã
+ * tự bỏ qua vì lực kế có attachedToInstanceId). Bỏ qua luật tách với lực
+ * kế để quả cân tới được móc; nhánh 4c sẽ hướng dẫn người dùng treo lực
+ * kế lên giá đỡ trước khi móc.
+ */
+export function shouldSkipBenchSeparationForDock(
+  draggedIsHookable: boolean,
+  otherArchetype: string | undefined,
+): boolean {
+  if (!draggedIsHookable || !otherArchetype) return false;
+  return (
+    otherArchetype === 'spring-dynamometer' ||
+    otherArchetype.startsWith('spring-dynamometer-stb')
+  );
+}
+
+/**
+ * Đợt sửa 3.7, LỖI 2 — Kiểm tra bấm vòng xoay bằng HÌNH HỌC GIẢI TÍCH
+ * thay vì chỉ raycast mesh vành vô hình: giao tia chuột với mặt phẳng
+ * ngang qua mặt bàn, rồi đo khoảng cách ngang từ giao điểm tới tâm vật.
+ * Trả về `{ radialM, rayDistM }` (khoảng cách ngang tới tâm vật và khoảng
+ * cách dọc tia tới giao điểm — dùng `rayDistM` để so với khoảng cách tia
+ * chạm thân vật trong `shouldGrabRotateRing`), hoặc null khi tia song
+ * song với mặt bàn. Caller coi là bấm vòng khi `radialM` nằm trong dải
+ * vành bấm (0,55–1,45 lần bán kính vòng — rộng hơn vành mesh 0,62–1,38 để
+ * bắt được cả khi bấm lệch vài px).
+ *
+ * Vì sao cần: ở Preview đợt 3.6, kéo đúng cung trên của vòng xoay ở chế
+ * độ Xoay không xoay (góc giữ 98°) dù kéo thân vật vẫn xoay được — bấm
+ * vòng qua mesh vành phẳng có thể trượt ở cung xa (góc nhìn xiên, vành
+ * mỏng). Kiểm tra giải tích không phụ thuộc mesh/matrix của vành nên bắt
+ * được vòng ở mọi vị trí trên vòng, kể cả cung trên.
+ */
+export function analyticRingHitM(
+  ray: THREE.Ray,
+  centerX: number,
+  centerZ: number,
+  benchSurfaceY: number,
+): { radialM: number; rayDistM: number } | null {
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -benchSurfaceY);
+  const hit = new THREE.Vector3();
+  if (!ray.intersectPlane(plane, hit)) return null;
+  return {
+    radialM: Math.hypot(hit.x - centerX, hit.z - centerZ),
+    rayDistM: ray.origin.distanceTo(hit),
+  };
+}
 export function isTapGesture(
   startClientX: number,
   startClientY: number,

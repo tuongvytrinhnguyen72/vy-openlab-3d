@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AssetDefinition,
   DataProvenanceStatus,
@@ -70,7 +70,18 @@ interface InspectorPanelProps {
   ) => void;
   onAddAssetToScene: (assetId: string) => void;
   onDeleteInstance: (instanceId: string) => void;
+  /** Đợt sửa 3.7, LỖI 4: App yêu cầu chuyển tới thẻ Kết Quả Phản Ứng của
+      đúng bình — panel mặc định mở tab "1. Tổng quan" trong khi thẻ nằm
+      ở tab "5. Hành vi", nên chỉ mở rộng panel + chọn bình thì vẫn không
+      thấy thẻ. `version` tăng mỗi lần bấm để effect chạy lại cả khi bấm
+      cùng một bình hai lần liên tiếp. */
+  resultCardFocusRequest?: { instanceId: string; version: number } | null;
 }
+
+/** Đợt sửa 3.7, LỖI 4: tab chứa thẻ "KẾT QUẢ PHẢN ỨNG" trong Inspector
+    panel — khóa bằng hằng để test kiểm chứng (thẻ KHÔNG nằm ở tab mặc
+    định "1. Tổng quan"). */
+export const RESULT_CARD_TAB_ID: InspectorTabId = 'behaviors';
 
 const TABS: Array<{ id: InspectorTabId; label: string; icon: React.ReactNode }> = [
   { id: 'overview', label: '1. Tổng quan', icon: <Info className="w-3.5 h-3.5" /> },
@@ -90,9 +101,27 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onUpdateInstanceState,
   onAddAssetToScene,
   onDeleteInstance,
+  resultCardFocusRequest,
 }) => {
   const [activeTab, setActiveTab] = useState<InspectorTabId>('overview');
   const [showRawManifest, setShowRawManifest] = useState<boolean>(false);
+  // Đợt sửa 3.7, LỖI 4: khi App yêu cầu mở thẻ kết quả (bước "4 Kết quả"
+  // / nút "Xem thẻ kết quả"), chuyển sang tab "5. Hành vi" — nơi thẻ
+  // "KẾT QUẢ PHẢN ỨNG" nằm — rồi cuộn tới thẻ. Chỉ chạy khi yêu cầu đúng
+  // bình đang chọn (App chọn bình trước khi đặt yêu cầu).
+  useEffect(() => {
+    if (!resultCardFocusRequest) return;
+    if (selectedInstance?.instanceId !== resultCardFocusRequest.instanceId) {
+      return;
+    }
+    setActiveTab(RESULT_CARD_TAB_ID);
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById('reaction-result-card')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [resultCardFocusRequest, selectedInstance?.instanceId]);
 
   const renderProvenanceStatusText = (status: DataProvenanceStatus) => {
     switch (status) {
@@ -1414,11 +1443,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     };
                     return (
                       <div className="space-y-2 pt-1">
-                        <ReactionResultCard
-                          instance={selectedInstance}
-                          vesselName={selectedAsset.name.vi}
-                          onWash={washVessel}
-                        />
+                        {/* Đợt sửa 3.7, LỖI 4: neo để bước "4 Kết quả" /
+                            nút "Xem thẻ kết quả" cuộn thẳng tới thẻ. */}
+                        <div id="reaction-result-card">
+                          <ReactionResultCard
+                            instance={selectedInstance}
+                            vesselName={selectedAsset.name.vi}
+                            onWash={washVessel}
+                          />
+                        </div>
                         <div className="p-2 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px]">
                           <div className="font-semibold text-slate-200">
                             🧪 Ống nghiệm mục tiêu — {selectedAsset.name.vi}

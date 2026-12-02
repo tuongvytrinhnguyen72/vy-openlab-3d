@@ -214,10 +214,17 @@ import {
   hookSnapDistanceM,
 } from './lucke/dynamometerHook';
 import {
+  analyticRingHitM,
+  benchTopHitDistanceM,
   computePointerupDropXZ,
   isTapGesture,
   shouldGrabRotateRing,
+  shouldSkipBenchSeparationForDock,
 } from './dragFinalize';
+import {
+  ReleaseSettleGuard,
+  RELEASE_SETTLE_GUARD_EPS_M,
+} from './releaseSettleGuard';
 import { type DynamometerId as DynamometerStbId } from './lucke/dynamometerConfig';
 import { DynamometerStbControls } from '../components/viewport/DynamometerStbControls';
 import {
@@ -1580,10 +1587,22 @@ interface LabViewport3DProps {
       khi người dùng mở thẻ kết quả từ băng-rôn "đã kết thúc" — chỉ chọn
       bình thôi thì thẻ không hiện nếu bảng đang thu gọn. */
   onRequestExpandInspector?: () => void;
+  /** Đợt sửa 3.7, LỖI 4: App yêu cầu mở thẻ Kết Quả Phản Ứng của đúng bình
+      (từ bước "4 Kết quả" trên thanh đầu trang) — viewport mở bảng
+      "Điều khiển" của bình đó trong device sheet và cuộn tới mục kết quả.
+      `version` tăng mỗi lần bấm để effect chạy lại cả khi bấm cùng một
+      bình hai lần liên tiếp. */
+  resultCardRequest?: { instanceId: string; version: number } | null;
+  /** Đợt sửa 3.7, LỖI 4: từ băng-rôn "đã kết thúc" trong viewport, báo
+      lên App để App chuyển tab "5. Hành vi" của bảng Inspector tới thẻ
+      kết quả (bảng Inspector mặc định mở tab "1. Tổng quan" nên chỉ mở
+      rộng bảng thì vẫn chưa thấy thẻ). */
+  onRequestShowResultCard?: (instanceId: string) => void;
   onUpdateInstanceTransform: (
     instanceId: string,
     positionM: [number, number, number],
     rotationRad: [number, number, number],
+    displayScale?: [number, number, number],
   ) => void;
   onPhysicalDockInteraction?: (
     draggedInstanceId: string,
@@ -4307,6 +4326,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   onSelectInstance,
   onReactionCompletedChange,
   onRequestExpandInspector,
+  resultCardRequest,
+  onRequestShowResultCard,
   onUpdateInstanceTransform,
   onPhysicalDockInteraction,
   onQuickLabAction,
@@ -5195,9 +5216,95 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const onReactionCompletedChangeRef = useRef(onReactionCompletedChange);
   onReactionCompletedChangeRef.current = onReactionCompletedChange;
   const onUpdateTransformRef = useRef(onUpdateInstanceTransform);
-  onUpdateTransformRef.current = onUpdateInstanceTransform;
+  // Đợt sửa 3.7, LỖI 1 — Mọi lần commit vị trí đều đi qua đây nên chặn
+  // cuộc đua settle/commit tại đúng một chỗ: (a) vá `instancesRef` đồng
+  // bộ bằng vị trí vừa commit để vòng settle trong render loop thấy đích
+  // đúng ngay lập tức (không chờ React render xong); (b) ghi lại vị trí
+  // vừa thả vào ReleaseSettleGuard để vòng settle bỏ qua vật đó cho tới
+  // khi state React bắt kịp (lưới an toàn nếu một lần render chen vào
+  // giữa pointerup và commit rồi ghi đè `instancesRef` bằng state cũ);
+  // (c) rồi mới gọi callback gốc của App (`setScene`). Vá ref chỉ thay
+  // mảng mà ref đang giữ (map tạo mảng mới, không đụng mảng state của
+  // React); lần render React sau đó sẽ gán lại `instancesRef` bằng state
+  // mới như thường.
+  const releaseSettleGuardRef = useRef<ReleaseSettleGuard | null>(null);
+  if (!releaseSettleGuardRef.current) {
+    releaseSettleGuardRef.current = new ReleaseSettleGuard();
+  }
+  const patchInstancesRefTransform = (
+    instanceId: string,
+    positionM: [number, number, number],
+    rotationRad: [number, number, number],
+    displayScale?: [number, number, number],
+  ): void => {
+    const nowMs = performance.now();
+    instancesRef.current = instancesRef.current.map((inst) =>
+      inst.instanceId === instanceId
+        ? {
+            ...inst,
+            transform: {
+              positionM,
+              rotationRad,
+              displayScale: displayScale ?? inst.transform.displayScale,
+            },
+          }
+        : inst,
+    );
+    releaseSettleGuardRef.current?.noteReleased(
+      instanceId,
+      [
+        positionM[0],
+        BENCH_SURFACE_Y + positionM[1],
+        positionM[2],
+      ],
+      rotationRad[1] ?? 0,
+      nowMs,
+    );
+  };
+  onUpdateTransformRef.current = (
+    instanceId: string,
+    positionM: [number, number, number],
+    rotationRad: [number, number, number],
+    displayScale?: [number, number, number],
+  ) => {
+    patchInstancesRefTransform(instanceId, positionM, rotationRad, displayScale);
+    onUpdateInstanceTransform(instanceId, positionM, rotationRad, displayScale);
+  };
   const onPhysicalDockRef = useRef(onPhysicalDockInteraction);
-  onPhysicalDockRef.current = onPhysicalDockInteraction;
+  onPhysicalDockRef.current = (
+    draggedInstanceId: string,
+    targetInstanceId: string | null,
+    slot: PhysicalDockTargetSlot,
+    finalPositionM: [number, number, number],
+  ) => {
+    // Cùng cơ chế như wrapper trên (chỉ vá vị trí — App giữ nguyên góc
+    // xoay trừ các slot giá đỡ; góc xoay Y không bị vòng settle kéo).
+    const obj = instanceObjectsRef.current.get(draggedInstanceId);
+    const curInst = instancesRef.current.find(
+      (i) => i.instanceId === draggedInstanceId,
+    );
+    instancesRef.current = instancesRef.current.map((inst) =>
+      inst.instanceId === draggedInstanceId
+        ? { ...inst, transform: { ...inst.transform, positionM: finalPositionM } }
+        : inst,
+    );
+    releaseSettleGuardRef.current?.noteReleased(
+      draggedInstanceId,
+      [
+        finalPositionM[0],
+        BENCH_SURFACE_Y + finalPositionM[1],
+        finalPositionM[2],
+      ],
+      obj?.rotation.y ?? curInst?.transform.rotationRad[1] ?? 0,
+      performance.now(),
+    );
+    onPhysicalDockInteraction?.(
+      draggedInstanceId,
+      targetInstanceId,
+      slot,
+      finalPositionM,
+    );
+  };
   const onQuickLabActionRef = useRef(onQuickLabAction);
   onQuickLabActionRef.current = onQuickLabAction;
   const onUpdateInstanceStateRef = useRef(onUpdateInstanceState);
@@ -7574,6 +7681,38 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const [deviceSheetMode, setDeviceSheetMode] = useState<
     'collapsed' | 'compact' | 'detail'
   >('collapsed');
+  // Đợt sửa 3.7, LỖI 4 — Mở thẻ Kết Quả Phản Ứng của đúng bình: thẻ nằm
+  // trong bảng "Điều khiển" của bình (device sheet, chế độ compact mở
+  // bằng nút "Điều khiển"), KHÔNG nằm trong Inspector panel — nên bước
+  // "4 Kết quả" / nút "Xem thẻ kết quả" trước đây chỉ chọn bình + mở
+  // rộng Inspector thì vẫn không thấy thẻ. Hàm này chọn bình, mở device
+  // sheet ở chế độ compact rồi cuộn tới mục kết quả.
+  const [resultCardScrollRequest, setResultCardScrollRequest] = useState<{
+    instanceId: string;
+    version: number;
+  } | null>(null);
+  const openResultCardForInstance = (instanceId: string) => {
+    selectedInstanceIdRef.current = instanceId;
+    onSelectInstanceRef.current(instanceId);
+    setDeviceSheetMode('compact');
+    setResultCardScrollRequest({ instanceId, version: Date.now() });
+  };
+  // Yêu cầu mở thẻ kết quả từ App (bước "4 Kết quả" trên thanh đầu trang).
+  useEffect(() => {
+    if (!resultCardRequest) return;
+    openResultCardForInstance(resultCardRequest.instanceId);
+  }, [resultCardRequest]);
+  // Cuộn tới mục kết quả trong device sheet sau khi sheet đã mở (chờ
+  // React render xong rồi mới cuộn).
+  useEffect(() => {
+    if (!resultCardScrollRequest) return;
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById('device-sheet-reaction-result')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [resultCardScrollRequest]);
   // Đợt sửa 3.3, LỖI 2a: menu "Chạy nhanh thí nghiệm mẫu" ở thanh công cụ
   // trên cùng — LUÔN THẤY ĐƯỢC, không phụ thuộc trạng thái chọn thiết bị.
   const [isSampleMenuOpen, setIsSampleMenuOpen] = useState<boolean>(false);
@@ -9734,6 +9873,21 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               ? obj.position.y
               : BENCH_SURFACE_Y + inst.transform.positionM[1];
             const tz = inst.transform.positionM[2];
+            // Đợt sửa 3.7, LỖI 1 — Cuộc đua settle/commit sau khi thả:
+            // vật vừa thả vẫn ở đúng vị trí đã commit nhưng state React
+            // chưa kịp cập nhật thì giữ yên, đừng kéo ngược về state cũ
+            // (xem ReleaseSettleGuard — bản ghi tự hết khi state bắt kịp
+            // hoặc sau 2 giây).
+            if (
+              releaseSettleGuardRef.current?.shouldSkip(
+                inst.instanceId,
+                obj.position,
+                { x: tx, y: ty, z: tz },
+                now,
+              )
+            ) {
+              continue;
+            }
             const distSq =
               (obj.position.x - tx) ** 2 +
               (obj.position.y - ty) ** 2 +
@@ -9741,23 +9895,42 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               (obj.rotation.x - inst.transform.rotationRad[0]) ** 2 +
               (obj.rotation.z - inst.transform.rotationRad[2]) ** 2;
             if (distSq > 0.000004) {
-              obj.position.x = THREE.MathUtils.damp(obj.position.x, tx, 14, dt);
-              if (!isGizmoActiveOnThis) {
-                obj.position.y = THREE.MathUtils.damp(obj.position.y, ty, 14, dt);
+              // Đợt sửa 3.7, LỖI 1 — Khối gỗ đang trượt ma sát / xe đang
+              // lăn cót sau khi thả nhanh: vị trí do bước vật lý trượt/lăn
+              // (C1.97, chạy SAU vòng này trong cùng khung) quyết định từng
+              // khung — vòng settle không được kéo ngược vật về vị trí
+              // trước lúc thả, nếu không cú trượt bị bóp lại và vật dừng
+              // ngắn hơn quãng trượt thật. Khối C1.97 vẫn đặt
+              // needsMoreFrames khi đang trượt/lăn nên khung hình tiếp tục
+              // chạy; khi trượt/lăn dừng hẳn, onPersistPosition commit vị
+              // trí cuối (qua wrapper commit ở trên) và settle tiếp quản.
+              const settleArch =
+                assetsMapRef.current.get(inst.assetId)?.geometry
+                  .proceduralArchetype;
+              const isSettleBlockedByPhysics =
+                (settleArch === 'friction-wood-block' &&
+                  getWoodBlockRuntime(obj)?.sliding === true) ||
+                (settleArch === 'rolls-royce-phantom' &&
+                  getRollsRoyceRuntime(obj)?.rolling === true);
+              if (!isSettleBlockedByPhysics) {
+                obj.position.x = THREE.MathUtils.damp(obj.position.x, tx, 14, dt);
+                if (!isGizmoActiveOnThis) {
+                  obj.position.y = THREE.MathUtils.damp(obj.position.y, ty, 14, dt);
+                }
+                obj.position.z = THREE.MathUtils.damp(obj.position.z, tz, 14, dt);
+                obj.rotation.x = THREE.MathUtils.damp(
+                  obj.rotation.x,
+                  inst.transform.rotationRad[0],
+                  14,
+                  dt,
+                );
+                obj.rotation.z = THREE.MathUtils.damp(
+                  obj.rotation.z,
+                  inst.transform.rotationRad[2],
+                  14,
+                  dt,
+                );
               }
-              obj.position.z = THREE.MathUtils.damp(obj.position.z, tz, 14, dt);
-              obj.rotation.x = THREE.MathUtils.damp(
-                obj.rotation.x,
-                inst.transform.rotationRad[0],
-                14,
-                dt,
-              );
-              obj.rotation.z = THREE.MathUtils.damp(
-                obj.rotation.z,
-                inst.transform.rotationRad[2],
-                14,
-                dt,
-              );
               const liqSurf = obj.getObjectByName('liquid_surface');
               if (liqSurf) {
                 liqSurf.rotation.z = -obj.rotation.z * 0.78;
@@ -12759,6 +12932,59 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
         }
 
+        // 4c. Đợt sửa 3.7, LỖI 1 — Vật móc được kéo tới gần lực kế STB
+        // ĐANG ĐẶT TRÊN BÀN (chưa treo lên giá đỡ): chưa thể móc (móc chỉ
+        // treo được vật khi lực kế đã treo trên giá đỡ — nhánh 4b), nên
+        // trả slot 'bench' ngay tại vị trí con trỏ kèm hướng dẫn treo lực
+        // kế lên giá đỡ trước. Nhánh này phải đứng TRƯỚC mục 6 (tách va
+        // chạm) và phải đi cùng việc bỏ qua luật tách với lực kế ở mục 6 —
+        // nếu không, luật tách (bán kính lực kế STB ~0,106 m do `depth`
+        // 0,23 m trong catalog) đẩy quả cân ra xa ~0,124 m, xa hơn bán
+        // kính bắt dính móc 0,105 m, nên quả cân không bao giờ tới được
+        // gần lực kế (đúng triệu chứng Preview 3.6: quả cân chỉ đi
+        // ~43–45% quãng chuột rồi tụt lại vị trí cũ).
+        if (
+          isSpecimenOrWeight &&
+          (arch === 'spring-dynamometer-stb-1n' ||
+            arch === 'spring-dynamometer-stb-2-5n' ||
+            arch === 'spring-dynamometer-stb-5n')
+        ) {
+          const dynMounted =
+            other.instanceState.attachedToInstanceId &&
+            parseDynStandSlotIndex(other.instanceState.attachmentSlot) !==
+              null;
+          if (!dynMounted) {
+            const dist = Math.hypot(worldX - ox, worldZ - oz);
+            if (dist < DYNAMOMETER_HOOK_SNAP_RADIUS_M + 0.05) {
+              const dynLabel =
+                other.customLabel ?? otherAsset.name.vi ?? 'Lực kế STB';
+              return {
+                pos: [
+                  Number(
+                    THREE.MathUtils.clamp(
+                      worldX,
+                      -BENCH_LIMIT_X,
+                      BENCH_LIMIT_X,
+                    ).toFixed(3),
+                  ),
+                  0,
+                  Number(
+                    THREE.MathUtils.clamp(
+                      worldZ,
+                      -BENCH_LIMIT_Z,
+                      BENCH_LIMIT_Z,
+                    ).toFixed(3),
+                  ),
+                ],
+                targetInstanceId: null,
+                slot: 'bench',
+                hint: `⚠️ Hãy treo ${dynLabel} lên giá đỡ trước rồi mới móc vật vào móc dưới — lực kế đang đặt trên bàn, chưa treo trên giá đỡ.`,
+                snapRingPos: null,
+              };
+            }
+          }
+        }
+
         // 5. Vernier Caliper Jaws Docking (Measure Diameter / Width in mm)
         if (isSpecimenOrWeight && arch === 'vernier-caliper') {
           const dist = Math.hypot(worldX - ox, worldZ - oz);
@@ -12855,6 +13081,23 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               otherAsset.geometry.boundingBoxM.width,
               otherAsset.geometry.boundingBoxM.depth,
             ) * 0.46;
+          // Đợt sửa 3.7, LỖI 1 — Vật mẫu/quả cân có thể móc KHÔNG bị luật
+          // tách va chạm đẩy ra xa lực kế: nhánh bắt dính móc (4 / 4b / 4c
+          // ở trên) mới là nơi quyết định việc móc. Bán kính tách dùng
+          // max(width, depth) × 0,46 — với lực kế STB thì `depth` trong
+          // catalog là 0,23 m (thật ra đó là CHIỀU CAO của ống lực kế đứng)
+          // nên khoảng tách tối thiểu với quả cân 50 g là ~0,124 m, LỚN HƠN
+          // bán kính bắt dính móc 0,105 m — quả cân không bao giờ tới được
+          // vùng bắt dính khi lực kế chưa treo trên giá đỡ (khi đã treo thì
+          // luật tách đã tự bỏ qua vì lực kế có attachedToInstanceId).
+          if (
+            shouldSkipBenchSeparationForDock(
+              isSpecimenOrWeight,
+              otherAsset?.geometry.proceduralArchetype,
+            )
+          ) {
+            continue;
+          }
           const minSep = draggedRadius + otherRadius + 0.008;
           const dx = resolvedX - other.transform.positionM[0];
           const dz = resolvedZ - other.transform.positionM[2];
@@ -13780,6 +14023,39 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         if (ringGroup?.visible && ringHit && selId) {
           ringGroup.updateMatrixWorld(true);
           const ringHits = raycaster.intersectObject(ringHit, false);
+          const meshRingDist =
+            ringHits.length > 0 ? ringHits[0].distance : null;
+          // Đợt sửa 3.7, LỖI 2 — Kiểm tra bấm vòng bằng HÌNH HỌC GIẢI TÍCH
+          // làm chính: giao tia chuột với mặt phẳng bàn rồi đo khoảng cách
+          // ngang tới tâm vật; nếu nằm trong dải vành bấm (0,55–1,45 lần
+          // bán kính vòng — rộng hơn vành mesh 0,62–1,38 để bắt được cả khi
+          // bấm lệch vài px) thì coi là bấm vòng. Kiểm tra này không phụ
+          // thuộc mesh/matrix của vành nên bắt được vòng ở mọi vị trí, kể
+          // cả cung trên (ở Preview 3.6, kéo đúng cung trên của vòng ở chế
+          // độ Xoay không xoay, góc giữ 98°, dù kéo thân vẫn xoay được —
+          // bấm vòng qua mesh vành phẳng có thể trượt ở cung xa). Kiểm tra
+          // mesh cũ giữ làm dự phòng; dùng khoảng cách tia của kiểm tra
+          // giải tích khi nó bắt được (luật ưu tiên 3.3/3.4 giữ nguyên).
+          const selObjForRing = instanceObjectsRef.current.get(selId);
+          let analyticRingDist: number | null = null;
+          if (selObjForRing) {
+            const ringRadiusM = ringGroup.scale.x;
+            const analytic = analyticRingHitM(
+              raycaster.ray,
+              selObjForRing.position.x,
+              selObjForRing.position.z,
+              BENCH_SURFACE_Y,
+            );
+            if (
+              analytic &&
+              analytic.radialM >= 0.55 * ringRadiusM &&
+              analytic.radialM <= 1.45 * ringRadiusM
+            ) {
+              analyticRingDist = analytic.rayDistM;
+            }
+          }
+          const ringHitDistance =
+            analyticRingDist !== null ? analyticRingDist : meshRingDist;
           // Đợt sửa 3.3, LỖI 1b: vành bấm của vòng xoay là một vành phẳng ở
           // mặt bàn, rộng 0,62–1,38 lần bán kính vòng — tia chuột ngắm vào
           // nửa xa của thân vật (đặc biệt mép xa của khối gỗ) sẽ xuyên qua
@@ -13795,7 +14071,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // vật là di chuyển, không xoay. Xem shouldGrabRotateRing.
           if (
             shouldGrabRotateRing(
-              ringHits.length > 0 ? ringHits[0].distance : null,
+              ringHitDistance,
               hits.length > 0 ? hits[0].distance : null,
               toolModeRef.current,
             )
@@ -18839,18 +19115,43 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           mouseNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
           raycaster.setFromCamera(mouseNdc, camera);
 
+          // Đợt sửa 3.7, LỖI 3 — Mặt bàn không nằm trong danh sách raycast
+          // chọn thiết bị, nên tia bấm vào mặt bàn trống vẫn xuyên qua mặt
+          // bàn rồi trúng đồ nội thất phía sau (tủ kính, bảng đen, ổ tường,
+          // tủ dưới kệ): tia qua điểm giữa bàn (0, 0,82, 0) từ camera mặc
+          // định (0, 2,05, 2,30) tiếp tục tới mặt phẳng tủ ở z = −0,68 tại
+          // y ≈ 0,46 — nằm trong thân tủ — nên bấm giữa bàn lại mở bảng
+          // "Tủ đựng đồ" thay vì bỏ chọn (bấm góc trái/phải bàn thì tia ra
+          // ngoài biên tủ nên bỏ chọn được). Chỉ coi là bấm đồ nội thất
+          // khi tia chạm đồ đó TRƯỚC khi chạm mặt bàn: tính khoảng cách
+          // tia tới mặt bàn trong hình chữ nhật bàn 2,00 × 1,00 m; mọi hit
+          // đồ nội thất có khoảng cách lớn hơn hoặc bằng khoảng cách đó
+          // đều bị bỏ qua. Tia tới bảng tuần hoàn / codon / bảng đen / ổ
+          // tường trên tường không cắt mặt bàn trong hình chữ nhật trước
+          // nên không bị ảnh hưởng.
+          const benchHitDistM = benchTopHitDistanceM(
+            raycaster.ray,
+            BENCH_SURFACE_Y,
+            1.0,
+            0.5,
+          );
+
           // 0. Nhấp vào ô nguyên tố hoặc khung Bảng Tuần Hoàn 3D trên tường phải
           const ptWallTap = periodicTableWallRef.current;
           if (ptWallTap && viewModeRef.current !== 'single-asset') {
             const tileHits = raycaster.intersectObjects(ptWallTap.tileMeshes, false);
-            if (tileHits.length > 0) {
+            if (tileHits.length > 0 && tileHits[0].distance < benchHitDistM) {
               const uData = tileHits[0].object.userData as PeriodicTableTileUserData;
               labSoundEngine.play('ui-toggle', 0.8);
               handleSelectPeriodicElementRef.current(uData.periodicElement.z, true);
               requestRender();
               return;
             }
-            if (raycaster.intersectObjects(ptWallTap.boardInteractiveMeshes, false).length > 0) {
+            const ptBoardHits = raycaster.intersectObjects(
+              ptWallTap.boardInteractiveMeshes,
+              false,
+            );
+            if (ptBoardHits.length > 0 && ptBoardHits[0].distance < benchHitDistM) {
               labSoundEngine.play('camera-zoom', 0.8);
               handleFocusPeriodicWallRef.current();
               requestRender();
@@ -18862,13 +19163,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           const cWallTap = codonWallRef.current;
           if (cWallTap && viewModeRef.current !== 'single-asset') {
             const keyHits = raycaster.intersectObjects(cWallTap.keyMeshes, false);
-            if (keyHits.length > 0) {
+            if (keyHits.length > 0 && keyHits[0].distance < benchHitDistM) {
               const uData = keyHits[0].object.userData as CodonKeyUserData;
               handleSelectCodonRef.current(uData.codon, true);
               requestRender();
               return;
             }
-            if (raycaster.intersectObjects(cWallTap.boardInteractiveMeshes, false).length > 0) {
+            const codonBoardHits = raycaster.intersectObjects(
+              cWallTap.boardInteractiveMeshes,
+              false,
+            );
+            if (codonBoardHits.length > 0 && codonBoardHits[0].distance < benchHitDistM) {
               labSoundEngine.play('camera-zoom', 0.8);
               handleFocusCodonWallRef.current();
               requestRender();
@@ -18878,7 +19183,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
           // 1. Nhấp vào Bảng đen 3D trên tường sau -> Mở modal viết nội dung lên bảng đen
           const boardObj = scene.getObjectByName('interactive_blackboard_group');
-          if (boardObj && raycaster.intersectObject(boardObj, true).length > 0) {
+          const boardHits = boardObj
+            ? raycaster.intersectObject(boardObj, true)
+            : [];
+          if (boardHits.length > 0 && boardHits[0].distance < benchHitDistM) {
             labSoundEngine.play('ui-toggle', 0.75);
             setIsBlackboardModalOpen(true);
             requestRender();
@@ -18887,7 +19195,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
           // 1.5. Nhấp vào Ổ điện đôi 3 chấu âm tường đặt dọc dưới bảng đen -> Xem thông số kỹ thuật
           const outletObj = scene.getObjectByName('interactive_wall_outlet_group');
-          if (outletObj && raycaster.intersectObject(outletObj, true).length > 0) {
+          const outletHits = outletObj
+            ? raycaster.intersectObject(outletObj, true)
+            : [];
+          if (outletHits.length > 0 && outletHits[0].distance < benchHitDistM) {
             labSoundEngine.play('ui-toggle', 0.8);
             setIsWallOutletModalOpen(true);
             requestRender();
@@ -18900,7 +19211,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           );
           if (underCabsObj) {
             const uHits = raycaster.intersectObject(underCabsObj, true);
-            if (uHits.length > 0) {
+            if (uHits.length > 0 && uHits[0].distance < benchHitDistM) {
               let cNode: THREE.Object3D | null = uHits[0].object;
               let side: 'left' | 'right' | null = null;
               while (cNode) {
@@ -18924,8 +19235,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
 
           // 3. Nhấp vào Tủ kính 2 tầng đối diện bàn -> Mở ngăn kéo tủ kính
+          // (Đợt sửa 3.7, LỖI 3: chỉ mở khi tia chạm tủ TRƯỚC khi chạm mặt
+          // bàn — bấm vào mặt bàn trống thì tia tới tủ sau mặt bàn nên
+          // không mở, mà rơi xuống logic bỏ chọn phía dưới.)
           const cabObj = scene.getObjectByName('bench_storage_cabinet_group');
-          if (cabObj && raycaster.intersectObject(cabObj, true).length > 0) {
+          const cabHits = cabObj ? raycaster.intersectObject(cabObj, true) : [];
+          if (cabHits.length > 0 && cabHits[0].distance < benchHitDistM) {
             labSoundEngine.play('ui-toggle', 0.75);
             setIsCabinetDrawerOpen((v) => !v);
             requestRender();
@@ -21629,9 +21944,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             // Đợt sửa 3.6, LỖI 3: bảng Inspector mặc định thu gọn và việc
             // chọn bình không tự mở bảng — nên phải mở rộng bảng trước rồi
             // mới chọn bình, nếu không thẻ kết quả không hiện ra.
+            // Đợt sửa 3.7, LỖI 4: chỉ mở rộng Inspector + chọn bình vẫn
+            // CHƯA đủ — thẻ kết quả nằm trong bảng "Điều khiển" của bình
+            // (device sheet), không nằm trong Inspector panel (Inspector
+            // mặc định mở tab "1. Tổng quan", thẻ ở tab "5. Hành vi") —
+            // nên phải mở cả device sheet của bình và cuộn tới mục kết quả,
+            // đồng thời báo lên App để chuyển tab Inspector sang "5. Hành vi".
             onRequestExpandInspector?.();
-            selectedInstanceIdRef.current = instanceId;
-            onSelectInstanceRef.current(instanceId);
+            openResultCardForInstance(instanceId);
+            onRequestShowResultCard?.(instanceId);
           }}
         />
 
@@ -27612,26 +27933,31 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                             : 'Xem gần phản ứng'}
                         </span>
                       </button>
-                      <ReactionResultCard
-                        instance={activeInstance}
-                        vesselName={activeAsset.name.vi}
-                        onWash={() =>
-                          onUpdateInstanceStateRef.current?.(activeInstance.instanceId, {
-                            vesselSolidType: 'none',
-                            vesselSolidMassG: 0,
-                            vesselSecondSolidType: 'none',
-                            vesselSecondSolidMassG: 0,
-                            vesselGasReaction: 'none',
-                            reactionProgress: 0,
-                            liquidLevelMl: 0,
-                            baseLiquidLevelMl: 0,
-                            liquidSubstance: 'water',
-                            vesselPrecipitate: 'none',
-                            liquidReaction: 'none',
-                            vesselHeating: false,
-                          })
-                        }
-                      />
+                      {/* Đợt sửa 3.7, LỖI 4: neo để bước "4 Kết quả" /
+                          nút "Xem thẻ kết quả" cuộn thẳng tới mục kết quả
+                          trong bảng "Điều khiển" của bình. */}
+                      <div id="device-sheet-reaction-result">
+                        <ReactionResultCard
+                          instance={activeInstance}
+                          vesselName={activeAsset.name.vi}
+                          onWash={() =>
+                            onUpdateInstanceStateRef.current?.(activeInstance.instanceId, {
+                              vesselSolidType: 'none',
+                              vesselSolidMassG: 0,
+                              vesselSecondSolidType: 'none',
+                              vesselSecondSolidMassG: 0,
+                              vesselGasReaction: 'none',
+                              reactionProgress: 0,
+                              liquidLevelMl: 0,
+                              baseLiquidLevelMl: 0,
+                              liquidSubstance: 'water',
+                              vesselPrecipitate: 'none',
+                              liquidReaction: 'none',
+                              vesselHeating: false,
+                            })
+                          }
+                        />
+                      </div>
                     </div>
                   )}
 

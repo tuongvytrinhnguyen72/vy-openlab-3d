@@ -485,6 +485,15 @@ export default function App() {
   const [completedReactionVesselId, setCompletedReactionVesselId] = useState<
     string | null
   >(null);
+  // Đợt sửa 3.7, LỖI 4: yêu cầu mở thẻ Kết Quả Phản Ứng của đúng bình —
+  // truyền xuống InspectorPanel (chuyển tab "5. Hành vi" + cuộn tới thẻ)
+  // và LabViewport3D (mở bảng "Điều khiển" của bình + cuộn tới mục kết
+  // quả). `version` tăng mỗi lần bấm để effect chạy lại cả khi bấm cùng
+  // một bình hai lần liên tiếp.
+  const [resultCardFocusRequest, setResultCardFocusRequest] = useState<{
+    instanceId: string;
+    version: number;
+  } | null>(null);
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
 
   // 3. 3D Viewport Tool & Layer State
@@ -4059,6 +4068,13 @@ export default function App() {
         // Inspector trước khi chọn bình: bảng mặc định thu gọn và việc chọn
         // bình không tự mở bảng, nên trước đây bấm bước 4 chỉ "chọn" mà
         // thẻ kết quả không hiện ra.
+        // Đợt sửa 3.7, LỖI 4: mở rộng Inspector + chọn bình vẫn CHƯA đủ —
+        // thẻ kết quả nằm trong bảng "Điều khiển" của bình (device sheet),
+        // không nằm trong Inspector panel (Inspector mặc định mở tab
+        // "1. Tổng quan", thẻ ở tab "5. Hành vi") — nên phải đặt thêm yêu
+        // cầu mở thẻ: LabViewport3D mở device sheet của bình và cuộn tới
+        // mục kết quả, InspectorPanel chuyển sang tab "5. Hành vi" và cuộn
+        // tới thẻ.
         const completedVessel = resolveCompletedReactionVessel(
           scene.instances,
           completedReactionVesselId,
@@ -4066,6 +4082,10 @@ export default function App() {
         if (completedVessel) {
           setIsRightPanelCollapsed(false);
           handleSelectSceneInstance(completedVessel.instanceId);
+          setResultCardFocusRequest({
+            instanceId: completedVessel.instanceId,
+            version: Date.now(),
+          });
         } else {
           handleChangeStudentGuidedStep(5);
         }
@@ -6527,6 +6547,13 @@ export default function App() {
                       onRequestExpandInspector={() =>
                         setIsRightPanelCollapsed(false)
                       }
+                      resultCardRequest={resultCardFocusRequest}
+                      onRequestShowResultCard={(instanceId) =>
+                        setResultCardFocusRequest({
+                          instanceId,
+                          version: Date.now(),
+                        })
+                      }
                       onUpdateInstanceTransform={(id, pos, rot) =>
                         handleUpdateInstanceTransform(id, pos, rot)
                       }
@@ -6687,6 +6714,13 @@ export default function App() {
               onSelectInstance={handleSelectSceneInstance}
               onReactionCompletedChange={setCompletedReactionVesselId}
               onRequestExpandInspector={() => setIsRightPanelCollapsed(false)}
+              resultCardRequest={resultCardFocusRequest}
+              onRequestShowResultCard={(instanceId) =>
+                setResultCardFocusRequest({
+                  instanceId,
+                  version: Date.now(),
+                })
+              }
               onUpdateInstanceTransform={(id, pos, rot) =>
                 handleUpdateInstanceTransform(id, pos, rot)
               }
@@ -6785,6 +6819,7 @@ export default function App() {
                   onUpdateInstanceState={handleUpdateInstanceState}
                   onAddAssetToScene={(assetId) => handleAddAssetToScene(assetId)}
                   onDeleteInstance={handleDeleteInstance}
+                  resultCardFocusRequest={resultCardFocusRequest}
                 />
               </aside>
             ))}
