@@ -185,6 +185,22 @@ import {
   AcPowerStripControls,
   DigitalTimerControls,
 } from '../components/viewport/DigitalTimerControls';
+// Đợt 3.9 — Cổng quang điện (photogate) dùng với Đồng hồ đo thời gian hiện số.
+import {
+  collectTimerPhotogateSockets,
+  dragPhotogateJackAtWorldPoint,
+  getPhotogateRuntime,
+  getPhotogateTelemetry,
+  releasePhotogateJack,
+  resetPhotogateSessionsForTimer,
+  stepPhotogateWorld,
+  unplugPhotogateJack,
+  type PhotogateBlockerEntry,
+  type PhotogateTimerPatch,
+  type PhotogateWorldEntry,
+} from './Photogate3D';
+import { blockerWidthForArchetype } from './photogate/photogateEngine';
+import { PhotogateControls } from '../components/viewport/PhotogateControls';
 import {
   computeOpticalLampKnobDragOffset,
   dragOpticalLampKnobAtWorldPoint,
@@ -1182,6 +1198,23 @@ function computeLiveEquipmentReadout(
       isDigitalScale: true,
       interactionHint:
         'Bấm trực tiếp 3 công tắc đỏ trên thân đèn để bật/tắt Tia 1/2/3 • Kéo thân đèn để dời • Kéo vòng chia độ xung quanh để xoay 360°',
+    };
+  }
+  // Đợt 3.9 — Cổng quang điện.
+  if (arch === 'photogate') {
+    const tel = getPhotogateTelemetry(inst.instanceId);
+    const badge = !tel?.plugged
+      ? 'Cổng quang · Chưa cắm giắc'
+      : !tel.gatePowered
+        ? `Cổng quang · Đã cắm ổ ${tel.channel} — đồng hồ chưa có điện`
+        : tel.blocked
+          ? `Cổng quang · Ổ ${tel.channel} · Tia đang bị chắn`
+          : `Cổng quang · Ổ ${tel.channel} · Tia thông`;
+    return {
+      readoutBadge: badge,
+      isDigitalScale: true,
+      interactionHint:
+        'Kéo giắc DIN-5 vào ổ A/B ở mặt sau Đồng hồ đo thời gian hiện số • Kéo thanh chắn sáng qua khe để đo thời gian chắn tia',
     };
   }
   if (isOpticArchetype(arch)) {
@@ -4401,6 +4434,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
    * báo một lần mỗi lần chuyển trạng thái (tránh spam toast mỗi khung).
    */
   const scopeTautNotifiedRef = useRef<Set<string>>(new Set());
+  /**
+   * Đợt 3.9 — Cổng quang điện: nhớ MODE của từng đồng hồ để reset phiên
+   * đo khi người dùng đổi MODE giữa chừng; đồng hồ thời gian mô phỏng
+   * tích lũy (giây) để tính khoảng chắn tia.
+   */
+  const photogateTimerModeRef = useRef(new Map<string, DigitalTimerMode>());
+  const photogateSimTimeRef = useRef<number>(0);
   const neuralSynapseBeamGroupRef = useRef<THREE.Group | null>(null);
   const pouringStreamRef = useRef<THREE.Group | null>(null);
   const activePourAnimRef = useRef<{
@@ -8839,6 +8879,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           activeGizmoDrag !== null ||
           activePascalWeightDrag !== null ||
           activeDigitalTimerPlugDrag !== null ||
+          activePhotogateJackDrag !== null ||
           activeOpticalLampKnobDrag !== null ||
           activeRheostatDrag !== null ||
           pendingGrab !== null;
@@ -9853,6 +9894,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           if (activeDigitalTimerPlugDrag) {
             draggedInstanceIds.add(activeDigitalTimerPlugDrag.instanceId);
           }
+          // Đợt 3.9 — Kéo giắc cổng quang: cổng không bị vòng settle kéo về
+          // trong lúc kéo giắc (bài học đợt 3.6/3.7).
+          if (activePhotogateJackDrag) {
+            draggedInstanceIds.add(activePhotogateJackDrag.instanceId);
+          }
           if (activeOpticalLampKnobDrag) {
             draggedInstanceIds.add(activeOpticalLampKnobDrag.instanceId);
           }
@@ -10269,6 +10315,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           const robervalDockedObjects: RobervalDockedObjectEntry[] = [];
           const digitalTimerEntries: DigitalTimerWorldEntry[] = [];
           const powerOutletEntries: PowerOutletWorldEntry[] = [];
+          // Đợt 3.9 — Cổng quang điện (photogate) nối vào đồng hồ MC-964.
+          const photogateEntries: PhotogateWorldEntry[] = [];
           const opticalLampEntries: Array<{
             instance: SceneInstance;
             object: THREE.Object3D;
@@ -10320,6 +10368,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               robervalWeightBoxes.push({ instanceId: inst.instanceId, group: obj });
             } else if (arch === 'digital-timer-mc964' || arch === 'stopwatch') {
               digitalTimerEntries.push({
+                instanceId: inst.instanceId,
+                group: obj,
+                instance: inst,
+              });
+            } else if (arch === 'photogate') {
+              // Đợt 3.9 — Cổng quang điện (photogate).
+              photogateEntries.push({
                 instanceId: inst.instanceId,
                 group: obj,
                 instance: inst,
@@ -10500,6 +10555,52 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             )
           ) {
             needsMoreFrames = true;
+          }
+
+          // Đợt 3.9 — Cổng quang điện: chạy ngay sau stepDigitalTimerWorld
+          // (cổng gửi lệnh đếm cho đồng hồ qua callback).
+          if (photogateEntries.length > 0) {
+            photogateSimTimeRef.current += dt;
+            // Reset phiên đo khi MODE của đồng hồ đổi giữa chừng (phiên
+            // dở của chế độ cũ không còn đúng nữa).
+            for (const tEntry of digitalTimerEntries) {
+              const dtRt = getDigitalTimerRuntime(tEntry.group);
+              const prevMode = photogateTimerModeRef.current.get(
+                tEntry.instanceId,
+              );
+              if (dtRt && prevMode !== undefined && prevMode !== dtRt.mode) {
+                resetPhotogateSessionsForTimer(
+                  photogateEntries,
+                  tEntry.instanceId,
+                );
+              }
+              if (dtRt) {
+                photogateTimerModeRef.current.set(tEntry.instanceId, dtRt.mode);
+              }
+            }
+            const blockers = collectPhotogateBlockers();
+            if (
+              stepPhotogateWorld(
+                photogateEntries,
+                digitalTimerEntries,
+                blockers,
+                dt,
+                photogateSimTimeRef.current,
+                (timerInstanceId, patch: PhotogateTimerPatch) => {
+                  onUpdateInstanceStateRef.current?.(timerInstanceId, {
+                    timerRunning: patch.timerRunning,
+                    ...(patch.timerElapsedSec !== undefined
+                      ? { timerElapsedSec: patch.timerElapsedSec }
+                      : {}),
+                    ...(patch.timerNotice
+                      ? { timerNotice: patch.timerNotice }
+                      : {}),
+                  });
+                },
+              )
+            ) {
+              needsMoreFrames = true;
+            }
           }
 
           if (opticalLampEntries.length > 0) {
@@ -13394,6 +13495,101 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       nearSocketIndex: number;
     } | null = null;
 
+    // Đợt 3.9 — Kéo giắc DIN-5 của cổng quang điện (bắt chước phích AC
+    // của đồng hồ: kéo thả giắc vào ổ A/B ở mặt sau đồng hồ MC-964).
+    let activePhotogateJackDrag: {
+      instanceId: string;
+      pointerId: number;
+      startClientX: number;
+      startClientY: number;
+      planeY: number;
+      hasMoved: boolean;
+      nearTimerId: string | null;
+      nearSocket: 'A' | 'B' | null;
+    } | null = null;
+
+    // Đợt 3.9 — Ổ A/B nào đã có cổng quang cắm (khóa "timerId:channel"
+    // → gateInstanceId), để giắc của cổng khác không bắt dính nhầm.
+    const collectOccupiedPhotogateSockets = (): Map<string, string> => {
+      const occupied = new Map<string, string>();
+      for (const inst of instancesRef.current) {
+        if (!inst.visible) continue;
+        const asset = assetsMapRef.current.get(inst.assetId);
+        if (asset?.geometry.proceduralArchetype !== 'photogate') continue;
+        const obj = instanceObjectsRef.current.get(inst.instanceId);
+        const rt = getPhotogateRuntime(obj);
+        if (rt?.jackPlugged && rt.connectedTimerId && rt.channel) {
+          occupied.set(`${rt.connectedTimerId}:${rt.channel}`, inst.instanceId);
+        }
+      }
+      return occupied;
+    };
+
+    // Đợt 3.9 — Hộp bao thế giới của mọi vật có thể chắn tia hồng ngoại.
+    // Tính từ boundingBoxM trong catalog + transform của instance (KHÔNG
+    // dùng Box3.setFromObject: bóng tiếp xúc làm hộp bao phình to gấp
+    // 2,3 lần và gây chắn tia giả).
+    const collectPhotogateBlockers = (): PhotogateBlockerEntry[] => {
+      const out: PhotogateBlockerEntry[] = [];
+      for (const inst of instancesRef.current) {
+        if (!inst.visible) continue;
+        const asset = assetsMapRef.current.get(inst.assetId);
+        const arch = asset?.geometry.proceduralArchetype;
+        if (!arch || arch === 'photogate') continue;
+        const obj = instanceObjectsRef.current.get(inst.instanceId);
+        if (!obj) continue;
+        const bb = asset.geometry.boundingBoxM;
+        const hw = (bb.width ?? 0.1) / 2;
+        const hh = (bb.height ?? 0.1) / 2;
+        const hd = (bb.depth ?? 0.1) / 2;
+        const [px, py, pz] = inst.transform.positionM;
+        const rotY = inst.transform.rotationRad[1] ?? 0;
+        const cos = Math.cos(rotY);
+        const sin = Math.sin(rotY);
+        const ex = Math.abs(hw * cos) + Math.abs(hd * sin);
+        const ez = Math.abs(hw * sin) + Math.abs(hd * cos);
+        const cy = BENCH_SURFACE_Y + py + hh;
+        out.push({
+          instanceId: inst.instanceId,
+          min: new THREE.Vector3(px - ex, cy - hh, pz - ez),
+          max: new THREE.Vector3(px + ex, cy + hh, pz + ez),
+          widthM: blockerWidthForArchetype(arch as string),
+        });
+      }
+      return out;
+    };
+
+    // Đợt 3.9 — Đồng hồ đo thời gian hiện số đang có trong cảnh (để kéo
+    // giắc cổng quang tới ổ A/B của chúng).
+    const collectVisibleDigitalTimers = (): DigitalTimerWorldEntry[] => {
+      const list: DigitalTimerWorldEntry[] = [];
+      for (const inst of instancesRef.current) {
+        if (!inst.visible) continue;
+        const asset = assetsMapRef.current.get(inst.assetId);
+        const arch = asset?.geometry.proceduralArchetype;
+        if (arch !== 'digital-timer-mc964' && arch !== 'stopwatch') continue;
+        const obj = instanceObjectsRef.current.get(inst.instanceId);
+        if (!obj) continue;
+        list.push({ instanceId: inst.instanceId, group: obj, instance: inst });
+      }
+      return list;
+    };
+
+    // Đợt 3.9 — Cổng quang điện đang có trong cảnh (dùng khi reset phiên
+    // đo từ nút RESET của đồng hồ — gọi hiếm, không đi qua render loop).
+    const collectPhotogateEntries = (): PhotogateWorldEntry[] => {
+      const list: PhotogateWorldEntry[] = [];
+      for (const inst of instancesRef.current) {
+        if (!inst.visible) continue;
+        const asset = assetsMapRef.current.get(inst.assetId);
+        if (asset?.geometry.proceduralArchetype !== 'photogate') continue;
+        const obj = instanceObjectsRef.current.get(inst.instanceId);
+        if (!obj) continue;
+        list.push({ instanceId: inst.instanceId, group: obj, instance: inst });
+      }
+      return list;
+    };
+
     const collectVisiblePowerOutlets = (): PowerOutletWorldEntry[] => {
       const list: PowerOutletWorldEntry[] = [];
       for (const inst of instancesRef.current) {
@@ -13758,6 +13954,22 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         }
         clearAllPowerOutletHighlights(collectVisiblePowerOutlets());
         activeDigitalTimerPlugDrag = null;
+        orbit.enabled = true;
+        renderer.domElement.style.cursor = 'default';
+        setActiveDockHint(null);
+        requestRender();
+      }
+      // Đợt 3.9 — Hủy kéo giắc cổng quang giữa chừng (pointercancel/blur):
+      // giắc nằm lại tại chỗ, không kẹt trạng thái kéo.
+      if (activePhotogateJackDrag) {
+        const gateObj = instanceObjectsRef.current.get(
+          activePhotogateJackDrag.instanceId,
+        );
+        const gateRt = getPhotogateRuntime(gateObj);
+        if (gateRt) {
+          gateRt.jackDragging = false;
+        }
+        activePhotogateJackDrag = null;
         orbit.enabled = true;
         renderer.domElement.style.cursor = 'default';
         setActiveDockHint(null);
@@ -14207,6 +14419,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           | undefined;
         let detectedMomentWeightId: string | undefined;
         let detectedDigitalTimerAction: string | undefined;
+        let detectedPhotogateAction: 'dragJack' | undefined;
         let detectedPowerOutletAction: 'toggleMasterSwitch' | 'clickSocket' | undefined;
         let detectedPowerOutletSocketIdx: number | undefined;
         let detectedOpticalLampAction: 'dragKnob' | 'togglePower' | undefined;
@@ -14258,6 +14471,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
           if (curr.userData?.digitalTimerAction && !detectedDigitalTimerAction) {
             detectedDigitalTimerAction = curr.userData.digitalTimerAction as string;
+          }
+          // Đợt 3.9 — Giắc DIN-5 của cổng quang điện (kéo thả vào ổ A/B).
+          if (curr.userData?.photogateAction && !detectedPhotogateAction) {
+            detectedPhotogateAction = curr.userData.photogateAction as 'dragJack';
           }
           if (curr.userData?.powerOutletAction && !detectedPowerOutletAction) {
             detectedPowerOutletAction = curr.userData.powerOutletAction as
@@ -14656,6 +14873,55 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
           }
 
+          // Đợt 3.9 — Kéo giắc DIN-5 của cổng quang điện vào ổ A/B ở mặt
+          // sau Đồng hồ đo thời gian hiện số (bắt chước phích AC 2 chân
+          // của đồng hồ; đặt trước nhánh kéo thân thiết bị).
+          if (
+            detectedPhotogateAction === 'dragJack' &&
+            hitInst &&
+            hitAsset?.geometry.proceduralArchetype === 'photogate' &&
+            (e.pointerType === 'touch' || toolModeRef.current !== 'rotate')
+          ) {
+            const gateObj = instanceObjectsRef.current.get(hitInstId);
+            const gateRt = getPhotogateRuntime(gateObj);
+            if (gateObj && gateRt) {
+              if (selectedInstanceIdRef.current !== hitInstId) {
+                selectedInstanceIdRef.current = hitInstId;
+                onSelectInstanceRef.current(hitInstId);
+              }
+              const jackWorld = new THREE.Vector3();
+              gateRt.jackAnchor.getWorldPosition(jackWorld);
+              const planeY = Math.max(BENCH_SURFACE_Y + 0.018, jackWorld.y);
+              gateRt.jackDragging = true;
+              orbit.enabled = false;
+              activePhotogateJackDrag = {
+                instanceId: hitInstId,
+                pointerId: e.pointerId,
+                startClientX: e.clientX,
+                startClientY: e.clientY,
+                planeY,
+                hasMoved: false,
+                nearTimerId: gateRt.connectedTimerId,
+                nearSocket: gateRt.channel,
+              };
+              renderer.domElement.style.cursor = 'grabbing';
+              const hasTimer = instancesRef.current.some((i) => {
+                const a = assetsMapRef.current.get(i.assetId);
+                return (
+                  a?.geometry.proceduralArchetype === 'digital-timer-mc964' ||
+                  a?.geometry.proceduralArchetype === 'stopwatch'
+                );
+              });
+              setActiveDockHint(
+                hasTimer
+                  ? '🔌 Kéo giắc DIN-5 thả vào ổ A hoặc ổ B ở mặt sau Đồng hồ đo thời gian hiện số (hoặc nhấp để cắm/rút)!'
+                  : '⚠️ Chưa có Đồng hồ đo thời gian hiện số trên bàn — Hãy lấy "Đồng hồ đo thời gian hiện số" từ kho thiết bị!',
+              );
+              requestRender();
+              return;
+            }
+          }
+
           // Tương tác trực tiếp trên Đồng hồ đo thời gian hiện số & Ổ điện Điện Quang 220V (dongho.git — Hình 1.5 SGK KHTN):
           // - Kéo thả trực tiếp phích cắm 2 chân (`dragAcPlug`) nối dây nguồn mềm 30cm vào 1 trong 3 lỗ cắm ổ điện Điện Quang
           // - Click công tắc gạt (1) THANG ĐO, núm xoay (2) MODE, nút nhấn lò xo đỏ (3) RESET, công tắc nguồn đỏ (4) POWER, hoặc 3 giắc 5 chân (5) A/B/C
@@ -14768,6 +15034,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     timerActivePart: '3',
                     timerNotice: nextNotice,
                   });
+                  // Đợt 3.9 — RESET đồng hồ thì hủy phiên đo dở của cổng quang.
+                  resetPhotogateSessionsForTimer(
+                    collectPhotogateEntries(),
+                    hitInstId,
+                  );
                   onNotifyRef.current(`⏱️ ${nextNotice}`, 'success');
                 }
                 requestRender();
@@ -15848,6 +16119,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         activeRobervalDrag ||
         activeMomentDrag ||
         activeDigitalTimerPlugDrag ||
+        activePhotogateJackDrag ||
         activeOpticalLampKnobDrag ||
         activeDynStbDrag ||
         activeSupportDrag ||
@@ -15889,6 +16161,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           activeRobervalDrag ||
           activeMomentDrag ||
           activeDigitalTimerPlugDrag ||
+          activePhotogateJackDrag ||
           activeOpticalLampKnobDrag ||
           activeDynStbDrag ||
           activeLaserOpticsDrag ||
@@ -16421,6 +16694,64 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             } else {
               setActiveDockHint(
                 '🔌 Kéo phích cắm lại gần 1 trong 3 lỗ cắm trên Ổ điện 3 lỗ 220V để cắm điện, hoặc thả ra ngoài để rút điện',
+              );
+            }
+          }
+          requestRender();
+          return;
+        }
+      }
+
+      // Đợt 3.9 — Kéo giắc DIN-5 của cổng quang điện vào ổ A/B ở mặt sau
+      // Đồng hồ đo thời gian hiện số (bắt chước phích AC 2 chân ở trên).
+      if (activePhotogateJackDrag) {
+        const gateObj = instanceObjectsRef.current.get(
+          activePhotogateJackDrag.instanceId,
+        );
+        if (gateObj) {
+          raycaster.setFromCamera(mouseNdc, camera);
+          const movePx = Math.hypot(
+            e.clientX - activePhotogateJackDrag.startClientX,
+            e.clientY - activePhotogateJackDrag.startClientY,
+          );
+          if (movePx >= 5) {
+            activePhotogateJackDrag.hasMoved = true;
+            setHoveredEquipment(null);
+          }
+
+          _elevatedRayPlane.constant = -activePhotogateJackDrag.planeY;
+          if (raycaster.ray.intersectPlane(_elevatedRayPlane, _elevatedIntersect)) {
+            const timers = collectVisibleDigitalTimers();
+            const occMap = collectOccupiedPhotogateSockets();
+            const { nearTimerId, nearSocket } =
+              dragPhotogateJackAtWorldPoint(
+                gateObj,
+                _elevatedIntersect,
+                timers,
+                occMap,
+                activePhotogateJackDrag.instanceId,
+              );
+            if (
+              nearTimerId !== activePhotogateJackDrag.nearTimerId ||
+              nearSocket !== activePhotogateJackDrag.nearSocket
+            ) {
+              if (nearTimerId && nearSocket) {
+                labSoundEngine.play('dock-hover-snap', 0.7);
+              }
+              activePhotogateJackDrag.nearTimerId = nearTimerId;
+              activePhotogateJackDrag.nearSocket = nearSocket;
+            }
+            if (nearTimerId && nearSocket) {
+              setActiveDockHint(
+                `⚡ Thả chuột để cắm giắc DIN-5 vào ổ ${nearSocket} của Đồng hồ đo thời gian hiện số!`,
+              );
+            } else if (timers.length === 0) {
+              setActiveDockHint(
+                '⚠️ Chưa có Đồng hồ đo thời gian hiện số trên bàn — Hãy lấy "Đồng hồ đo thời gian hiện số" từ kho thiết bị!',
+              );
+            } else {
+              setActiveDockHint(
+                '🔌 Kéo giắc DIN-5 lại gần ổ A hoặc ổ B ở mặt sau đồng hồ để cắm, hoặc thả ra ngoài để rút giắc',
               );
             }
           }
@@ -18587,6 +18918,85 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             `🔌 ${nextNotice}`,
             nextPlugged ? 'success' : 'info',
           );
+        }
+        updateProjectedOverlays();
+        requestRender();
+        return;
+      }
+
+      // Đợt 3.9 — Kết thúc kéo giắc DIN-5 của cổng quang điện vào ổ A/B
+      // ở mặt sau Đồng hồ đo thời gian hiện số (bắt chước phích AC 2 chân).
+      if (activePhotogateJackDrag) {
+        const finishedJack = activePhotogateJackDrag;
+        activePhotogateJackDrag = null;
+        orbit.enabled = true;
+        renderer.domElement.style.cursor = 'grab';
+        setActiveDockHint(null);
+
+        const gateObj = instanceObjectsRef.current.get(finishedJack.instanceId);
+        const gateRt = getPhotogateRuntime(gateObj);
+        if (gateObj && gateRt) {
+          gateRt.jackDragging = false;
+          const timers = collectVisibleDigitalTimers();
+          const occMap = collectOccupiedPhotogateSockets();
+          const jackWorld = new THREE.Vector3();
+          gateRt.jackAnchor.getWorldPosition(jackWorld);
+
+          if (!finishedJack.hasMoved) {
+            // Nhấp (không kéo): đang cắm thì rút, chưa cắm thì thử cắm
+            // vào ổ trống gần nhất.
+            if (gateRt.jackPlugged) {
+              const prevChannel = gateRt.channel;
+              unplugPhotogateJack(gateObj);
+              donghoSoundEngine.playAcPlug(false);
+              onNotifyRef.current(
+                `🔌 Đã rút giắc cổng quang khỏi ổ ${prevChannel ?? ''} của đồng hồ.`,
+                'info',
+              );
+            } else {
+              const res = releasePhotogateJack(
+                gateObj,
+                jackWorld,
+                timers,
+                occMap,
+                finishedJack.instanceId,
+              );
+              if (res.plugged) {
+                donghoSoundEngine.playAcPlug(true);
+                onNotifyRef.current(
+                  `🔌 Đã cắm giắc cổng quang vào ổ ${res.channel} của Đồng hồ đo thời gian hiện số — Bật nguồn đồng hồ để đo.`,
+                  'success',
+                );
+              } else {
+                onNotifyRef.current(
+                  '⚠️ Giắc chưa kề ổ A/B nào còn trống — Hãy kéo giắc lại gần ổ A hoặc ổ B ở mặt sau đồng hồ.',
+                  'warning',
+                );
+              }
+            }
+          } else {
+            const wasPlugged = gateRt.jackPlugged;
+            const res = releasePhotogateJack(
+              gateObj,
+              jackWorld,
+              timers,
+              occMap,
+              finishedJack.instanceId,
+            );
+            if (res.plugged) {
+              donghoSoundEngine.playAcPlug(true);
+              onNotifyRef.current(
+                `🔌 Đã cắm giắc cổng quang vào ổ ${res.channel} của Đồng hồ đo thời gian hiện số — Bật nguồn đồng hồ để đo.`,
+                'success',
+              );
+            } else if (wasPlugged) {
+              donghoSoundEngine.playAcPlug(false);
+              onNotifyRef.current(
+                '🔌 Đã rút giắc cổng quang khỏi đồng hồ.',
+                'info',
+              );
+            }
+          }
         }
         updateProjectedOverlays();
         requestRender();
@@ -26867,6 +27277,33 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                             triggerDigitalTimerResetSpring(dtObj);
                             requestRenderRef.current();
                           }}
+                          onTimerReset={(timerId) => {
+                            // Đợt 3.9 — RESET đồng hồ thì hủy phiên đo dở
+                            // của cổng quang đang nối vào đồng hồ này.
+                            // (collectPhotogateEntries chỉ có trong scope
+                            // effect nên dựng entries tại chỗ từ instances.)
+                            const gateEntries: PhotogateWorldEntry[] = [];
+                            for (const inst of instances) {
+                              if (!inst.visible) continue;
+                              const asset = assetsMap.get(inst.assetId);
+                              if (
+                                asset?.geometry.proceduralArchetype !==
+                                'photogate'
+                              )
+                                continue;
+                              const obj = instanceObjectsRef.current.get(
+                                inst.instanceId,
+                              );
+                              if (obj) {
+                                gateEntries.push({
+                                  instanceId: inst.instanceId,
+                                  group: obj,
+                                  instance: inst,
+                                });
+                              }
+                            }
+                            resetPhotogateSessionsForTimer(gateEntries, timerId);
+                          }}
                           onFocusFace={(face) => {
                             const dtObj = instanceObjectsRef.current.get(
                               activeInstance.instanceId,
@@ -26897,6 +27334,63 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                             orb.update();
                             updateProjectedOverlays();
                             requestRenderRef.current();
+                          }}
+                        />
+                      );
+                    })()}
+
+                  {/* Đợt 3.9 — Bảng điều khiển cổng quang điện. */}
+                  {activeAsset.geometry.proceduralArchetype === 'photogate' &&
+                    (() => {
+                      const tel = getPhotogateTelemetry(
+                        activeInstance.instanceId,
+                      );
+                      const timerInstance = tel?.connectedTimerId
+                        ? (instances.find(
+                            (i) => i.instanceId === tel.connectedTimerId,
+                          ) ?? null)
+                        : null;
+                      const connectedOutletInst =
+                        timerInstance?.instanceState.timerConnectedOutletId
+                          ? (instances.find(
+                              (o) =>
+                                o.instanceId ===
+                                timerInstance.instanceState
+                                  .timerConnectedOutletId,
+                            ) ?? null)
+                          : null;
+                      const connectedOutletPowered = connectedOutletInst
+                        ? connectedOutletInst.instanceState.outletPowerOn !==
+                          false
+                        : false;
+                      return (
+                        <PhotogateControls
+                          instance={activeInstance}
+                          telemetry={tel}
+                          timerInstance={timerInstance}
+                          connectedOutletPowered={connectedOutletPowered}
+                          onToggleShowBeam={() => {
+                            const gateObj = instanceObjectsRef.current.get(
+                              activeInstance.instanceId,
+                            );
+                            const gateRt = getPhotogateRuntime(gateObj);
+                            if (gateRt) {
+                              gateRt.showBeam = !gateRt.showBeam;
+                              requestRenderRef.current();
+                            }
+                          }}
+                          onUnplugJack={() => {
+                            const gateObj = instanceObjectsRef.current.get(
+                              activeInstance.instanceId,
+                            );
+                            if (gateObj) {
+                              unplugPhotogateJack(gateObj);
+                              onNotify(
+                                '🔌 Đã rút giắc cổng quang khỏi đồng hồ.',
+                                'info',
+                              );
+                              requestRenderRef.current();
+                            }
                           }}
                         />
                       );

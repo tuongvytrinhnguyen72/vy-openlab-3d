@@ -165,6 +165,8 @@ export type ProceduralArchetype =
   | 'roberval-mystery-weight'
   | 'digital-timer-mc964'
   | 'ac-power-strip-220v'
+  | 'photogate'
+  | 'photogate-flag-card'
   | 'optical-beam-lamp'
   | 'spring-dynamometer-stb-1n'
   | 'spring-dynamometer-stb-2-5n'
@@ -208,7 +210,7 @@ export interface QuantityValue {
  */
 export interface GeometryNodeSpec {
   nodeName: string;
-  role: 'root' | 'body' | 'scale_display' | 'scale_marks' | 'liquid_surface' | 'plunger' | 'handle' | 'measurement_anchor' | 'lens_element';
+  role: 'root' | 'body' | 'scale_display' | 'scale_marks' | 'liquid_surface' | 'plunger' | 'handle' | 'measurement_anchor' | 'lens_element' | 'sensor' | 'indicator' | 'connector';
   description: string;
 }
 
@@ -251,6 +253,12 @@ export interface ScientificMetadata {
   density?: QuantityValue;
   capacity?: QuantityValue;
   focalLength?: QuantityValue;
+  /** Khe hở giữa hai nhánh khung chữ U của cổng quang điện. */
+  beamGap?: QuantityValue;
+  /** Chiều cao tia hồng ngoại so với mặt bàn khi cổng đứng trên đế. */
+  beamHeight?: QuantityValue;
+  /** Bề rộng chắn sáng của thanh chắn sáng (dùng tính v = d / t). */
+  blockingWidth?: QuantityValue;
   temperatureRating?: QuantityValue;
   thermalResistance?: QuantityValue;
   internalCavity?: {
@@ -276,6 +284,7 @@ export interface MeasurementMetadata {
     | 'pressure'
     | 'magnetic-flux'
     | 'frequency'
+    | 'time'
     | 'none';
   rangeMin?: QuantityValue;
   rangeMax?: QuantityValue;

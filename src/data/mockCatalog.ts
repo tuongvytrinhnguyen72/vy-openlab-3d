@@ -7466,6 +7466,196 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
+    "assetId": "OL3D-EQP-PHG-0001",
+    "slug": "cong-quang-dien-photogate",
+    "name": {
+      "vi": "Cổng quang điện (Photogate — dùng với Đồng hồ đo thời gian hiện số)",
+      "en": "Photogate (Light Gate for Digital Timer MC964)"
+    },
+    "kind": "equipment",
+    "subject": "physics",
+    "category": "measuring-instrument",
+    "categoryIds": ["measuring-instrument", "electrical-equipment"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L4",
+    "tags": [
+      "cong-quang-dien",
+      "photogate",
+      "cong-sang",
+      "dong-ho-do-thoi-gian-hien-so",
+      "mc964",
+      "tia-hong-ngoai",
+      "do-chu-ky",
+      "do-van-toc",
+      "con-lac-don",
+      "roi-tu-do",
+      "vat-li-10",
+      "vat-li-12"
+    ],
+    "summary": "Cổng quang điện khung chữ U: một nhánh phát tia hồng ngoại, nhánh đối diện thu tia; vật đi qua khe 5 cm chắn tia thì cổng gửi tín hiệu sang Đồng hồ đo thời gian hiện số MC-964 qua giắc DIN-5 cắm vào ổ A hoặc ổ B ở mặt sau đồng hồ. Kéo giắc DIN-5 vào ổ A/B để nối dây; LED trên đỉnh cổng báo xanh khi tia thông, đỏ khi tia bị chắn. Dùng đo thời gian chắn tia (chế độ A/B), tổng thời gian hai cổng (A+B), thời gian vật đi từ cổng A đến cổng B (A↔B) và chu kỳ con lắc (chế độ T — quả lắc chắn tia 2 lần mỗi chu kỳ nên T = 2 × số đo).",
+    "textbookRef": {
+      "bookTitle": "Vật lí 10 / Vật lí 12 (Kết nối tri thức với cuộc sống)",
+      "chapter": "Đo tốc độ / Dao động điều hòa",
+      "lesson": "Bài 6: Thực hành đo tốc độ của vật chuyển động & Bài 1: Thực hành đo chu kỳ con lắc đơn",
+      "figureRef": "Hình 2b — Cổng quang điện và đồng hồ đo thời gian hiện số",
+      "standardFunction": "Phát hiện vật chắn tia hồng ngoại và gửi tín hiệu bắt đầu/dừng đếm về đồng hồ đo thời gian hiện số; đo chính xác tới 0,001 s.",
+      "usageGuidelines": "1. Đặt cổng quang điện lên bàn gần đồng hồ đo thời gian hiện số. 2. Kéo giắc DIN-5 (5 chân) của cổng vào ổ A hoặc ổ B ở mặt sau đồng hồ. 3. Cắm điện và bật công tắc POWER của đồng hồ (cổng lấy nguồn từ chính ổ A/B). 4. Chọn chế độ MODE trên đồng hồ (A, B, A+B, A↔B, T) rồi nhấn RESET về 0. 5. Cho vật đi qua khe: thanh chắn sáng, quả lắc con lắc hoặc viên bi thép.",
+      "safetyNote": "Tia hồng ngoại không nhìn thấy bằng mắt thường — không nhìn trực tiếp vào đầu phát ở cự ly gần. Cổng chỉ hoạt động khi đồng hồ đã có điện."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/photogate@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "photogate",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.16, "height": 0.115, "depth": 0.08 },
+      "dimensions": {
+        "height": { "value": 115, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 160, "unit": "mm", "status": "verified" },
+        "depth": { "value": 80, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 900,
+      "materialCount": 6,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Cổng quang điện khung chữ U" },
+        { "nodeName": "emitter", "role": "sensor", "description": "Đầu phát tia hồng ngoại (nhánh trái)" },
+        { "nodeName": "receiver", "role": "sensor", "description": "Đầu thu quang (nhánh phải)" },
+        { "nodeName": "status_led", "role": "indicator", "description": "LED trạng thái: xanh = tia thông, đỏ = tia bị chắn" },
+        { "nodeName": "din5_jack", "role": "connector", "description": "Giắc cắm DIN-5 (5 chân) nối vào ổ A/B của đồng hồ" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Khung nhựa ABS đen · Đầu phát hồng ngoại · Đầu thu quang", "status": "verified" },
+      "beamGap": { "value": 50, "unit": "mm", "status": "verified" },
+      "beamHeight": { "value": 100, "unit": "mm", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": true,
+      "measuredQuantity": "time",
+      "rangeMin": { "value": 0.001, "unit": "s", "status": "verified" },
+      "rangeMax": { "value": 99.99, "unit": "s", "status": "verified" },
+      "leastCount": { "value": 0.001, "unit": "s", "status": "verified" },
+      "zeroOffsetSupported": true,
+      "referenceStandard": "Đồng hồ đo thời gian hiện số MC-964 (thang 9,999 s / 99,99 s)"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" },
+      { "id": "readScale", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Vật lí & Đo Lường KHTN",
+      "authorRole": "Giáo viên Vật lí",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-PHG-0002",
+    "slug": "thanh-chan-sang-photogate",
+    "name": {
+      "vi": "Thanh chắn sáng (dùng với cổng quang điện)",
+      "en": "Light-Blocking Flag Card (for Photogate)"
+    },
+    "kind": "equipment",
+    "subject": "physics",
+    "category": "measuring-instrument",
+    "categoryIds": ["measuring-instrument"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L2",
+    "tags": [
+      "thanh-chan-sang",
+      "photogate",
+      "cong-quang-dien",
+      "co-chan-sang",
+      "do-van-toc",
+      "roi-tu-do",
+      "vat-li-10"
+    ],
+    "summary": "Thanh chắn sáng bằng nhựa đen, bề rộng chắn sáng đúng 5 cm, có tay cầm — kéo qua khe cổng quang điện để đo thời gian chắn tia t và tính vận tốc tức thời v = d / t (d = 5 cm). Dùng cho thí nghiệm rơi tự do (thả thanh qua khe) và đo vận tốc xe lăn / vật trượt.",
+    "textbookRef": {
+      "bookTitle": "Vật lí 10 (Kết nối tri thức với cuộc sống)",
+      "chapter": "Đo tốc độ",
+      "lesson": "Bài 6: Thực hành đo tốc độ của vật chuyển động",
+      "standardFunction": "Chắn tia hồng ngoại của cổng quang điện trong một khoảng thời gian xác định; bề rộng 5 cm đã biết nên tính được vận tốc tức thời v = d / t.",
+      "usageGuidelines": "1. Đặt cổng quang điện và đồng hồ ở chế độ A. 2. Kéo thanh chắn sáng qua khe cổng (hoặc thả rơi tự do qua khe). 3. Đọc thời gian chắn t trên đồng hồ, tính v = 5 cm / t.",
+      "safetyNote": "Thả thanh chắn sáng từ độ cao vừa phải, tránh để rơi vào chân hoặc làm vỡ dụng cụ thủy tinh trên bàn."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/photogate-flag-card@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "photogate-flag-card",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.05, "height": 0.08, "depth": 0.002 },
+      "dimensions": {
+        "height": { "value": 80, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 50, "unit": "mm", "status": "verified" },
+        "depth": { "value": 2, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 60,
+      "materialCount": 3,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Thanh chắn sáng 5 cm × 6 cm, dày 2 mm, có tay cầm" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Nhựa đen mờ", "status": "verified" },
+      "blockingWidth": { "value": 50, "unit": "mm", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Bề rộng chắn sáng 5 cm (dùng tính v = d / t)"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Vật lí & Đo Lường KHTN",
+      "authorRole": "Giáo viên Vật lí",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
     "assetId": "OL3D-EQP-PWR-220V",
     "slug": "o-dien-3-lo-220v-dien-quang",
     "name": {

@@ -62,6 +62,10 @@ import {
   syncPowerOutletFromInstanceState,
 } from './DigitalTimer3D';
 import {
+  buildPhotogateFlagCardModel,
+  buildPhotogateModel,
+} from './Photogate3D';
+import {
   buildOpticalBeamLampModel,
   syncOpticalBeamLampFromInstanceState,
 } from './OpticalBeamLamp3D';
@@ -4066,6 +4070,20 @@ export function buildProceduralEquipmentGroup(
     case 'digital-timer-mc964':
     case 'stopwatch': {
       root.add(buildDigitalTimerMc964Model(isSoftwareGl));
+      break;
+    }
+
+    // Cổng quang điện (đợt 3.9): khung chữ U + giắc DIN-5 kéo thả vào
+    // ổ A/B của đồng hồ; thanh chắn sáng 5 cm đi kèm để đo v = d / t.
+    case 'photogate': {
+      addContactShadow(root, 0.08, 0.04);
+      root.add(buildPhotogateModel(isSoftwareGl));
+      break;
+    }
+
+    case 'photogate-flag-card': {
+      addContactShadow(root, 0.025, 0.01);
+      root.add(buildPhotogateFlagCardModel());
       break;
     }
 

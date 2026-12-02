@@ -39,6 +39,8 @@ export interface DigitalTimerControlsProps {
   onSpawnOutlet?: () => void;
   onFocusFace?: (face: 'front' | 'back') => void;
   onTriggerResetSpring?: () => void;
+  /** Đợt 3.9 — Báo cho phía ngoài khi RESET thành công (để hủy phiên đo dở của cổng quang). */
+  onTimerReset?: (timerInstanceId: string) => void;
 }
 
 const PART_IDS: PartId[] = ['1', '2', '3', '4', '5'];
@@ -52,6 +54,7 @@ export const DigitalTimerControls: React.FC<DigitalTimerControlsProps> = ({
   onSpawnOutlet,
   onFocusFace,
   onTriggerResetSpring,
+  onTimerReset,
 }) => {
   const st = instance.instanceState || {};
   const acPlugged = Boolean(st.timerAcPlugged);
@@ -158,6 +161,8 @@ export const DigitalTimerControls: React.FC<DigitalTimerControlsProps> = ({
       timerNotice:
         'Đã nhấn nút (3) RESET — Đưa giá trị hiển thị trên mặt đồng hồ về 0.000 s.',
     });
+    // Đợt 3.9 — RESET đồng hồ thì hủy phiên đo dở của cổng quang.
+    onTimerReset?.(instance.instanceId);
   };
 
   const handleToggleRunning = () => {
