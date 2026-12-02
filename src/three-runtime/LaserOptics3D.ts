@@ -4,6 +4,7 @@ import { BENCH_SURFACE_Y } from './LabEnvironmentEngine';
 import {
   createLaserDevice,
   createOpticDevice,
+  setOpticLensCracked,
   type LaserDeviceRig,
   type OpticDeviceRig,
 } from './laser/meshes';
@@ -482,6 +483,20 @@ function rebuildWorldRaysAndGuides(
   rt.guidesGroup.clear();
 }
 
+/**
+ * Thấu kính đã nứt do để quá lâu trong vùng tiêu điểm của tia laser.
+ * Panel điều khiển (LaserOpticsControls) đánh dấu qua markOpticLensCracked()
+ * khi tích lũy đủ 3 giây trong vùng nguy hiểm; vòng lặp render áp trạng thái
+ * đó lên mặt kính 3D qua setOpticLensCracked(). Vết nứt không tự lành —
+ * chỉ nút "Đặt lại" trong panel mới xóa (gọi markOpticLensCracked(id, false)).
+ */
+const crackedOpticInstanceIds = new Set<string>();
+
+export function markOpticLensCracked(instanceId: string, cracked: boolean): void {
+  if (cracked) crackedOpticInstanceIds.add(instanceId);
+  else crackedOpticInstanceIds.delete(instanceId);
+}
+
 export function stepLaserOpticsWorld(
   worldRaysRoot: THREE.Group,
   laserEntries: Array<{ instance: SceneInstance; object: THREE.Object3D }>,
@@ -607,6 +622,13 @@ export function stepLaserOpticsWorld(
         opticSim,
         interactionMode: oRt.interactionMode,
       });
+    }
+    // Vết nứt thấu kính (đợt sửa 2, việc 5): áp trạng thái nứt đã đánh dấu
+    // lên mặt kính 3D; chỉ vẽ lại khi trạng thái vừa đổi.
+    const cracked = crackedOpticInstanceIds.has(instance.instanceId);
+    if ((oRt.rig.crackMeshes[0]?.visible ?? false) !== cracked) {
+      setOpticLensCracked(oRt.rig, cracked);
+      needsRender = true;
     }
   }
 

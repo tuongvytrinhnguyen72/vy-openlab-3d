@@ -327,6 +327,11 @@ export function createEngineAssembly(materials: SceneMaterials): EngineAssembly 
   rootGroup.add(hitProxy);
 
   let crankAngle = 0;
+  // Tốc độ quay trục khuỷu được làm mượt: damp về tốc độ mục tiêu theo rpm để
+  // pit-tông / tia lửa / ngọn lửa không giật khi kéo RPM hay bấm Phát/Tạm dừng
+  // (dừng thì quay chậm dần rồi mới đứng hẳn). Thứ tự đánh lửa 1-3-4-2 và mọi
+  // pha chu trình giữ nguyên, chỉ tốc độ góc được làm mượt.
+  let currentCrankSpeed = 0;
   const crankRadius = 0.042;
   const pistonBaseY = 0.15;
   const _flameRich = new THREE.Color(0xff5e00); // Deep smoky orange-amber (Thiếu O2 - Nhiều CO)
@@ -334,11 +339,15 @@ export function createEngineAssembly(materials: SceneMaterials): EngineAssembly 
   const _flameMid = new THREE.Color(0xfbbf24);
 
   function update(dt: number, isPlaying: boolean, rpm: number, oxygenLevel: number): void {
-    if (isPlaying) {
-      // Visual angular speed scaled cleanly so students can follow every piston stroke & spark flash clearly
-      const visualRadPerSec = 3.2 + ((rpm - 1000) / 3500) * 11.5;
-      crankAngle = (crankAngle + dt * visualRadPerSec) % (Math.PI * 4);
-    }
+    // Visual angular speed scaled cleanly so students can follow every piston stroke & spark flash clearly
+    const targetCrankSpeed = isPlaying ? 3.2 + ((rpm - 1000) / 3500) * 11.5 : 0;
+    currentCrankSpeed = THREE.MathUtils.damp(
+      currentCrankSpeed,
+      targetCrankSpeed,
+      3.0,
+      Math.max(dt, 0)
+    );
+    crankAngle = (crankAngle + Math.max(dt, 0) * currentCrankSpeed) % (Math.PI * 4);
 
     crankGroup.rotation.x = crankAngle;
     mainPulley.rotation.x = crankAngle;
@@ -405,6 +414,7 @@ export function createEngineAssembly(materials: SceneMaterials): EngineAssembly 
 
   function reset(): void {
     crankAngle = 0;
+    currentCrankSpeed = 0;
     update(0, false, 1600, 30);
   }
 

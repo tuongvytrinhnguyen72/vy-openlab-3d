@@ -11,6 +11,7 @@ import type {
   SimulationResult,
   Vec2,
 } from './types';
+import { computeLensFocusDanger } from './focusDanger';
 
 export const TABLE_HALF_W = 22.0; // X: -22 to +22 cm
 export const TABLE_HALF_D = 14.0; // Z: -14 to +14 cm
@@ -1336,5 +1337,8 @@ export function simulateOpticsWorld(
     focusMarkers,
     perOptic,
     anyBeamHitOptic,
+    // Cảnh báo thấu kính nằm trong vùng tiêu điểm thật / quá sát đèn laser
+    // (chỉ có giá trị khi laser đang bật và tia thật sự chiếu trúng thấu kính).
+    focusDanger: computeLensFocusDanger(lasers, optics),
   };
 }

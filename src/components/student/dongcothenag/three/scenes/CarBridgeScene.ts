@@ -527,6 +527,17 @@ export function createCarBridgeScene(maxAnisotropy: number): SceneController {
   const annotations = new PhysicsAnnotations();
   group.add(annotations.group);
 
+  // Vận tốc mượt (đơn vị thế giới/giây) của hai xe: mỗi khung hình damp về vận tốc
+  // mục tiêu thay vì gán thẳng params.v — xe tăng/giảm tốc dần, không giật khi kéo
+  // thanh trượt vận tốc, bấm Phát/Tạm dừng hay khi fps tụt. Khởi đầu 0 để xe
+  // tăng tốc dần từ lúc mở cảnh. Bánh xe vẫn quay khớp đúng quãng đường đã đi
+  // (góc quay = quãng đường / bán kính bánh) nên không bị trượt.
+  const SPEED_DAMP_LAMBDA = 2.2;
+  let currentCrvSpeed = 0;
+  let currentViosSpeed = 0;
+  // Cao độ cầu ở lần dựng hình học gần nhất (xem updateBridgeGeometry).
+  let lastBuiltDeckY = Number.NaN;
+
   // Dynamic smooth bridge elevation state
   let currentDeckY = 5.4;
   const heightLabelPos = new THREE.Vector3();
@@ -534,6 +545,13 @@ export function createCarBridgeScene(maxAnisotropy: number): SceneController {
 
   const updateBridgeGeometry = (deckY: number) => {
     deckGroup.position.y = deckY;
+
+    // Bỏ qua việc dựng lại 112 dây văng + chân tháp khi cao độ cầu gần như không
+    // đổi (dưới 0,4 mm): hình học là hàm thuần của deckY nên ma trận không khác
+    // gì, mà việc tính lại mỗi khung hình tốn CPU, kéo tụt fps và làm xe giật
+    // theo từng khung hình. Lần đầu lastBuiltDeckY là NaN nên vẫn dựng đủ.
+    if (Math.abs(deckY - lastBuiltDeckY) < 0.0004) return;
+    lastBuiltDeckY = deckY;
 
     // 1. Move upper inverted-Y pylons cleanly with the deck
     for (const upper of upperPylonGroups) {
@@ -603,9 +621,16 @@ export function createCarBridgeScene(maxAnisotropy: number): SceneController {
       isPlaying: boolean,
       showAnnotations: boolean
     ): LabelAnchors => {
+      // Chặn dt để xe không nhảy cóc khi tab chạy nền lâu rồi quay lại, hay khi
+      // một khung hình bị lag: mỗi bước tích phân tối đa 0,05 s, phần thời gian
+      // thừa bị bỏ (xe chạy chậm hơn thực tế một chút trong nhịp lag đó thay vì
+      // nhảy vọt). PhysicsViewport cũng đã clamp dt ở 0,05 s; đây là lớp chặn
+      // phòng thủ ngay trong scene.
+      const stepDt = THREE.MathUtils.clamp(dt, 0, 0.05);
+
       // Smoothly map h (5m..60m) to visual bridge height (2.6..10.4 world units)
       const targetDeckY = THREE.MathUtils.mapLinear(params.h, 5, 60, 2.6, 10.4);
-      currentDeckY = THREE.MathUtils.damp(currentDeckY, targetDeckY, 6.2, dt);
+      currentDeckY = THREE.MathUtils.damp(currentDeckY, targetDeckY, 6.2, stepDt);
       updateBridgeGeometry(currentDeckY);
 
       // Apply manual red-car position scrub immediately (works both while playing & paused)
@@ -615,13 +640,35 @@ export function createCarBridgeScene(maxAnisotropy: number): SceneController {
         lastPosRev = params.positionRev;
       }
 
+      // Vận tốc mục tiêu từ thanh trượt; khi Tạm dừng mục tiêu = 0 để xe giảm tốc
+      // dần rồi dừng hẳn thay vì đứng khựng trong một khung hình. Damp theo
+      // stepDt nên độ mượt không phụ thuộc fps (tốc độ hội tụ ~ e^(-2,2·t)).
+      const targetCrvSpeed = isPlaying ? params.v * 0.58 : 0;
+      currentCrvSpeed = THREE.MathUtils.damp(
+        currentCrvSpeed,
+        targetCrvSpeed,
+        SPEED_DAMP_LAMBDA,
+        stepDt
+      );
+      const targetViosSpeed = isPlaying ? (params.vOpposite ?? 16) * 0.58 : 0;
+      currentViosSpeed = THREE.MathUtils.damp(
+        currentViosSpeed,
+        targetViosSpeed,
+        SPEED_DAMP_LAMBDA,
+        stepDt
+      );
+
       if (isPlaying) {
         water.update(elapsed);
+      }
 
-        // REAL CAR MOTION: The Honda CR-V actually drives forward along the stationary bridge!
-        // Visual travel speed scales cleanly with v (1 world unit ≈ 1.4m for comfortable observation)
-        const travelSpeed = params.v * 0.58;
-        const dx = travelSpeed * dt;
+      // REAL CAR MOTION: The Honda CR-V actually drives forward along the stationary bridge!
+      // Visual travel speed scales cleanly with v (1 world unit ≈ 1.4m for comfortable observation)
+      // Xe lăn bánh theo vận tốc MƯỢT (không phải vận tốc mục tiêu thô): quãng đường
+      // mỗi khung hình dx = v_mượt · stepDt, nên khi tăng/giảm tốc xe không giật,
+      // và khi Tạm dừng xe còn đà trớn rồi dừng hẳn.
+      if (Math.abs(currentCrvSpeed) > 0.005) {
+        const dx = currentCrvSpeed * stepDt;
         carX += dx;
         if (carX > maxCarX) {
           carX = minCarX;
@@ -633,16 +680,20 @@ export function createCarBridgeScene(maxAnisotropy: number): SceneController {
         for (const w of wheels) {
           w.rotation.z -= wheelSpin;
         }
+      }
 
-        // Subtle realistic suspension micro-bounce while driving
-        const vibe =
-          params.v > 0.5 ? Math.sin(elapsed * 20) * 0.012 * Math.min(1, params.v / 25) : 0;
-        carBody.position.y = vibe;
+      // Subtle realistic suspension micro-bounce while driving (biên độ theo vận
+      // tốc mượt nên rung cũng tắt dần cùng xe thay vì tắt đột ngột ở v = 0,5).
+      const smoothCrvV = currentCrvSpeed / 0.58;
+      const vibe =
+        smoothCrvV > 0.5
+          ? Math.sin(elapsed * 20) * 0.012 * Math.min(1, smoothCrvV / 25)
+          : 0;
+      carBody.position.y = vibe;
 
-        // ONCOMING SILVER TOYOTA VIOS: Cruises in opposite lane (-X) at user-adjustable speed
-        const viosVelocity = params.vOpposite ?? 16;
-        const viosSpeed = viosVelocity * 0.58;
-        const viosDist = viosSpeed * dt;
+      // ONCOMING SILVER TOYOTA VIOS: Cruises in opposite lane (-X) at user-adjustable speed
+      if (Math.abs(currentViosSpeed) > 0.005) {
+        const viosDist = currentViosSpeed * stepDt;
         viosX -= viosDist;
         if (viosX < minCarX) {
           viosX = maxCarX;
@@ -653,11 +704,12 @@ export function createCarBridgeScene(maxAnisotropy: number): SceneController {
         for (const vw of viosWheels) {
           vw.rotation.z -= viosWheelSpin;
         }
-        viosBody.position.y =
-          viosVelocity > 0.5
-            ? Math.sin(elapsed * 22 + 1.3) * 0.01 * Math.min(1, viosVelocity / 25)
-            : 0;
       }
+      const smoothViosV = currentViosSpeed / 0.58;
+      viosBody.position.y =
+        smoothViosV > 0.5
+          ? Math.sin(elapsed * 22 + 1.3) * 0.01 * Math.min(1, smoothViosV / 25)
+          : 0;
 
       // 3D Physics Annotations dynamically track the moving Honda CR-V!
       // Height line drops vertically from beside the moving car straight down to river surface (y = 0)

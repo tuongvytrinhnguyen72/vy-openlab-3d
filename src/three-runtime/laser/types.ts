@@ -121,6 +121,43 @@ export interface FocusMarker {
   colorHex: number;
 }
 
+/**
+ * Đánh giá vùng nguy hiểm “thấu kính nằm trong tiêu điểm / quá sát laser”.
+ * Tính bởi computeLensFocusDanger (laser/focusDanger.ts) từ vị trí, tiêu cự
+ * và trạng thái bật/tắt của các tia — xem ghi chú vật lý trong file đó.
+ * `kind: 'focus'` = một thấu kính khác nằm trong vùng tiêu điểm thật F' của
+ * thấu kính hội tụ (chùm tia hội tụ, mật độ công suất rất cao).
+ * `kind: 'near-laser'` = thấu kính đặt quá sát cửa phát tia laser.
+ * Chỉ thấu kính hội tụ mới có tiêu điểm thật; thấu kính phân kì (f < 0)
+ * không bao giờ sinh ra trường hợp 'focus'.
+ */
+export type FocusDangerKind = 'focus' | 'near-laser';
+
+export interface FocusDangerAssessment {
+  kind: FocusDangerKind;
+  /** Thấu kính hội tụ tạo ra tiêu điểm (kind 'focus') hoặc thấu kính đang bị chiếu (kind 'near-laser'). */
+  sourceLensId: string;
+  sourceLensType: OpticalDeviceType;
+  /** Thấu kính/lăng kính đang nằm trong vùng tiêu điểm (kind 'focus'); null với kind 'near-laser'. */
+  victimOpticId: string | null;
+  victimOpticType: OpticalDeviceType | null;
+  /** Tiêu cự f của thấu kính nguồn (cm); null khi thấu kính nguồn là phân kì ở trường hợp 'near-laser'. */
+  focalLengthCm: number | null;
+  /** Vị trí tiêu điểm thật F' (cm, hệ raytracer); null với kind 'near-laser'. */
+  focusX: number | null;
+  focusZ: number | null;
+  /** Khoảng cách đo được (cm): |thấu kính bị chiếu − F'| ('focus') hoặc tâm thấu kính tới đầu vòi phát gần nhất ('near-laser'). */
+  distanceCm: number;
+  /** Bán kính vùng nguy hiểm quanh F' ('focus') hoặc ngưỡng khoảng cách an toàn ('near-laser'), tính bằng cm. */
+  dangerRadiusCm: number;
+  /** Mật độ công suất ước tính tại vị trí thấu kính (mW/cm²). */
+  intensityMwPerCm2: number;
+  /** Ngưỡng mật độ công suất an toàn mô phỏng (mW/cm²). */
+  safeIntensityMwPerCm2: number;
+  /** Số tia laser đang bật chiếu trúng thấu kính nguồn. */
+  activeBeamCount: number;
+}
+
 export interface AxisLineSegment {
   x1: number;
   z1: number;
@@ -138,6 +175,8 @@ export interface WorldSimulationResult {
   focusMarkers: FocusMarker[];
   perOptic: Record<string, OpticInstanceSimulation>;
   anyBeamHitOptic: boolean;
+  /** Trường hợp nguy hiểm nhất về thấu kính trong tiêu điểm / sát laser (null = an toàn). */
+  focusDanger?: FocusDangerAssessment | null;
 }
 
 export type PresetId = 'hinh-4-4' | 'song-song' | 'hinh-5-8';

@@ -72,11 +72,13 @@ import {
   GAIN_OPTIONS_V,
   getAcousticEquipmentLabelInfo,
   getAcousticRuntime,
+  getAcousticScopeRearPartInfo,
   LOCKED_TIMEBASE_MS,
   MIC_YOKE_LOCAL_Y_M,
   mountForkOnResonanceBox,
   stepAcousticLabWorld,
   TIMEBASE_OPTIONS_MS,
+  toggleAcousticFloorOutletLidByInstanceId,
   triggerMalletAutoStrike,
 } from './AcousticLab3D';
 import { AcousticEquipmentControls } from '../components/viewport/AcousticEquipmentControls';
@@ -364,6 +366,7 @@ import {
   Copy,
   Download,
   EyeOff,
+  Focus,
   Zap,
   ShieldCheck,
 } from 'lucide-react';
@@ -373,6 +376,23 @@ import {
 // (Ngoài ra hỗ trợ đặt trực tiếp lên 2 Kệ gỗ 2 tầng Trái/Phải X ∈ [-1.94, -1.10] & [1.10, 1.94] và Tủ kính 2 tầng Z = -0.68)
 const BENCH_LIMIT_X = 0.94;
 const BENCH_LIMIT_Z = 0.46;
+
+// Các archetype bình chứa dùng cho phản ứng hóa học (cùng danh sách với thẻ kết
+// quả phản ứng ReactionResultCard): cốc, bình tam giác, ống đong, bình đun,
+// chén sứ, bình tràn, bình cầu, mặt kính đồng hồ. Dùng để xác định bình chứa
+// đang chọn cho chế độ "Xem gần phản ứng".
+const REACTION_VESSEL_ARCHETYPES: ReadonlySet<string> = new Set([
+  'beaker-250',
+  'beaker-bomex-100',
+  'graduated-cylinder',
+  'erlenmeyer-flask',
+  'thermal-heating-vessel',
+  'porcelain-dish',
+  'evaporating-porcelain-dish',
+  'overflow-can',
+  'distillation-flask',
+  'watch-glass-dish',
+]);
 
 // Tủ kính 2 tầng đối diện bàn thí nghiệm chuẩn openlan3dmixxx (rộng 1.65 m × sâu 0.30 m × cao 0.44 m)
 const CABINET_POS_X = 0.0;
@@ -7034,6 +7054,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   }, [appendLabEventLog, onNotify]);
 
   const [isTopViewActive, setIsTopViewActive] = useState<boolean>(false);
+  // Chế độ "Xem gần phản ứng": camera lại sát bình chứa đang chọn.
+  const [isReactionCloseupActive, setIsReactionCloseupActive] =
+    useState<boolean>(false);
   const [isWaterValveOpenUI, setIsWaterValveOpenUI] = useState<boolean>(false);
   const [valveTargetInstanceId, setValveTargetInstanceId] = useState<string>('');
   const [valveInputMl, setValveInputMl] = useState<string>('25');
@@ -12229,7 +12252,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         | 'scope-power-btn'
         | 'scope-ch1-bnc'
         | 'bnc-plug-mic'
-        | 'bnc-plug-scope';
+        | 'bnc-plug-scope'
+        // Đợt sửa 2, việc 2 + 6: bộ phận mặt sau dao động kí + ổ điện âm sàn.
+        | 'scope-rear-ac-inlet'
+        | 'scope-rear-fuse'
+        | 'scope-rear-bnc-trig'
+        | 'scope-rear-bnc-zaxis'
+        | 'scope-rear-ch1-out'
+        | 'scope-rear-gnd'
+        | 'scope-rear-vent'
+        | 'scope-rear-caution'
+        | 'floor-outlet'
+        | 'floor-outlet-lid';
       forkId?: AcousticForkId;
       pointerId: number;
       startClientX: number;
@@ -13152,7 +13186,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               detectedAcousticPart === 'scope-power-btn' ||
               detectedAcousticPart === 'scope-ch1-bnc' ||
               detectedAcousticPart === 'bnc-plug-mic' ||
-              detectedAcousticPart === 'bnc-plug-scope') &&
+              detectedAcousticPart === 'bnc-plug-scope' ||
+              // Đợt sửa 2, việc 2 + 6: bấm được từng bộ phận mặt sau dao động
+              // kí và nắp ổ điện âm sàn để xem thông tin / mở-đậy nắp.
+              detectedAcousticPart === 'scope-rear-ac-inlet' ||
+              detectedAcousticPart === 'scope-rear-fuse' ||
+              detectedAcousticPart === 'scope-rear-bnc-trig' ||
+              detectedAcousticPart === 'scope-rear-bnc-zaxis' ||
+              detectedAcousticPart === 'scope-rear-ch1-out' ||
+              detectedAcousticPart === 'scope-rear-gnd' ||
+              detectedAcousticPart === 'scope-rear-vent' ||
+              detectedAcousticPart === 'scope-rear-caution' ||
+              detectedAcousticPart === 'floor-outlet' ||
+              detectedAcousticPart === 'floor-outlet-lid') &&
             (e.pointerType === 'touch' || toolModeRef.current !== 'rotate')
           ) {
             const acObj = instanceObjectsRef.current.get(hitInstId);
@@ -16255,6 +16301,53 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               'info',
             );
           } else if (
+            finishedAc.part === 'floor-outlet-lid' &&
+            acRt.kind === 'oscilloscope' &&
+            !finishedAc.hasMoved
+          ) {
+            // Bấm nắp ổ điện âm sàn (đợt sửa 2, việc 6): mở/đậy nắp.
+            const nextOpen = toggleAcousticFloorOutletLidByInstanceId(
+              finishedAc.instanceId,
+            );
+            if (nextOpen !== null) {
+              onUpdateInstanceStateRef.current?.(finishedAc.instanceId, {
+                acousticFloorOutletLidOpen: nextOpen,
+              });
+              labSoundEngine.play('ui-toggle', 0.8);
+              onNotifyRef.current(
+                nextOpen
+                  ? '🔌 Đã mở nắp ổ điện âm sàn — thấy rõ các ổ cắm bên trong.'
+                  : '🔌 Đã đậy nắp ổ điện âm sàn lại cho bằng mặt sàn.',
+                'info',
+              );
+            }
+          } else if (
+            (finishedAc.part === 'scope-rear-ac-inlet' ||
+              finishedAc.part === 'scope-rear-fuse' ||
+              finishedAc.part === 'scope-rear-bnc-trig' ||
+              finishedAc.part === 'scope-rear-bnc-zaxis' ||
+              finishedAc.part === 'scope-rear-ch1-out' ||
+              finishedAc.part === 'scope-rear-gnd' ||
+              finishedAc.part === 'scope-rear-vent' ||
+              finishedAc.part === 'scope-rear-caution' ||
+              finishedAc.part === 'floor-outlet') &&
+            acRt.kind === 'oscilloscope' &&
+            !finishedAc.hasMoved
+          ) {
+            // Bấm một bộ phận mặt sau dao động kí / ổ âm sàn (đợt sửa 2,
+            // việc 2 + 6): hiện bảng thông tin nhỏ trong panel điều khiển.
+            const info = getAcousticScopeRearPartInfo(finishedAc.part);
+            if (info) {
+              onUpdateInstanceStateRef.current?.(finishedAc.instanceId, {
+                acousticSelectedRearPart: finishedAc.part,
+              });
+              labSoundEngine.play('ui-toggle', 0.7);
+              onNotifyRef.current(
+                `ℹ️ ${info.title} — xem chi tiết trong bảng điều khiển của Dao động kí.`,
+                'info',
+              );
+            }
+          } else if (
             finishedAc.part === 'scope-ch1-bnc' &&
             acRt.kind === 'oscilloscope' &&
             !finishedAc.hasMoved
@@ -18981,6 +19074,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     labSoundEngine.play('camera-zoom', 0.8);
     const nextTop = !isTopViewActive;
     setIsTopViewActive(nextTop);
+    // Rời chế độ xem gần phản ứng khi chuyển sang góc nhìn từ trên xuống.
+    setIsReactionCloseupActive(false);
     if (nextTop) {
       cameraGoalPosRef.current = new THREE.Vector3(
         0.0,
@@ -19010,6 +19105,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const handleFocusCameraPreset = useCallback(
     (preset: 'bench-close' | 'room-overview') => {
       labSoundEngine.play('camera-zoom', 0.85);
+      // Mọi lần về góc nhìn chuẩn / toàn phòng đều rời chế độ xem gần phản ứng.
+      setIsReactionCloseupActive(false);
       const viewportW = mountRef.current?.clientWidth ?? window.innerWidth;
       const viewportH = mountRef.current?.clientHeight ?? window.innerHeight;
       const isPortraitMobile = viewportW < 768 && viewportW < viewportH;
@@ -19044,6 +19141,99 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     },
     [onNotify],
   );
+
+  // Chế độ Xem gần phản ứng hóa học: đưa camera lại sát bình chứa đang chọn để
+  // nhìn rõ bọt khí, đổi màu, kết tủa. Dùng chung cơ chế cameraGoal (nội suy
+  // damp λ=10 theo delta-time trong vòng lặp render, mục A) nên chuyển động
+  // mượt mà; OrbitControls vẫn hoạt động bình thường và thao tác xoay/quay của
+  // người dùng sẽ hủy đích camera (listener 'start' của OrbitControls).
+  // Không cần phản ứng đang diễn ra — chỉ cần đang chọn một bình chứa.
+  const handleToggleReactionCloseup = useCallback(() => {
+    const camera = cameraRef.current;
+    const orbit = orbitRef.current;
+    if (!camera || !orbit) return;
+
+    // Đang xem gần -> bấm lại để trở về góc nhìn toàn cảnh bàn thí nghiệm.
+    if (isReactionCloseupActive) {
+      setIsTopViewActive(false);
+      handleFocusCameraPreset('bench-close');
+      return;
+    }
+
+    const selectedId = selectedInstanceIdRef.current;
+    const selectedInst = selectedId
+      ? instancesRef.current.find((i) => i.instanceId === selectedId)
+      : undefined;
+    const selectedAsset = selectedInst
+      ? assetsMapRef.current.get(selectedInst.assetId)
+      : undefined;
+    const selectedArch = selectedAsset?.geometry.proceduralArchetype;
+    if (
+      !selectedInst ||
+      !selectedAsset ||
+      !selectedArch ||
+      !REACTION_VESSEL_ARCHETYPES.has(selectedArch)
+    ) {
+      onNotify(
+        'Hãy chọn một bình chứa (cốc, bình tam giác, ống đong...) trước khi xem gần phản ứng.',
+        'warning',
+      );
+      return;
+    }
+    const vesselObj = instanceObjectsRef.current.get(selectedInst.instanceId);
+    if (!vesselObj) {
+      onNotify('Chưa tải xong mô hình 3D của bình chứa đang chọn.', 'warning');
+      return;
+    }
+
+    // Đích nhìn: vị trí thế giới của mặt chất lỏng trong bình (nơi thấy rõ bọt
+    // khí, đổi màu, kết tủa); bình trống thì lấy tâm hộp bao của bình.
+    const focusTarget = new THREE.Vector3();
+    const liquidSurface = vesselObj.getObjectByName('liquid_surface');
+    const liquidMl =
+      selectedInst.instanceState.baseLiquidLevelMl ??
+      selectedInst.instanceState.liquidLevelMl ??
+      0;
+    if (liquidSurface && liquidMl > 0.2) {
+      liquidSurface.getWorldPosition(focusTarget);
+    } else {
+      const bbox = new THREE.Box3().setFromObject(vesselObj);
+      if (bbox.isEmpty()) {
+        vesselObj.getWorldPosition(focusTarget);
+        const bboxHeight =
+          typeof vesselObj.userData.bboxHeight === 'number'
+            ? vesselObj.userData.bboxHeight
+            : 0.12;
+        focusTarget.y += bboxHeight * 0.5;
+      } else {
+        bbox.getCenter(focusTarget);
+      }
+    }
+
+    // Giữ nguyên hướng nhìn hiện tại, chỉ kéo camera lại gần bình (cách ~0.42 m),
+    // hơi chếch từ trên xuống để nhìn rõ mặt chất lỏng.
+    const viewDir = new THREE.Vector3().subVectors(camera.position, orbit.target);
+    if (viewDir.lengthSq() < 1e-6) viewDir.set(0.55, 0.45, 0.7);
+    viewDir.normalize();
+    if (viewDir.y < 0.22) {
+      viewDir.y = 0.22;
+      viewDir.normalize();
+    }
+    const goalPos = focusTarget.clone().addScaledVector(viewDir, 0.42);
+    goalPos.y = Math.max(goalPos.y, focusTarget.y + 0.08);
+    goalPos.y = THREE.MathUtils.clamp(goalPos.y, BENCH_SURFACE_Y + 0.05, 3.0);
+
+    labSoundEngine.play('camera-zoom', 0.85);
+    setIsTopViewActive(false);
+    setIsReactionCloseupActive(true);
+    cameraGoalPosRef.current = goalPos;
+    cameraGoalTargetRef.current = focusTarget.clone();
+    onNotify(
+      `Đang xem gần ${selectedAsset.name.vi} — xoay hoặc lăn chuột để quan sát bọt khí, màu sắc và kết tủa.`,
+      'info',
+    );
+    requestRenderRef.current();
+  }, [isReactionCloseupActive, handleFocusCameraPreset, onNotify]);
 
   // Điều khiển Camera & Tương tác Bảng Tuần Hoàn 3D treo trên vách tường bên phải
   const handlePeriodicCameraPreset = useCallback(
@@ -20535,6 +20725,26 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               aria-label="Góc nhìn chuẩn"
             >
               <RotateCcw className="w-4.5 h-4.5 text-[#38BDF8]" />
+            </button>
+
+            {/* Xem gần phản ứng / Xem toàn cảnh */}
+            <button
+              type="button"
+              onClick={handleToggleReactionCloseup}
+              className={`w-10 h-10 rounded-[11px] border flex items-center justify-center shadow-[0_6px_18px_rgba(0,0,0,0.38)] cursor-pointer transition-colors ${
+                isReactionCloseupActive
+                  ? 'bg-[#1E6BFF] border-[#7DD3FC] text-white'
+                  : 'bg-[#0B192F]/90 active:bg-[#13294B] border-white/30 text-white'
+              }`}
+              title={
+                isReactionCloseupActive
+                  ? 'Trở về góc nhìn toàn cảnh bàn thí nghiệm'
+                  : 'Xem gần bình chứa đang chọn để quan sát phản ứng'
+              }
+              aria-label={isReactionCloseupActive ? 'Xem toàn cảnh' : 'Xem gần phản ứng'}
+              aria-pressed={isReactionCloseupActive}
+            >
+              <Focus className="w-4.5 h-4.5 text-[#38BDF8]" />
             </button>
 
             {/* Nút Thùng rác gọn trên Mobile */}
@@ -25429,6 +25639,28 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     'watch-glass-dish',
                   ].includes(activeAsset.geometry.proceduralArchetype ?? '') && (
                     <div className="w-full mt-1 pt-1.5 border-t border-white/15">
+                      <button
+                        type="button"
+                        onClick={handleToggleReactionCloseup}
+                        className={`w-full mb-1.5 px-2.5 py-1.5 rounded-[8px] border text-[12px] font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5 ${
+                          isReactionCloseupActive
+                            ? 'bg-[#1E6BFF]/90 hover:bg-[#1E6BFF] border-[#7DD3FC] text-white'
+                            : 'bg-[#1E6BFF]/70 hover:bg-[#1E6BFF]/90 border-white/25 text-white'
+                        }`}
+                        title={
+                          isReactionCloseupActive
+                            ? 'Trở về góc nhìn toàn cảnh bàn thí nghiệm'
+                            : 'Đưa camera lại sát bình chứa này để quan sát bọt khí, đổi màu, kết tủa'
+                        }
+                        aria-pressed={isReactionCloseupActive}
+                      >
+                        <Focus className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isReactionCloseupActive
+                            ? 'Xem toàn cảnh'
+                            : 'Xem gần phản ứng'}
+                        </span>
+                      </button>
                       <ReactionResultCard
                         instance={activeInstance}
                         vesselName={activeAsset.name.vi}
@@ -26008,6 +26240,36 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   isDarkMode
                     ? 'text-[#38BDF8] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]'
                     : 'text-[#1D63E8] drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]'
+                }`}
+              />
+            </button>
+
+            {/* 7. Xem gần phản ứng / Xem toàn cảnh */}
+            <button
+              type="button"
+              onClick={handleToggleReactionCloseup}
+              className={`w-8 h-8 rounded-[7px] flex items-center justify-center transition-colors cursor-pointer ${
+                isReactionCloseupActive
+                  ? 'bg-[#1E6BFF]/75 text-white shadow-xs'
+                  : isDarkMode
+                    ? 'text-slate-100 hover:bg-white/15'
+                    : 'text-[#051630] hover:bg-white/35'
+              }`}
+              title={
+                isReactionCloseupActive
+                  ? 'Trở về góc nhìn toàn cảnh bàn thí nghiệm'
+                  : 'Xem gần bình chứa đang chọn để quan sát phản ứng (bọt khí, đổi màu, kết tủa)'
+              }
+              aria-label={isReactionCloseupActive ? 'Xem toàn cảnh' : 'Xem gần phản ứng'}
+              aria-pressed={isReactionCloseupActive}
+            >
+              <Focus
+                className={`w-4 h-4 ${
+                  isReactionCloseupActive
+                    ? 'text-white'
+                    : isDarkMode
+                      ? 'text-[#38BDF8] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]'
+                      : 'text-[#1D63E8] drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]'
                 }`}
               />
             </button>

@@ -1807,11 +1807,23 @@ export function createCarAndExhaustAssembly(
     xrayLines.visible = xrayLinesMat.opacity > 0.01;
   }
 
+  // Tốc độ góc bánh xe được làm mượt: damp về tốc độ mục tiêu theo rpm (rad/s)
+  // để bánh không giật khi kéo thanh RPM hay bấm Phát/Tạm dừng — dừng thì bánh
+  // quay chậm dần rồi mới đứng hẳn, thay vì đứng khựng trong một khung hình.
+  // Trục truyền động giữ tỉ lệ 2,4× như cũ.
+  let currentWheelOmega = 0;
+
   function spinWheels(dt: number, isPlaying: boolean, rpm: number): void {
-    if (!isPlaying) return;
     const rpmNorm = THREE.MathUtils.clamp((rpm - 1000) / 3500, 0, 1);
-    const wheelOmega = 3.8 + rpmNorm * 11.2;
-    const deltaAngle = wheelOmega * dt;
+    const targetOmega = isPlaying ? 3.8 + rpmNorm * 11.2 : 0;
+    currentWheelOmega = THREE.MathUtils.damp(
+      currentWheelOmega,
+      targetOmega,
+      3.0,
+      Math.max(dt, 0)
+    );
+    const deltaAngle = currentWheelOmega * Math.max(dt, 0);
+    if (deltaAngle === 0) return;
 
     for (let i = 0; i < spinningWheels.length; i++) {
       spinningWheels[i].rotation.z += deltaAngle;

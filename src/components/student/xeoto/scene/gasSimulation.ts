@@ -482,6 +482,9 @@ export function createGasSimulation(): GasSimulationController {
   });
 
   let simTime = 0;
+  // rpm chuẩn hóa được làm mượt: damp về giá trị mục tiêu để tốc độ dòng khí
+  // (và số hạt CO/NOx đang chạy) không nhảy đột ngột khi kéo thanh RPM.
+  let smoothRpmNorm = 0;
 
   function updateParticlePool(
     pool: MoleculeParticle[],
@@ -552,21 +555,27 @@ export function createGasSimulation(): GasSimulationController {
   ): void {
     const rpmNorm = THREE.MathUtils.clamp((engineRpm - 1000) / 3500, 0, 1);
     const oxyNorm = THREE.MathUtils.clamp(oxygenLevel / 100, 0, 1);
+    smoothRpmNorm = THREE.MathUtils.damp(
+      smoothRpmNorm,
+      rpmNorm,
+      3.0,
+      Math.max(dt, 0)
+    );
 
     if (isPlaying) {
-      simTime += dt * (0.85 + rpmNorm * 1.15);
+      simTime += dt * (0.85 + smoothRpmNorm * 1.15);
     }
 
     // Flow speed scales smoothly with Engine RPM
-    const flowSpeed = 0.095 + rpmNorm * 0.145;
+    const flowSpeed = 0.095 + smoothRpmNorm * 0.145;
 
     // CO density responds vividly to BOTH Oxygen Level (low O2 -> lots of CO; high O2 -> minimal CO) AND RPM!
     const lowOxygenFactor = 1.0 - oxyNorm; // 1 = Thiếu O2, 0 = Đủ O2
     const activeCO = Math.round(
-      THREE.MathUtils.clamp(4 + lowOxygenFactor * 12 + rpmNorm * 3, 4, CO_POOL_SIZE)
+      THREE.MathUtils.clamp(4 + lowOxygenFactor * 12 + smoothRpmNorm * 3, 4, CO_POOL_SIZE)
     );
     const activeNOx = Math.round(
-      THREE.MathUtils.clamp(7 + rpmNorm * 5, 6, NOX_POOL_SIZE)
+      THREE.MathUtils.clamp(7 + smoothRpmNorm * 5, 6, NOX_POOL_SIZE)
     );
 
     const coActive = streamFilter === 'all' || streamFilter === 'co';

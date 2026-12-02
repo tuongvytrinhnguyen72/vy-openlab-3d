@@ -604,7 +604,9 @@ export class CatalyticScene {
     const now = performance.now();
     const rawDt = (now - this.lastTime) / 1000;
     this.lastTime = now;
-    const dt = Math.min(rawDt, 0.05);
+    // Chặn dt ở 0,05 s (và chặn giá trị âm): tab chạy nền lâu rồi quay lại thì
+    // bánh xe / pit-tông / khí thải không nhảy vọt một bước lớn.
+    const dt = Math.min(Math.max(rawDt, 0), 0.05);
 
     if (this.cameraTransitionActive) {
       const dampLambda = 6.5;

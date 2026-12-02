@@ -12,6 +12,7 @@ import {
 import {
   createContactShadowTexture,
   createLaserTopPlateTexture,
+  createLensCrackTexture,
   createRockerSwitchTexture,
 } from './textures';
 import type { OpticalDeviceType } from './types';
@@ -304,6 +305,32 @@ export interface OpticDeviceRig {
   group: THREE.Group;
   glassMaterial: THREE.MeshPhysicalMaterial;
   rotationRing: FlatRotationRing;
+  /**
+   * Hai mặt phẳng vết nứt (trước/sau) trên thấu kính — chỉ có với thấu kính,
+   * lăng kính không có. Mặc định ẩn (visible = false). Bật bằng
+   * setOpticLensCracked() khi thấu kính để quá lâu trong vùng tiêu điểm
+   * của tia laser (xem laser/focusDanger.ts). Chưa được nối vào vòng lặp
+   * render (LaserOptics3D.ts ngoài phạm vi đợt sửa này) — xem ghi chú ở
+   * setOpticLensCracked.
+   */
+  crackMeshes: THREE.Mesh[];
+  crackMaterial: THREE.MeshBasicMaterial;
+}
+
+/**
+ * Bật/tắt vết nứt trên bề mặt thấu kính.
+ * Hiện chưa có nơi nào gọi hàm này trong vòng lặp render: stepLaserOpticsWorld
+ * nằm trong LaserOptics3D.ts (ngoài phạm vi đợt sửa này) nên để nối vết nứt
+ * 3D tự hiện khi quá tải nhiệt, chỉ cần một dòng ở đó — khi panel cảnh báo
+ * (LaserOpticsControls) xác định thấu kính đã nứt, gọi
+ * setOpticLensCracked(runtime.rig, true) cho đúng optic đó. Trong lúc chờ,
+ * panel vẫn hiện vết nứt bằng hình vẽ 2D + dòng chữ trong cảnh báo đỏ.
+ */
+export function setOpticLensCracked(rig: OpticDeviceRig, cracked: boolean): void {
+  rig.crackMeshes.forEach((mesh) => {
+    mesh.visible = cracked;
+  });
+  rig.glassMaterial.roughness = cracked ? 0.18 : 0.04;
 }
 
 function buildOptic2DShape(type: OpticalDeviceType): THREE.Shape {
@@ -453,9 +480,41 @@ export function createOpticDevice(type: OpticalDeviceType): OpticDeviceRig {
     group.add(oDot);
   }
 
+  // Vết nứt trên mặt thấu kính (chỉ thấu kính, không áp cho lăng kính):
+  // hai mặt phẳng trong suốt mang texture vết nứt, áp sát hai mặt kính.
+  // Mặc định ẩn — bật bằng setOpticLensCracked() khi thấu kính để quá lâu
+  // trong vùng tiêu điểm của tia laser.
+  const crackMeshes: THREE.Mesh[] = [];
+  const crackMaterial = new THREE.MeshBasicMaterial({
+    map: type === 'prism' ? null : createLensCrackTexture(4),
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+  });
+  if (type !== 'prism') {
+    const spec = getLensSpec(type);
+    const crackGeo = new THREE.PlaneGeometry(2 * LENS_HALF_H, OPTIC_HEIGHT_Y - 0.06);
+    const halfThick = spec.centerThickness / 2 + 0.012;
+    const faceX: Array<{ x: number; rotY: number }> = [
+      { x: halfThick, rotY: Math.PI / 2 },
+      { x: -halfThick, rotY: -Math.PI / 2 },
+    ];
+    for (const face of faceX) {
+      const crackMesh = new THREE.Mesh(crackGeo, crackMaterial);
+      crackMesh.rotation.y = face.rotY;
+      crackMesh.position.set(face.x, OPTIC_HEIGHT_Y / 2, 0);
+      crackMesh.renderOrder = 5;
+      crackMesh.visible = false;
+      crackMesh.userData = { isVisualEffect: true, nonPickable: true };
+      crackMesh.raycast = () => {};
+      group.add(crackMesh);
+      crackMeshes.push(crackMesh);
+    }
+  }
+
   const ringRadius = type === 'prism' ? 5.35 : 5.15;
   const rotationRing = createFlatRotationRing(ringRadius, 'optic');
   group.add(rotationRing.group);
 
-  return { group, glassMaterial, rotationRing };
+  return { group, glassMaterial, rotationRing, crackMeshes, crackMaterial };
 }

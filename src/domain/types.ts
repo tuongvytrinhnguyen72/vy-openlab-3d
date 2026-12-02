@@ -540,6 +540,9 @@ export interface SceneInstance {
     acousticVerticalGainV?: number;
     acousticScopeFrozen?: boolean;
     acousticCableUnplugged?: boolean;
+    acousticStrikeForceN?: number;
+    acousticFloorOutletLidOpen?: boolean;
+    acousticSelectedRearPart?: string;
     // Dụng cụ thí nghiệm Ma sát (dungcu.git)
     woodOnEdge?: boolean;
     carDoorsOpen?: boolean;

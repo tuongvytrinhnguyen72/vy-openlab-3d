@@ -2,9 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { ProceduralArchetype, SceneInstance } from '../../domain/types';
 import {
   ACOUSTIC_FORK_SPECS,
+  ACOUSTIC_STRIKE_FORCE_DEFAULT_N,
+  ACOUSTIC_STRIKE_FORCE_MAX_N,
+  ACOUSTIC_STRIKE_FORCE_MIN_N,
   AcousticLiveTelemetry,
   getAcousticLiveTelemetry,
+  getAcousticScopeRearPartInfo,
   LOCKED_TIMEBASE_MS,
+  validateAcousticStrikeForce,
 } from '../../three-runtime/AcousticLab3D';
 import { labSoundEngine } from '../../three-runtime/LabSoundEngine';
 
@@ -38,6 +43,9 @@ export const AcousticEquipmentControls: React.FC<AcousticControlsProps> = ({
   const [telemetry, setTelemetry] = useState<AcousticLiveTelemetry | undefined>(
     () => getAcousticLiveTelemetry(instance.instanceId),
   );
+
+  // Ô nhập lực gõ búa (đợt sửa 2, việc 4): null = đang hiển thị lực hiện tại.
+  const [forceText, setForceText] = useState<string | null>(null);
 
   useEffect(() => {
     const sync = () => {
@@ -162,8 +170,91 @@ export const AcousticEquipmentControls: React.FC<AcousticControlsProps> = ({
   }
 
   if (archetype === 'acoustic-rubber-mallet') {
+    // Lực gõ đang chọn (N) + kết quả lần gõ gần nhất — đợt sửa 2, việc 4.
+    const currentForce =
+      telemetry?.strikeForceN ??
+      st.acousticStrikeForceN ??
+      ACOUSTIC_STRIKE_FORCE_DEFAULT_N;
+    const lastStrike =
+      telemetry?.lastStrikeForceN !== undefined &&
+      telemetry?.lastStrikeForceN !== null
+        ? {
+            forceN: telemetry.lastStrikeForceN,
+            forkCode: telemetry.lastStrikeForkCode,
+            frequencyHz: telemetry.frequencyHz,
+            amplitudePct: telemetry.lastStrikeAmplitudePct,
+            loudnessDb: telemetry.lastStrikeLoudnessDb,
+            decaySec: telemetry.lastStrikeDecaySec,
+            ringTimeSec: telemetry.lastStrikeRingTimeSec,
+          }
+        : null;
+
+    const commitForce = () => {
+      const raw = (forceText ?? '').trim();
+      if (raw === '') {
+        setForceText(null);
+        return;
+      }
+      const value = Number(raw);
+      const err = validateAcousticStrikeForce(value);
+      if (err) {
+        onNotify(err, 'warning');
+        setForceText(null);
+        return;
+      }
+      setForceText(null);
+      update(
+        { acousticStrikeForceN: value },
+        `Đã đặt lực gõ búa: ${value} N — biên độ và độ to của âm thoa sẽ thay đổi theo lực.`,
+      );
+    };
+
     return (
-      <div className="flex flex-col gap-1 w-full mt-1 pt-1.5 border-t border-white/15">
+      <div className="flex flex-col gap-1.5 w-full mt-1 pt-1.5 border-t border-white/15">
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <label
+            htmlFor="acoustic-strike-force"
+            className="font-bold text-white"
+          >
+            Lực gõ búa:
+          </label>
+          <input
+            id="acoustic-strike-force"
+            type="number"
+            min={ACOUSTIC_STRIKE_FORCE_MIN_N}
+            max={ACOUSTIC_STRIKE_FORCE_MAX_N}
+            step={1}
+            value={forceText ?? String(currentForce)}
+            onChange={(e) => setForceText(e.target.value)}
+            onBlur={commitForce}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            }}
+            className="w-16 rounded-[6px] border border-white/20 bg-slate-900 px-1.5 py-0.5 font-mono font-bold text-sky-300 outline-none focus:border-sky-400"
+          />
+          <span className="font-mono font-bold text-slate-300">N</span>
+          <span className="text-slate-400">
+            ({ACOUSTIC_STRIKE_FORCE_MIN_N}–{ACOUSTIC_STRIKE_FORCE_MAX_N} N · lực
+            càng lớn, âm càng to và ngân càng lâu)
+          </span>
+        </div>
+
+        {lastStrike && (
+          <div className="rounded-[6px] border border-emerald-400/40 bg-emerald-500/10 px-2 py-1 text-[11px] leading-snug text-emerald-100">
+            <strong>Lần gõ gần nhất:</strong> {lastStrike.forkCode ?? 'Âm thoa'}
+            {lastStrike.frequencyHz > 0 ? ` · ${lastStrike.frequencyHz} Hz` : ''}{' '}
+            · Lực {lastStrike.forceN} N · Biên độ {lastStrike.amplitudePct ?? '—'}
+            % · Độ to {lastStrike.loudnessDb ?? '—'} dB
+            {lastStrike.ringTimeSec !== undefined &&
+            lastStrike.ringTimeSec !== null
+              ? ` · Ngân ${lastStrike.ringTimeSec.toFixed(1)} s`
+              : ''}
+            {lastStrike.decaySec !== undefined && lastStrike.decaySec !== null
+              ? ` (τ = ${lastStrike.decaySec.toFixed(1)} s)`
+              : ''}
+          </div>
+        )}
+
         <div className="text-[10.5px] text-slate-300/90 px-0.5 leading-snug">
           <span className="font-semibold text-sky-300">Thao tác chuột 3D:</span>{' '}
           Kéo <strong className="text-white">cán/đầu búa cao su</strong> vung chạm trực tiếp vào nhánh âm thoa đang lắp trên hộp (hoặc nhấp nhanh vào búa để vung gõ tự động) · Kéo đế đen để dời giá búa.
@@ -176,6 +267,10 @@ export const AcousticEquipmentControls: React.FC<AcousticControlsProps> = ({
     const timebaseLocked = st.acousticTimebaseLocked ?? true;
     const tbMs = telemetry?.timebaseMs ?? st.acousticTimebaseMs ?? LOCKED_TIMEBASE_MS;
     const gainV = telemetry?.verticalGainV ?? st.acousticVerticalGainV ?? 1.0;
+    // Bộ phận mặt sau vừa bấm (đợt sửa 2, việc 2) — hiện bảng thông tin nhỏ.
+    const rearInfo = st.acousticSelectedRearPart
+      ? getAcousticScopeRearPartInfo(st.acousticSelectedRearPart)
+      : null;
 
     return (
       <div className="flex flex-col gap-1.5 w-full mt-1 pt-1.5 border-t border-white/15">
@@ -215,12 +310,21 @@ export const AcousticEquipmentControls: React.FC<AcousticControlsProps> = ({
           </button>
         </div>
 
+        {rearInfo && (
+          <div className="rounded-[6px] border border-sky-400/40 bg-sky-500/10 px-2 py-1 text-[11px] leading-snug text-sky-100">
+            <strong>{rearInfo.title}</strong> — {rearInfo.detail}
+          </div>
+        )}
+
         <div className="text-[10.5px] text-slate-300/90 px-0.5 leading-snug">
           <span className="font-semibold text-sky-300">Thao tác chuột 3D:</span>{' '}
           Kéo xoay <strong className="text-white">núm đỏ VOLTS/DIV</strong> &{' '}
           <strong className="text-white">núm xanh TIME/DIV</strong> trực tiếp trên mặt máy · Nhấp{' '}
           <strong className="text-white">màn hình CRT</strong> để giữ sóng & đo T · Nhấp nút{' '}
-          <strong className="text-white">POWER đỏ</strong> để bật/tắt nguồn.
+          <strong className="text-white">POWER đỏ</strong> để bật/tắt nguồn · Bấm vào từng bộ phận{' '}
+          <strong className="text-white">mặt sau máy</strong> (ổ cắm AC, cầu chì, cổng BNC, cọc
+          GND…) để xem giải thích · Bấm{' '}
+          <strong className="text-white">nắp ổ điện âm sàn</strong> dưới gầm bàn để mở/đậy.
         </div>
       </div>
     );

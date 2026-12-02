@@ -109,12 +109,194 @@ export type AcousticSubPartKind =
   | 'scope-screen'
   | 'scope-ch1-bnc'
   | 'scope-body'
+  | 'scope-rear-ac-inlet'
+  | 'scope-rear-fuse'
+  | 'scope-rear-bnc-trig'
+  | 'scope-rear-bnc-zaxis'
+  | 'scope-rear-ch1-out'
+  | 'scope-rear-gnd'
+  | 'scope-rear-vent'
+  | 'scope-rear-caution'
+  | 'floor-outlet'
+  | 'floor-outlet-lid'
   | 'bnc-plug-mic'
   | 'bnc-plug-scope'
   | 'bnc-cable-body';
 
 export const MIC_YOKE_LOCAL_Y_M = 1.84 * ACOUSTIC_WORLD_SCALE;
 export const FORK_MOUNT_LOCAL_Y = 0.58; // local inner units inside ResonanceBox
+
+// ============================================================================
+// 1b. LỰC GÕ BÚA CAO SU (VIỆC 4 — NHẬP LỰC 1–50 N) & THÔNG TIN MẶT SAU (VIỆC 2)
+// ============================================================================
+
+/** Lực gõ cho phép (N). Ngoài khoảng này ô nhập lực phải báo lỗi và không cho gõ. */
+export const ACOUSTIC_STRIKE_FORCE_MIN_N = 1;
+export const ACOUSTIC_STRIKE_FORCE_MAX_N = 50;
+export const ACOUSTIC_STRIKE_FORCE_DEFAULT_N = 10;
+
+export interface AcousticStrikePhysics {
+  forceN: number;
+  /** Biên độ rung chuẩn hoá 0..1 (tỉ lệ tuyến tính với lực). */
+  amplitude01: number;
+  amplitudePct: number;
+  /** Biên độ điện áp cực đại đưa lên CRT ở micro sát hộp (V). */
+  amplitudeV: number;
+  /** Độ to cảm nhận, quy ước 40 + 20·log10(F) dB (F = 10 N → 60 dB). */
+  loudnessDb: number;
+  /** Hằng số thời gian tắt dần τ (s). */
+  decayTauSec: number;
+  /** Thời gian ngân tới khi biên độ còn 5% (s): T = τ·ln(20) ≈ 3·τ. */
+  ringTimeSec: number;
+  /** Hệ số bao (envelope) ban đầu đưa vào Web Audio. */
+  envelopeScale: number;
+}
+
+/**
+ * Vật lý gõ âm thoa theo lực F (N), tần số riêng f (Hz) không đổi theo lực:
+ *  - Biên độ: A = F / 50 (tuyến tính; F = 50 N → A = 1, F = 10 N → A = 0,2).
+ *  - Tắt dần: bao(t) = A·exp(−t/τ), τ = 4,5·√(F/10) s (τ = 4,5 s ở lực
+ *    mặc định 10 N — giữ đúng cảm nhận tắt dần cũ; lực lớn ngân lâu hơn).
+ *  - Độ to: L ≈ 40 + 20·log10(F) dB (F = 1 N → 40 dB, 10 N → 60 dB, 50 N → 74 dB).
+ */
+export function computeAcousticStrikePhysics(
+  forceN: number,
+  _frequencyHz: number,
+): AcousticStrikePhysics {
+  const f = Math.max(
+    ACOUSTIC_STRIKE_FORCE_MIN_N,
+    Math.min(ACOUSTIC_STRIKE_FORCE_MAX_N, forceN),
+  );
+  const amplitude01 = f / ACOUSTIC_STRIKE_FORCE_MAX_N;
+  const decayTauSec = 4.5 * Math.sqrt(f / ACOUSTIC_STRIKE_FORCE_DEFAULT_N);
+  return {
+    forceN: f,
+    amplitude01,
+    amplitudePct: Math.round(amplitude01 * 100),
+    amplitudeV: 2.0 * amplitude01,
+    loudnessDb: Math.round((40 + 20 * Math.log10(f)) * 10) / 10,
+    decayTauSec: Math.round(decayTauSec * 100) / 100,
+    ringTimeSec: Math.round(decayTauSec * Math.log(20) * 10) / 10,
+    envelopeScale: amplitude01,
+  };
+}
+
+/** Kiểm tra lực nhập: trả về thông báo lỗi tiếng Việt, hoặc null khi hợp lệ. */
+export function validateAcousticStrikeForce(value: number): string | null {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
+    return 'Hãy nhập một con số cho lực gõ (đơn vị N).';
+  }
+  if (value < ACOUSTIC_STRIKE_FORCE_MIN_N) {
+    return `Lực gõ quá nhỏ — hãy nhập từ ${ACOUSTIC_STRIKE_FORCE_MIN_N} N trở lên.`;
+  }
+  if (value > ACOUSTIC_STRIKE_FORCE_MAX_N) {
+    return `Lực gõ quá lớn — chỉ nhập tối đa ${ACOUSTIC_STRIKE_FORCE_MAX_N} N để không làm hỏng âm thoa.`;
+  }
+  return null;
+}
+
+export interface AcousticLastStrike {
+  forkId: AcousticForkId;
+  forkCode: string;
+  frequencyHz: number;
+  forceN: number;
+  amplitudePct: number;
+  loudnessDb: number;
+  decayTauSec: number;
+  ringTimeSec: number;
+  struckAtSec: number;
+}
+
+/** Thông tin tiếng Việt cho từng bộ phận mặt sau dao động kí (việc 2). */
+export type AcousticScopeRearPartKind =
+  | 'scope-rear-ac-inlet'
+  | 'scope-rear-power-switch'
+  | 'scope-rear-fuse'
+  | 'scope-rear-bnc-trig'
+  | 'scope-rear-bnc-zaxis'
+  | 'scope-rear-ch1-out'
+  | 'scope-rear-gnd'
+  | 'scope-rear-vent'
+  | 'scope-rear-caution'
+  | 'floor-outlet'
+  | 'floor-outlet-lid';
+
+export const ACOUSTIC_SCOPE_REAR_PART_INFO: Record<
+  AcousticScopeRearPartKind,
+  { title: string; detail: string }
+> = {
+  'scope-rear-ac-inlet': {
+    title: 'Ổ cắm nguồn AC (chuẩn IEC C14)',
+    detail:
+      'Ổ cắm nguồn xoay chiều 3 chân của dao động kí. Cắm dây nguồn 3 lõi vào đây, đầu kia cắm vào ổ điện âm sàn dưới gầm bàn. Dây nối đất bảo vệ (chân giữa) phải được nối đất thì máy mới an toàn khi chạm vỏ.',
+  },
+  'scope-rear-power-switch': {
+    title: 'Công tắc nguồn tròn (mặt sau)',
+    detail:
+      'Công tắc nguồn chính đặt ở mặt sau máy, đồng bộ với nút POWER đỏ ở mặt trước: bấm công tắc nào thì màn hình CRT cũng bật/tắt theo. Khi tắt, màn hình tối hoàn toàn, không có sóng.',
+  },
+  'scope-rear-fuse': {
+    title: 'Hộp cầu chì + Bộ chọn điện áp (100/120/220/230 V)',
+    detail:
+      'Cầu chì bảo vệ nguồn: điện áp 100 V/120 V dùng cầu chì T 1 A 250 V, điện áp 230 V dùng T 0,4 A 250 V. Phải ngắt dây nguồn trước khi thay cầu chì và chỉ thay đúng loại, đúng trị số ghi trên nhãn. Bộ chọn điện áp phải gạt đúng mức điện lưới đang dùng (ở Việt Nam là 220 V).',
+  },
+  'scope-rear-bnc-trig': {
+    title: 'Cổng BNC TRIGGER SIGNAL OUTPUT',
+    detail:
+      'Ngõ ra tín hiệu kích hoạt (trigger): xuất tín hiệu đồng bộ để kích hoạt dao động kí khác hoặc thiết bị ngoài theo đúng thời điểm quét của máy.',
+  },
+  'scope-rear-bnc-zaxis': {
+    title: 'Cổng BNC Z-AXIS INPUT',
+    detail:
+      'Ngõ vào điều chế cường độ tia (trục Z): điện áp đưa vào đây làm sáng/mờ tia quét trên màn hình CRT, dùng để hiển thị các đoạn sáng–tối theo tín hiệu ngoài.',
+  },
+  'scope-rear-ch1-out': {
+    title: 'Cổng BNC CH1 SIGNAL OUTPUT',
+    detail:
+      'Ngõ ra tín hiệu kênh CH1 sau mạch khuếch đại: đưa dạng sóng đang đo ra thiết bị ngoài (ví dụ máy ghi, máy đếm tần số) mà không cần chia lại tín hiệu.',
+  },
+  'scope-rear-gnd': {
+    title: 'Cọc nối đất GND',
+    detail:
+      'Cọc nối đất của vỏ máy. Nối cọc này với đất (hoặc với điểm đất chung của bàn thí nghiệm) để chống nhiễu và bảo vệ người dùng khi có rò điện ra vỏ kim loại.',
+  },
+  'scope-rear-vent': {
+    title: 'Khe thông gió',
+    detail:
+      'Khe thoát nhiệt cho nguồn và mạch cao áp bên trong. Không được che kín các khe này khi máy đang chạy, máy nóng quá sẽ tự ngắt hoặc giảm tuổi thọ linh kiện.',
+  },
+  'scope-rear-caution': {
+    title: 'Nhãn CAUTION (cảnh báo an toàn)',
+    detail:
+      'Nhãn cảnh báo của nhà sản xuất (tiếng Anh như máy thật): để tránh điện giật, dây nguồn phải được nối đất; không tự tháo nắp máy, việc sửa chữa chỉ dành cho người có chuyên môn; ngắt dây nguồn trước khi thay cầu chì; thay cầu chì đúng loại T 1 A 250 V (100/120 V) hoặc T 0,4 A 250 V (230 V).',
+  },
+  'floor-outlet': {
+    title: 'Ổ điện âm sàn',
+    detail:
+      'Ổ điện chìm dưới sàn, nắp kim loại màu đồng nằm bằng mặt sàn. Bên trong có nhiều loại ổ cắm; dây nguồn của dao động kí cắm vào đây. Khi không dùng thì đậy nắp lại cho phẳng mặt sàn, tránh vấp ngã.',
+  },
+  'floor-outlet-lid': {
+    title: 'Nắp ổ điện âm sàn',
+    detail:
+      'Nắp kim loại màu đồng của ổ điện âm sàn, xoay quanh bản lề. Bấm vào nắp để mở ra xem các ổ cắm bên trong, bấm lại để đậy xuống cho bằng mặt sàn. Dây nguồn của dao động kí luồn qua khe ở mép nắp nên đậy nắp vẫn cắm điện bình thường.',
+  },
+};
+
+/** Tra cứu thông tin tiếng Việt của một bộ phận mặt sau / ổ âm sàn. */
+export function getAcousticScopeRearPartInfo(
+  part: AcousticScopeRearPartKind | string,
+): { title: string; detail: string } | null {
+  // Công tắc tròn mặt sau dùng chung tag 'scope-power-btn' với nút POWER đỏ
+  // mặt trước (cùng một trạng thái nguồn) nên tra cùng một mục giải thích.
+  if (part === 'scope-power-btn') {
+    return ACOUSTIC_SCOPE_REAR_PART_INFO['scope-rear-power-switch'];
+  }
+  return (
+    (ACOUSTIC_SCOPE_REAR_PART_INFO as Record<string, { title: string; detail: string }>)[
+      part
+    ] ?? null
+  );
+}
 
 // ============================================================================
 // 1. WEB AUDIO ACOUSTIC ENGINE (Exact pure sine + 6.27x strike clang transient)
@@ -718,6 +900,13 @@ export interface AcousticForkRackRuntime {
   vibrationEnvelope: number;
   decayEnabled: boolean;
   muted: boolean;
+  /** Lực gõ búa cao su đang chọn (N, 1–50, mặc định 10) — việc 4. */
+  strikeForceN: number;
+  /** Biên độ ban đầu và hằng số thời gian tắt dần của lần gõ gần nhất. */
+  strikeAmplitude0: number;
+  strikeDecayTauSec: number;
+  /** Kết quả lần gõ gần nhất (để bảng kết quả hiển thị). */
+  lastStrike: AcousticLastStrike | null;
 }
 
 export interface AcousticResonanceBoxRuntime {
@@ -782,6 +971,18 @@ export interface AcousticOscilloscopeRuntime {
   ch1CableLead: THREE.Object3D;
   ch1PlugGroup: THREE.Group;
   powerOn: boolean;
+  /** Công tắc nguồn tròn mặt sau (tag 'scope-power-btn', đồng bộ nút trước). */
+  rearPowerSwitchPivot: THREE.Group;
+  /** Neo tại ổ cắm AC mặt sau — đầu dây nguồn của máy. */
+  rearAcAnchor: THREE.Object3D;
+  /** Ổ điện âm sàn dưới gầm bàn + nắp bản lề (việc 6). */
+  floorOutletGroup: THREE.Group;
+  floorOutletLidPivot: THREE.Group;
+  floorOutletPlugGroup: THREE.Group;
+  floorOutletLidOpen: boolean;
+  /** Dây nguồn 3 lõi: ổ AC mặt sau → ổ điện âm sàn (việc 2 + 6). */
+  powerCableMesh: THREE.Mesh;
+  powerCableHash: string;
   timebaseMs: number;
   timebaseLocked: boolean;
   verticalGainV: number;
@@ -826,6 +1027,16 @@ export interface AcousticLiveTelemetry {
   decayEnabled: boolean;
   muted: boolean;
   soundWaveVisible: boolean;
+  /** Lực gõ đang chọn (N) và kết quả lần gõ gần nhất — việc 4. */
+  strikeForceN?: number;
+  lastStrikeForceN?: number;
+  lastStrikeForkCode?: string;
+  lastStrikeAmplitudePct?: number;
+  lastStrikeLoudnessDb?: number;
+  lastStrikeDecaySec?: number;
+  lastStrikeRingTimeSec?: number;
+  /** Nắp ổ điện âm sàn đang mở hay đậy — việc 6. */
+  floorOutletLidOpen?: boolean;
 }
 
 const acousticTelemetryMap = new Map<string, AcousticLiveTelemetry>();
@@ -1105,6 +1316,10 @@ export function buildAcousticForkRackModel(): THREE.Group {
     vibrationEnvelope: 0,
     decayEnabled: true,
     muted: false,
+    strikeForceN: ACOUSTIC_STRIKE_FORCE_DEFAULT_N,
+    strikeAmplitude0: 0,
+    strikeDecayTauSec: 4.5,
+    lastStrike: null,
   };
   outerRoot.userData.acousticRuntime = runtime;
   return outerRoot;
@@ -1744,6 +1959,306 @@ export function buildAcousticMicStandModel(): THREE.Group {
 }
 
 // ============================================================================
+// 9a. NHÃN MẶT SAU DAO ĐỘNG KÍ (VIỆC 2) — CANVAS TEXTURE NHƯ MÁY THẬT
+// ============================================================================
+
+let cachedScopeRearPanelTexture: THREE.CanvasTexture | null = null;
+
+/**
+ * Nhãn mặt sau 1400×900, khớp mặt phẳng 3,5×2,25 (tâm y = 1,25):
+ * px(x) = (x + 1,75) / 3,5 × 1400 ; py(y) = (2,375 − y) / 2,25 × 900.
+ * Nội dung theo sách hướng dẫn GW Instek GOS-620/6200 & Kenwood CS-5405:
+ * cầu chì T 1A 250V (100/120V), T 0,4A 250V (230V); ngắt dây nguồn trước
+ * khi thay cầu chì; dây nối đất bảo vệ phải được nối đất.
+ */
+function getScopeRearPanelTexture(): THREE.CanvasTexture {
+  if (cachedScopeRearPanelTexture) return cachedScopeRearPanelTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1400;
+  canvas.height = 900;
+  const c = canvas.getContext('2d')!;
+  const px = (x: number) => ((x + 1.75) / 3.5) * 1400;
+  const py = (y: number) => ((2.375 - y) / 2.25) * 900;
+
+  c.fillStyle = '#c7c0b2';
+  c.fillRect(0, 0, 1400, 900);
+  for (let y = 0; y < 900; y += 3) {
+    c.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.03)';
+    c.fillRect(0, y, 1400, 1);
+  }
+
+  // Khung chìm khu vực nhãn trung tâm
+  c.strokeStyle = '#6b7280';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.roundRect(px(-0.92), py(2.32), px(0.72) - px(-0.92), py(1.62) - py(2.32), 10);
+  c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.5)';
+  c.lineWidth = 1;
+  c.beginPath();
+  c.roundRect(px(-0.92) + 2, py(2.32) + 2, px(0.72) - px(-0.92), py(1.62) - py(2.32), 10);
+  c.stroke();
+
+  c.textAlign = 'left';
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = '#1f2937';
+
+  // Cột CAUTION trái: thay cầu chì
+  c.font = '800 30px "IBM Plex Mono", monospace';
+  c.fillText('CAUTION', px(-0.86), py(2.24));
+  c.font = '600 15px "IBM Plex Mono", monospace';
+  const cautionLeft = [
+    'FOR CONTINUED FIRE PROTECTION',
+    'REPLACE ONLY WITH SPECIFIED',
+    'TYPE AND RATING FUSE.',
+    '',
+    'LINE VOLTAGE  100/120V:  T 1A 250V',
+    '                        230V:  T 0.4A 250V',
+    '',
+    'DISCONNECT POWER CORD',
+    'BEFORE REPLACING FUSE.',
+  ];
+  cautionLeft.forEach((line, i) => {
+    c.fillText(line, px(-0.86), py(2.24) + 26 + i * 20);
+  });
+
+  // Cột CAUTION phải: nối đất + không tháo nắp
+  c.font = '800 30px "IBM Plex Mono", monospace';
+  c.fillText('CAUTION', px(0.02), py(2.24));
+  c.font = '600 15px "IBM Plex Mono", monospace';
+  const cautionRight = [
+    'TO AVOID ELECTRIC SHOCK,',
+    'THE POWER CORD PROTECTIVE',
+    'GROUNDING CONDUCTOR MUST',
+    'BE CONNECTED TO GROUND.',
+    '',
+    'DO NOT REMOVE COVER.',
+    'REFER SERVICING TO',
+    'QUALIFIED PERSONNEL.',
+  ];
+  cautionRight.forEach((line, i) => {
+    c.fillText(line, px(0.02), py(2.24) + 26 + i * 20);
+  });
+
+  // Nhãn bộ chọn điện áp + cầu chì
+  c.font = '700 17px "IBM Plex Mono", monospace';
+  c.fillText('LINE VOLTAGE', px(0.0), py(1.62));
+  c.font = '600 15px "IBM Plex Mono", monospace';
+  c.fillText('100 / 120 / 220 / 230 V', px(0.0), py(1.62) + 20);
+  c.fillText('FUSE', px(0.0), py(1.32));
+  c.fillText('T 1A 250V · T 0.4A 250V', px(0.0), py(1.32) + 20);
+
+  // Nhãn công tắc nguồn mặt sau
+  c.font = '700 17px "IBM Plex Mono", monospace';
+  c.fillText('POWER', px(-0.72), py(1.62));
+  c.font = '600 15px "IBM Plex Mono", monospace';
+  c.fillText('I = ON · O = OFF', px(-0.72), py(1.62) + 20);
+
+  // Nhãn ổ cắm AC
+  c.font = '700 17px "IBM Plex Mono", monospace';
+  c.fillText('AC INLET', px(-0.72), py(1.02));
+  c.font = '600 15px "IBM Plex Mono", monospace';
+  c.fillText('~ 220 V · 50 Hz', px(-0.72), py(1.02) + 20);
+
+  // Nhãn các cổng BNC mặt sau
+  c.font = '700 16px "IBM Plex Mono", monospace';
+  c.fillText('TRIGGER', px(0.78), py(1.6));
+  c.fillText('SIGNAL OUTPUT', px(0.78), py(1.6) + 19);
+  c.fillText('Z-AXIS', px(0.78), py(1.2));
+  c.fillText('INPUT', px(0.78), py(1.2) + 19);
+  c.fillText('CH1 SIGNAL', px(0.78), py(0.8));
+  c.fillText('OUTPUT', px(0.78), py(0.8) + 19);
+
+  // Nhãn cọc nối đất
+  c.font = '700 16px "IBM Plex Mono", monospace';
+  c.fillText('GND', px(1.02), py(1.08));
+
+  // Tem UL / CSA (vẽ tượng trưng như ảnh thật)
+  c.strokeStyle = '#374151';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.roundRect(px(1.28), py(1.98), px(1.68) - px(1.28), py(1.62) - py(1.98), 6);
+  c.stroke();
+  c.font = '800 26px "IBM Plex Mono", monospace';
+  c.fillStyle = '#374151';
+  c.fillText('UL', px(1.36), py(1.98) + 30);
+  c.font = '600 12px "IBM Plex Mono", monospace';
+  c.fillText('LISTED', px(1.33), py(1.98) + 48);
+  c.font = '600 13px "IBM Plex Mono", monospace';
+  c.fillText('TEK-LAB 2235', px(1.28), py(1.5));
+  c.fillText('MADE FOR LAB USE', px(1.28), py(1.5) + 18);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cachedScopeRearPanelTexture = tex;
+  return tex;
+}
+
+// ============================================================================
+// 9b. Ổ ĐIỆN ÂM SÀN (VIỆC 6) — NẮP ĐỒNG, CHÌM BẰNG MẶT SÀN (ĐƠN VỊ: MÉT)
+// ============================================================================
+
+interface FloorOutletBuild {
+  group: THREE.Group;
+  lidPivot: THREE.Group;
+  plugGroup: THREE.Group;
+}
+
+/**
+ * Ổ điện âm sàn đặt dưới gầm bàn, gần chân bàn phía dao động kí.
+ * Gốc nhóm tại mặt sàn (y = 0): đế chìm dưới sàn, nắp đồng nằm bằng mặt sàn.
+ * Nắp xoay quanh bản lề ở mép sau (trục X); mở ~106° để thấy các ổ cắm.
+ */
+function buildFloorOutletGroup(): FloorOutletBuild {
+  const group = new THREE.Group();
+  group.name = 'FloorOutlet';
+
+  const steelDark = new THREE.MeshStandardMaterial({
+    color: 0x3a3f47,
+    roughness: 0.5,
+    metalness: 0.7,
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xb08d57,
+    roughness: 0.32,
+    metalness: 0.85,
+  });
+  const plateMat = new THREE.MeshStandardMaterial({
+    color: 0xf1f5f9,
+    roughness: 0.5,
+    metalness: 0.05,
+  });
+  const holeMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.9,
+    metalness: 0.1,
+  });
+  const plugMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.6,
+    metalness: 0.2,
+  });
+
+  // Đế hộp chìm dưới sàn (đỉnh hộp ngang mặt sàn)
+  const recess = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.075, 0.16),
+    steelDark,
+  );
+  recess.position.set(0, -0.0335, 0);
+  recess.receiveShadow = true;
+  group.add(recess);
+
+  // Khung viền đồng nổi trên mặt sàn 4 mm
+  const frame = new THREE.Mesh(
+    new THREE.BoxGeometry(0.17, 0.008, 0.17),
+    brassMat,
+  );
+  frame.position.set(0, 0.004, 0);
+  frame.castShadow = true;
+  frame.receiveShadow = true;
+  group.add(frame);
+
+  // Tấm ổ cắm trắng bên trong
+  const plate = new THREE.Mesh(
+    new THREE.BoxGeometry(0.13, 0.006, 0.13),
+    plateMat,
+  );
+  plate.position.set(0, 0.003, 0);
+  group.add(plate);
+
+  // 3 cụm ổ cắm như ảnh thật: đa năng, 3 chân tròn, 2 chân tròn
+  const addSocketHoles = (cx: number, cz: number, holes: Array<[number, number, number]>) => {
+    holes.forEach(([dx, dz, r]) => {
+      const hole = new THREE.Mesh(
+        new THREE.CylinderGeometry(r, r, 0.008, 12),
+        holeMat,
+      );
+      hole.position.set(cx + dx, 0.0065, cz + dz);
+      group.add(hole);
+    });
+  };
+  // Ổ đa năng (2 khe dẹt + 1 lỗ tròn nối đất)
+  const uniBase = new THREE.Mesh(
+    new THREE.BoxGeometry(0.042, 0.004, 0.03),
+    holeMat,
+  );
+  uniBase.position.set(-0.035, 0.0065, -0.025);
+  group.add(uniBase);
+  addSocketHoles(-0.035, -0.025, [[0, 0.012, 0.004]]);
+  // Ổ 3 chân tròn
+  addSocketHoles(0.035, -0.025, [
+    [-0.008, -0.006, 0.004],
+    [0.008, -0.006, 0.004],
+    [0, 0.008, 0.004],
+  ]);
+  // Ổ 2 chân tròn
+  addSocketHoles(0, 0.038, [
+    [-0.008, 0, 0.004],
+    [0.008, 0, 0.004],
+  ]);
+
+  // Nắp đồng xoay quanh bản lề ở mép sau (z = -0.085)
+  const lidPivot = new THREE.Group();
+  lidPivot.name = 'FloorOutletLidPivot';
+  lidPivot.position.set(0, 0.008, -0.085);
+  group.add(lidPivot);
+
+  const lid = new THREE.Mesh(
+    new THREE.BoxGeometry(0.165, 0.007, 0.165),
+    brassMat,
+  );
+  lid.position.set(0, 0, 0.0825);
+  lid.castShadow = true;
+  lid.receiveShadow = true;
+  lidPivot.add(lid);
+
+  // Tay kéo / khe luồn dây ở mép trước nắp
+  const lidNotch = new THREE.Mesh(
+    new THREE.BoxGeometry(0.035, 0.008, 0.012),
+    holeMat,
+  );
+  lidNotch.position.set(0.055, 0, 0.16);
+  lidPivot.add(lidNotch);
+
+  // Phích cắm 3 chân của dây nguồn dao động kí (chỉ thấy khi mở nắp)
+  const plugGroup = new THREE.Group();
+  plugGroup.name = 'FloorOutletPlug';
+  plugGroup.position.set(0.035, 0.006, -0.025);
+  plugGroup.visible = false;
+  const plugBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.034, 0.028, 0.026),
+    plugMat,
+  );
+  plugBody.position.set(0, 0.014, 0);
+  plugBody.castShadow = true;
+  plugGroup.add(plugBody);
+  [
+    [-0.008, -0.006],
+    [0.008, -0.006],
+    [0, 0.008],
+  ].forEach(([dx, dz]) => {
+    const prong = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0032, 0.0032, 0.012, 10),
+      new THREE.MeshStandardMaterial({
+        color: 0xd4af37,
+        roughness: 0.3,
+        metalness: 0.9,
+      }),
+    );
+    prong.position.set(dx, -0.002, dz);
+    plugGroup.add(prong);
+  });
+  group.add(plugGroup);
+
+  tagSubPart(group, 'floor-outlet');
+  tagSubPart(lidPivot, 'floor-outlet-lid');
+  tagSubPart(plugGroup, 'floor-outlet');
+
+  return { group, lidPivot, plugGroup };
+}
+
+// ============================================================================
 // 9. BUILDER 6 — DAO ĐỘNG KÍ (`acoustic-oscilloscope`)
 // ============================================================================
 
@@ -1772,7 +2287,7 @@ function drawOscilloscopeCRT(
     ctx.font = 'bold 28px "IBM Plex Mono", monospace';
     ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
     ctx.textAlign = 'center';
-    ctx.fillText('NGUỒN TẮT (Bấm nút POWER đỏ để bật)', w * 0.5, h * 0.5);
+    ctx.fillText('NGUỒN TẮT — Bấm POWER (trước) / công tắc tròn (sau)', w * 0.5, h * 0.5);
     ctx.textAlign = 'left';
     rt.crtTexture.needsUpdate = true;
     return;
@@ -2280,6 +2795,268 @@ export function buildAcousticOscilloscopeModel(
   tagSubPart(bailMesh, 'scope-body');
   tagSubPart(bailGrip, 'scope-body');
 
+  // ==========================================================================
+  // MẶT SAU DAO ĐỘNG KÍ (VIỆC 2) — theo ảnh thật GW Instek / Kenwood:
+  // mặt đối diện màn hình CRT (z = -1,13): ổ AC IEC, công tắc tròn,
+  // cầu chì + bộ chọn điện áp, 3 cổng BNC sau, cọc GND, khe thông gió,
+  // nhãn CAUTION. Công tắc tròn dùng chung tag 'scope-power-btn' với nút
+  // POWER đỏ mặt trước nên bấm công tắc nào cũng bật/tắt cùng một nguồn.
+  // ==========================================================================
+  const rearPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.5, 2.25),
+    new THREE.MeshStandardMaterial({
+      map: getScopeRearPanelTexture(),
+      roughness: 0.5,
+      metalness: 0.12,
+    }),
+  );
+  rearPanel.rotation.y = Math.PI;
+  rearPanel.position.set(0, 1.25, -1.138);
+  bodyGroup.add(rearPanel);
+  tagSubPart(rearPanel, 'scope-rear-caution');
+
+  // Khe thông gió mặt sau (5 rãnh dọc, bên trái mặt sau)
+  const rearVentMat = new THREE.MeshStandardMaterial({
+    color: 0x1f2937,
+    roughness: 0.7,
+    metalness: 0.3,
+  });
+  const rearVentGroup = new THREE.Group();
+  rearVentGroup.name = 'RearVentGrille';
+  [-1.62, -1.49, -1.36, -1.23, -1.1].forEach((vx) => {
+    const slot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.045, 1.5, 0.02),
+      rearVentMat,
+    );
+    slot.position.set(vx, 1.25, -1.135);
+    rearVentGroup.add(slot);
+  });
+  bodyGroup.add(rearVentGroup);
+  tagSubPart(rearVentGroup, 'scope-rear-vent');
+
+  // Công tắc nguồn tròn mặt sau (xoay I/O) + đèn LED đồng bộ nguồn
+  const rearPowerSwitchPivot = new THREE.Group();
+  rearPowerSwitchPivot.name = 'RearPowerSwitch';
+  rearPowerSwitchPivot.position.set(-0.45, 1.42, -1.14);
+  bodyGroup.add(rearPowerSwitchPivot);
+  const rearSwitchRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.19, 0.19, 0.03, 28),
+    darkBezelMat,
+  );
+  rearSwitchRing.rotation.x = Math.PI * 0.5;
+  rearPowerSwitchPivot.add(rearSwitchRing);
+  const rearSwitchCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.155, 0.155, 0.07, 28),
+    new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      roughness: 0.35,
+      metalness: 0.4,
+    }),
+  );
+  rearSwitchCap.rotation.x = Math.PI * 0.5;
+  rearSwitchCap.position.z = -0.035;
+  rearPowerSwitchPivot.add(rearSwitchCap);
+  const rearSwitchMarker = new THREE.Mesh(
+    new THREE.BoxGeometry(0.02, 0.11, 0.012),
+    new THREE.MeshBasicMaterial({ color: 0xf8fafc }),
+  );
+  rearSwitchMarker.position.set(0, 0.07, -0.075);
+  rearPowerSwitchPivot.add(rearSwitchMarker);
+  // Vòng đệm vô hình để bấm công tắc tròn dễ dàng
+  const rearSwitchHit = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.22, 0.12, 16),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    }),
+  );
+  rearSwitchHit.rotation.x = Math.PI * 0.5;
+  rearSwitchHit.position.z = -0.04;
+  rearPowerSwitchPivot.add(rearSwitchHit);
+  tagSubPart(rearPowerSwitchPivot, 'scope-power-btn');
+
+  // Hộp cầu chì + bộ chọn điện áp (100/120/220/230 V)
+  const rearFuseGroup = new THREE.Group();
+  rearFuseGroup.name = 'RearFuseSelector';
+  bodyGroup.add(rearFuseGroup);
+  const fuseCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.085, 0.085, 0.05, 20),
+    new THREE.MeshStandardMaterial({
+      color: 0x374151,
+      roughness: 0.4,
+      metalness: 0.6,
+    }),
+  );
+  fuseCap.rotation.x = Math.PI * 0.5;
+  fuseCap.position.set(0.18, 1.42, -1.15);
+  rearFuseGroup.add(fuseCap);
+  const fuseSlot = new THREE.Mesh(
+    new THREE.BoxGeometry(0.11, 0.014, 0.012),
+    darkBezelMat,
+  );
+  fuseSlot.position.set(0.18, 1.42, -1.178);
+  rearFuseGroup.add(fuseSlot);
+  const voltageWindow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.26, 0.14, 0.03),
+    darkBezelMat,
+  );
+  voltageWindow.position.set(0.18, 1.12, -1.14);
+  rearFuseGroup.add(voltageWindow);
+  const voltageSlider = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.1, 0.035),
+    new THREE.MeshStandardMaterial({
+      color: 0xe5e7eb,
+      roughness: 0.4,
+      metalness: 0.3,
+    }),
+  );
+  voltageSlider.position.set(0.24, 1.12, -1.145);
+  rearFuseGroup.add(voltageSlider);
+  tagSubPart(rearFuseGroup, 'scope-rear-fuse');
+
+  // Ổ cắm nguồn AC 3 chân chuẩn IEC C14
+  const rearAcGroup = new THREE.Group();
+  rearAcGroup.name = 'RearAcInlet';
+  bodyGroup.add(rearAcGroup);
+  const acSocketBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.52, 0.4, 0.06),
+    new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      roughness: 0.45,
+      metalness: 0.25,
+    }),
+  );
+  acSocketBox.position.set(-0.45, 0.78, -1.145);
+  rearAcGroup.add(acSocketBox);
+  const acRecess = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.28, 0.02),
+    new THREE.MeshStandardMaterial({
+      color: 0x020617,
+      roughness: 0.9,
+    }),
+  );
+  acRecess.position.set(-0.45, 0.78, -1.175);
+  rearAcGroup.add(acRecess);
+  const brassPinMat = new THREE.MeshStandardMaterial({
+    color: 0xd4af37,
+    roughness: 0.3,
+    metalness: 0.9,
+  });
+  [
+    [-0.45, 0.88],
+    [-0.57, 0.7],
+    [-0.33, 0.7],
+  ].forEach(([pinX, pinY]) => {
+    const pin = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.03, 10),
+      brassPinMat,
+    );
+    pin.rotation.x = Math.PI * 0.5;
+    pin.position.set(pinX, pinY, -1.18);
+    rearAcGroup.add(pin);
+  });
+  tagSubPart(rearAcGroup, 'scope-rear-ac-inlet');
+
+  // Neo dây nguồn tại ổ AC mặt sau (đầu dây của máy)
+  const rearAcAnchor = new THREE.Object3D();
+  rearAcAnchor.name = 'RearAcAnchor';
+  rearAcAnchor.position.set(-0.45, 0.78, -1.19);
+  bodyGroup.add(rearAcAnchor);
+
+  // 3 cổng BNC mặt sau: TRIGGER OUTPUT, Z-AXIS INPUT, CH1 OUTPUT
+  const createRearBncJack = (
+    x: number,
+    y: number,
+    kind: AcousticSubPartKind,
+  ) => {
+    const jack = new THREE.Group();
+    jack.position.set(x, y, -1.14);
+    const nut = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.082, 0.082, 0.036, 6),
+      chromeMat,
+    );
+    nut.rotation.x = Math.PI * 0.5;
+    jack.add(nut);
+    const barrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.056, 0.056, 0.13, 20),
+      chromeMat,
+    );
+    barrel.rotation.x = Math.PI * 0.5;
+    barrel.position.z = -0.06;
+    jack.add(barrel);
+    const dielectric = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.036, 0.135, 16),
+      new THREE.MeshBasicMaterial({ color: 0xf8fafc }),
+    );
+    dielectric.rotation.x = Math.PI * 0.5;
+    dielectric.position.z = -0.062;
+    jack.add(dielectric);
+    bodyGroup.add(jack);
+    tagSubPart(jack, kind);
+    return jack;
+  };
+  createRearBncJack(0.62, 1.42, 'scope-rear-bnc-trig');
+  createRearBncJack(0.62, 1.02, 'scope-rear-bnc-zaxis');
+  createRearBncJack(0.62, 0.62, 'scope-rear-ch1-out');
+
+  // Cọc nối đất GND mặt sau
+  const rearGndGroup = new THREE.Group();
+  rearGndGroup.name = 'RearGndPost';
+  bodyGroup.add(rearGndGroup);
+  const gndBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.05, 0.09, 16),
+    rubberMat,
+  );
+  gndBody.rotation.x = Math.PI * 0.5;
+  gndBody.position.set(1.15, 0.85, -1.15);
+  rearGndGroup.add(gndBody);
+  const gndTip = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.02, 0.05, 12),
+    chromeMat,
+  );
+  gndTip.rotation.x = Math.PI * 0.5;
+  gndTip.position.set(1.15, 0.85, -1.2);
+  rearGndGroup.add(gndTip);
+  tagSubPart(rearGndGroup, 'scope-rear-gnd');
+
+  // ==========================================================================
+  // Ổ ĐIỆN ÂM SÀN + DÂY NGUỒN (VIỆC 6 + VIỆC 2) — con của outerRoot, đơn vị mét:
+  // ổ đặt dưới gầm bàn, lệch phải 0,30 m và lùi sau 0,28 m so với tâm máy,
+  // đỉnh nắp ngang mặt sàn khi máy đặt trên bàn (y = 0,82 m).
+  // ==========================================================================
+  const floorOutlet = buildFloorOutletGroup();
+  floorOutlet.group.position.set(0.3, -0.8195, -0.28);
+  outerRoot.add(floorOutlet.group);
+
+  const powerCableMat = new THREE.MeshStandardMaterial({
+    color: 0x1f2937,
+    roughness: 0.6,
+    metalness: 0.1,
+  });
+  const powerCableMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.111, -0.135),
+        new THREE.Vector3(0, 0.104, -0.21),
+        new THREE.Vector3(0.02, 0.008, -0.47),
+        new THREE.Vector3(0.05, -0.1, -0.53),
+        new THREE.Vector3(0.2, -0.115, -0.4),
+        new THREE.Vector3(0.3, -0.45, -0.28),
+        new THREE.Vector3(0.345, -0.75, -0.22),
+        new THREE.Vector3(0.355, -0.8135, -0.205),
+      ]),
+      64,
+      0.0045,
+      10,
+      false,
+    ),
+    powerCableMat,
+  );
+  powerCableMesh.castShadow = true;
+  outerRoot.add(powerCableMesh);
+  tagSubPart(powerCableMesh, 'scope-body');
+
   // CRT Screen (clickable to Freeze / Measure T)
   const screenGroup = new THREE.Group();
   screenGroup.name = 'Screen';
@@ -2458,6 +3235,15 @@ export function buildAcousticOscilloscopeModel(
   powerLed.position.set(-0.275, 0.45, 1.168);
   tiltGroup.add(powerLed);
 
+  // Đèn LED mặt sau dùng CHUNG vật liệu powerLedMat nên sáng/tắt đồng bộ
+  // với đèn mặt trước theo cùng một trạng thái nguồn.
+  const rearPowerLed = new THREE.Mesh(
+    new THREE.SphereGeometry(0.025, 12, 12),
+    powerLedMat,
+  );
+  rearPowerLed.position.set(-0.12, 1.42, -1.15);
+  bodyGroup.add(rearPowerLed);
+
   [1.12, 1.32, 1.53].forEach((lx, idx) => {
     const led = new THREE.Mesh(
       new THREE.SphereGeometry(0.02, 10, 10),
@@ -2562,6 +3348,14 @@ export function buildAcousticOscilloscopeModel(
     ch1CableLead,
     ch1PlugGroup,
     powerOn: true,
+    rearPowerSwitchPivot,
+    rearAcAnchor,
+    floorOutletGroup: floorOutlet.group,
+    floorOutletLidPivot: floorOutlet.lidPivot,
+    floorOutletPlugGroup: floorOutlet.plugGroup,
+    floorOutletLidOpen: false,
+    powerCableMesh,
+    powerCableHash: 'init',
     timebaseMs: LOCKED_TIMEBASE_MS,
     timebaseLocked: true,
     verticalGainV: 1.0,
@@ -2767,6 +3561,15 @@ export function applyAcousticEquipmentState(
     if (typeof st.acousticMuted === 'boolean') {
       rt.muted = st.acousticMuted;
     }
+    // Lực gõ búa (việc 4): panel nhập lực ghi vào instanceState;
+    // trường acousticStrikeForceN do types.ts bổ sung sau — đọc qua cast
+    // để file này không phụ thuộc thứ tự sửa của agent khác.
+    const forceState = (
+      st as unknown as { acousticStrikeForceN?: unknown }
+    ).acousticStrikeForceN;
+    if (typeof forceState === 'number') {
+      setAcousticStrikeForceOnRack(rt, forceState);
+    }
   } else if (rt.kind === 'resonance-box') {
     if (typeof st.acousticShowSoundWaves === 'boolean') {
       rt.soundWaveVisible = st.acousticShowSoundWaves;
@@ -2784,6 +3587,13 @@ export function applyAcousticEquipmentState(
   } else if (rt.kind === 'oscilloscope') {
     if (typeof st.acousticScopePowerOn === 'boolean') {
       rt.powerOn = st.acousticScopePowerOn;
+    }
+    // Nắp ổ điện âm sàn (việc 6): xem ghi chú cast ở fork-rack.
+    const lidState = (
+      st as unknown as { acousticFloorOutletLidOpen?: unknown }
+    ).acousticFloorOutletLidOpen;
+    if (typeof lidState === 'boolean') {
+      rt.floorOutletLidOpen = lidState;
     }
     if (typeof st.acousticTimebaseLocked === 'boolean') {
       rt.timebaseLocked = st.acousticTimebaseLocked;
@@ -2817,23 +3627,126 @@ export function applyAcousticEquipmentState(
 // 12. DIRECT ACTIONS TRIGGERED BY MOUSE DRAG & DROP
 // ============================================================================
 
+// Đăng ký runtime theo instanceId để panel điều khiển / API ngoài có thể
+// đặt lực gõ, mở nắp ổ âm sàn mà không cần giữ tham chiếu Object3D.
+// Được điền mỗi khung hình trong stepAcousticLabWorld (việc 4 + 6).
+const acousticRackRuntimeByInstanceId = new Map<
+  string,
+  AcousticForkRackRuntime
+>();
+const acousticScopeRuntimeByInstanceId = new Map<
+  string,
+  AcousticOscilloscopeRuntime
+>();
+
+/**
+ * Đặt lực gõ cho một giá âm thoa. Trả về thông báo lỗi tiếng Việt khi lực
+ * ngoài khoảng 1–50 N (khi đó giữ nguyên lực cũ, không cho gõ), null khi ok.
+ */
+export function setAcousticStrikeForceOnRack(
+  rackRt: AcousticForkRackRuntime,
+  forceN: number,
+): string | null {
+  const err = validateAcousticStrikeForce(forceN);
+  if (err) return err;
+  rackRt.strikeForceN = forceN;
+  return null;
+}
+
+export function setAcousticStrikeForceByInstanceId(
+  instanceId: string,
+  forceN: number,
+): string | null {
+  const rt = acousticRackRuntimeByInstanceId.get(instanceId);
+  if (!rt) return 'Chưa tìm thấy Giá 4 âm thoa đang mở trong phòng lab.';
+  return setAcousticStrikeForceOnRack(rt, forceN);
+}
+
+export function getAcousticStrikeForceByInstanceId(
+  instanceId: string,
+): number | null {
+  return acousticRackRuntimeByInstanceId.get(instanceId)?.strikeForceN ?? null;
+}
+
+export function getAcousticLastStrikeByInstanceId(
+  instanceId: string,
+): AcousticLastStrike | null {
+  return acousticRackRuntimeByInstanceId.get(instanceId)?.lastStrike ?? null;
+}
+
+/** Đóng/mở nắp ổ điện âm sàn của một dao động kí; trả về trạng thái mới. */
+export function toggleAcousticFloorOutletLid(
+  scopeRt: AcousticOscilloscopeRuntime,
+): boolean {
+  scopeRt.floorOutletLidOpen = !scopeRt.floorOutletLidOpen;
+  return scopeRt.floorOutletLidOpen;
+}
+
+export function toggleAcousticFloorOutletLidByInstanceId(
+  instanceId: string,
+): boolean | null {
+  const rt = acousticScopeRuntimeByInstanceId.get(instanceId);
+  if (!rt) return null;
+  return toggleAcousticFloorOutletLid(rt);
+}
+
 export function strikeAcousticFork(
   rackRt: AcousticForkRackRuntime,
   nowSec: number,
   intensity = 1.0,
 ): boolean {
   if (!rackRt.mountedForkId) return false;
+  // Lực gõ đang chọn quyết định biên độ + độ to + thời gian ngân (việc 4).
+  // Tham số intensity cũ chỉ còn là dự phòng khi lực chưa được đặt hợp lệ.
+  const forceError = validateAcousticStrikeForce(rackRt.strikeForceN);
+  const forceN = forceError
+    ? ACOUSTIC_STRIKE_FORCE_DEFAULT_N
+    : rackRt.strikeForceN;
   const spec = ACOUSTIC_FORK_SPECS[rackRt.mountedForkId];
+  const physics = computeAcousticStrikePhysics(forceN, spec.frequencyHz);
+  // Tương thích hành vi cũ: intensity < 1 (nếu có nơi gọi khác) giảm nhẹ.
+  const envelope0 = Math.min(
+    1.0,
+    physics.amplitude01 * Math.max(0.2, Math.min(1, intensity)),
+  );
   rackRt.vibrationActive = true;
   rackRt.vibrationStartSec = nowSec;
-  rackRt.vibrationEnvelope = Math.min(1.25, Math.max(0.4, intensity));
+  rackRt.vibrationEnvelope = envelope0;
+  rackRt.strikeAmplitude0 = envelope0;
+  rackRt.strikeDecayTauSec = physics.decayTauSec;
+  rackRt.lastStrike = {
+    forkId: rackRt.mountedForkId,
+    forkCode: spec.code,
+    frequencyHz: spec.frequencyHz,
+    forceN: physics.forceN,
+    amplitudePct: Math.round(envelope0 * 100),
+    loudnessDb: physics.loudnessDb,
+    decayTauSec: physics.decayTauSec,
+    ringTimeSec: physics.ringTimeSec,
+    struckAtSec: nowSec,
+  };
   acousticLabAudio.startTone(
     spec.frequencyHz,
     rackRt.muted,
     0.28,
-    rackRt.vibrationEnvelope,
+    envelope0,
   );
   return true;
+}
+
+/**
+ * Gõ âm thoa với một lực cụ thể (N). Lực ngoài khoảng 1–50 N thì KHÔNG gõ
+ * và trả về false — panel nhập lực phải kiểm tra bằng
+ * validateAcousticStrikeForce() trước để báo lỗi nhẹ cho người dùng.
+ */
+export function strikeAcousticForkWithForce(
+  rackRt: AcousticForkRackRuntime,
+  nowSec: number,
+  forceN: number,
+): boolean {
+  if (validateAcousticStrikeForce(forceN)) return false;
+  rackRt.strikeForceN = forceN;
+  return strikeAcousticFork(rackRt, nowSec, 1.0);
 }
 
 export function triggerMalletAutoStrike(
@@ -2875,6 +3788,91 @@ const _tmpQ1 = new THREE.Quaternion();
 const _tmpQ2 = new THREE.Quaternion();
 const _tmpMat1 = new THREE.Matrix4();
 
+// ============================================================================
+// 13a. DÂY NGUỒN DAO ĐỘNG KÍ → Ổ ÂM SÀN (VIỆC 2 + 6) — ĐI LẠI ĐỘNG THEO VỊ TRÍ MÁY
+// ============================================================================
+
+const _pcV1 = new THREE.Vector3();
+const _pcV2 = new THREE.Vector3();
+const _pcV3 = new THREE.Vector3();
+const _pcQ1 = new THREE.Quaternion();
+const _pcMat1 = new THREE.Matrix4();
+
+/**
+ * Vẽ lại dây nguồn khi dao động kí bị dời/xoay hoặc đổi trạng thái nắp ổ.
+ * Lộ trình (tọa độ thế giới, rồi đổi sang hệ cục bộ của outerRoot):
+ * ổ AC mặt sau → dọc mặt bàn ra mép bàn gần nhất theo hướng sau của máy →
+ * vòng xuống dưới gầm bàn (y = mặt dưới bàn − 0,06 m) → chạy ngang dưới
+ * gầm tới trên ổ âm sàn → cắm xuống miệng ổ (mở nắp) hoặc khe mép nắp
+ * (đậy nắp). Chỉ rebuild khi hash vị trí/góc/trạng thái nắp đổi, như cáp BNC.
+ */
+function updateScopePowerCable(
+  scopeObj: THREE.Object3D,
+  inst: SceneInstance,
+  rt: AcousticOscilloscopeRuntime,
+  benchSurfaceY: number,
+): void {
+  const yaw = inst.transform.rotationRad[1] ?? 0;
+  scopeObj.getWorldPosition(_pcV1);
+  const hash = `${_pcV1.x.toFixed(2)},${_pcV1.z.toFixed(2)},${yaw.toFixed(2)},${rt.floorOutletLidOpen ? 'open' : 'shut'}`;
+  if (hash === rt.powerCableHash) return;
+  rt.powerCableHash = hash;
+
+  scopeObj.updateMatrixWorld(true);
+  rt.rearAcAnchor.getWorldPosition(_pcV1); // đầu dây tại ổ AC mặt sau
+  const rearX = -Math.sin(yaw);
+  const rearZ = -Math.cos(yaw);
+
+  // Mép bàn gần nhất theo hướng sau của máy (bàn 2,0 × 1,0 m: x∈[−1,1], z∈[−0,5,0,5])
+  let tEdge = Infinity;
+  if (rearX > 1e-6) tEdge = Math.min(tEdge, (1 - _pcV1.x) / rearX);
+  else if (rearX < -1e-6) tEdge = Math.min(tEdge, (-1 - _pcV1.x) / rearX);
+  if (rearZ > 1e-6) tEdge = Math.min(tEdge, (0.5 - _pcV1.z) / rearZ);
+  else if (rearZ < -1e-6) tEdge = Math.min(tEdge, (-0.5 - _pcV1.z) / rearZ);
+  if (!Number.isFinite(tEdge) || tEdge < 0.05) tEdge = 0.05;
+  const edgeX = _pcV1.x + rearX * tEdge;
+  const edgeZ = _pcV1.z + rearZ * tEdge;
+  const topY = benchSurfaceY + 0.006;
+  const underY = benchSurfaceY - 0.11;
+
+  // Đầu dây tại ổ âm sàn (tọa độ thế giới)
+  rt.floorOutletGroup.getWorldPosition(_pcV2);
+  rt.floorOutletGroup.getWorldQuaternion(_pcQ1);
+  _pcV3
+    .set(
+      rt.floorOutletLidOpen ? 0.035 : 0.055,
+      rt.floorOutletLidOpen ? 0.03 : 0.006,
+      rt.floorOutletLidOpen ? -0.025 : 0.075,
+    )
+    .applyQuaternion(_pcQ1)
+    .add(_pcV2);
+
+  const ptsWorld = [
+    _pcV1.clone(),
+    new THREE.Vector3(
+      _pcV1.x + rearX * 0.07,
+      _pcV1.y - 0.01,
+      _pcV1.z + rearZ * 0.07,
+    ),
+    new THREE.Vector3(edgeX - rearX * 0.02, topY, edgeZ - rearZ * 0.02),
+    new THREE.Vector3(edgeX + rearX * 0.05, underY, edgeZ + rearZ * 0.05),
+    new THREE.Vector3(_pcV3.x, underY, _pcV3.z),
+    _pcV3.clone(),
+  ];
+
+  _pcMat1.copy(scopeObj.matrixWorld).invert();
+  const ptsLocal = ptsWorld.map((p) => p.applyMatrix4(_pcMat1));
+  const newGeo = new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(ptsLocal),
+    64,
+    0.0045,
+    10,
+    false,
+  );
+  rt.powerCableMesh.geometry.dispose();
+  rt.powerCableMesh.geometry = newGeo;
+}
+
 export interface AcousticWorldInstanceEntry {
   instance: SceneInstance;
   archetype: string;
@@ -2889,6 +3887,8 @@ export function stepAcousticLabWorld(
   onStrikeCallback?: (forkLabel: string, freqHz: number) => void,
 ): boolean {
   if (entries.length === 0) {
+    acousticRackRuntimeByInstanceId.clear();
+    acousticScopeRuntimeByInstanceId.clear();
     if (acousticLabAudio.isActive()) {
       acousticLabAudio.stopTone();
     }
@@ -2914,6 +3914,16 @@ export function stepAcousticLabWorld(
     else if (rt.kind === 'microphone') mics.push({ inst: e.instance, obj: e.object, rt });
     else if (rt.kind === 'oscilloscope') scopes.push({ inst: e.instance, obj: e.object, rt });
     else if (rt.kind === 'bnc-cable') cables.push({ inst: e.instance, obj: e.object, rt });
+  }
+
+  // Đăng ký runtime theo instanceId cho API lực gõ / nắp ổ âm sàn (việc 4 + 6).
+  acousticRackRuntimeByInstanceId.clear();
+  acousticScopeRuntimeByInstanceId.clear();
+  for (const r of racks) {
+    acousticRackRuntimeByInstanceId.set(r.inst.instanceId, r.rt);
+  }
+  for (const s of scopes) {
+    acousticScopeRuntimeByInstanceId.set(s.inst.instanceId, s.rt);
   }
 
   const boxMap = new Map(boxes.map((b) => [b.inst.instanceId, b]));
@@ -2967,12 +3977,17 @@ export function stepAcousticLabWorld(
       );
     }
 
-    // Vibration envelope decay & Web Audio synchronization
+    // Vibration envelope decay & Web Audio synchronization.
+    // Việc 4: bao(t) = A0·exp(−t/τ) với A0 = F/50 và τ = 4,5·√(F/10) s
+    // (τ = 4,5 s ở lực mặc định 10 N — giữ đúng tốc độ tắt dần cũ);
+    // lực càng lớn biên độ đầu càng lớn và ngân càng lâu.
     if (r.rt.vibrationActive && r.rt.mountedForkId) {
       const elapsed = Math.max(0, nowSec - r.rt.vibrationStartSec);
-      const env = r.rt.decayEnabled ? Math.exp(-elapsed * 0.22) : 1.0;
+      const tau = Math.max(0.5, r.rt.strikeDecayTauSec || 4.5);
+      const rel = r.rt.decayEnabled ? Math.exp(-elapsed / tau) : 1.0;
+      const env = (r.rt.strikeAmplitude0 || 1) * rel;
       r.rt.vibrationEnvelope = env;
-      if (env < 0.012) {
+      if (rel < 0.012) {
         r.rt.vibrationActive = false;
         r.rt.vibrationEnvelope = 0;
         acousticLabAudio.stopTone();
@@ -3149,6 +4164,29 @@ export function stepAcousticLabWorld(
         const spec = ACOUSTIC_FORK_SPECS[mounted.forkId];
         const elapsed = nowSec - m.rt.strikeStartSec;
 
+        // Việc 4: animation vung búa khớp với lực đã nhập — lực lớn vung
+        // nhanh + giơ cao hơn, lực nhỏ gõ nhẹ, chậm hơn.
+        const strikeForceN =
+          mounted.rackEntry.rt.strikeForceN ||
+          ACOUSTIC_STRIKE_FORCE_DEFAULT_N;
+        const strikeSpeedScale = THREE.MathUtils.clamp(
+          Math.sqrt(
+            ACOUSTIC_STRIKE_FORCE_DEFAULT_N / strikeForceN,
+          ),
+          0.55,
+          1.6,
+        );
+        const windUpEnd = 0.16 * strikeSpeedScale;
+        const impactAt = 0.24 * strikeSpeedScale;
+        const strikeEnd = 0.25 * strikeSpeedScale;
+        const recoilEnd = 0.36 * strikeSpeedScale;
+        const returnEnd = 0.58 * strikeSpeedScale;
+        const windUpAngle =
+          -0.58 - 0.18 * (strikeForceN / ACOUSTIC_STRIKE_FORCE_MAX_N);
+        const recoilDist =
+          0.14 *
+          (0.6 + 0.8 * (strikeForceN / ACOUSTIC_STRIKE_FORCE_MAX_N));
+
         // Compute strike target position in mallet's scaledRoot local space
         boxEntry.rt.scaledRoot.updateMatrixWorld(true);
         const leftTineOuterX = -(spec.uSpread + spec.tineWidth * 0.5);
@@ -3163,14 +4201,14 @@ export function stepAcousticLabWorld(
         const strikePivotY = _tmpV1.y;
         const strikePivotZ = _tmpV1.z;
 
-        if (elapsed >= 0.24 && !m.rt.strikeImpactFired) {
+        if (elapsed >= impactAt && !m.rt.strikeImpactFired) {
           m.rt.strikeImpactFired = true;
           strikeAcousticFork(mounted.rackEntry.rt, nowSec, 1.0);
           onStrikeCallback?.(spec.label, spec.frequencyHz);
         }
 
-        if (elapsed < 0.16) {
-          const t = elapsed / 0.16;
+        if (elapsed < windUpEnd) {
+          const t = elapsed / windUpEnd;
           const ease = t * t * (3 - 2 * t);
           m.rt.malletPivot.position.set(
             THREE.MathUtils.lerp(m.rt.restPos.x, strikePivotX, ease),
@@ -3179,31 +4217,31 @@ export function stepAcousticLabWorld(
           );
           m.rt.malletPivot.rotation.y = THREE.MathUtils.lerp(
             m.rt.restRotY,
-            -0.58,
+            windUpAngle,
             ease,
           );
           m.rt.malletPivot.rotation.z = THREE.MathUtils.lerp(0, 0.06, ease);
-        } else if (elapsed < 0.25) {
-          const t = (elapsed - 0.16) / 0.09;
+        } else if (elapsed < strikeEnd) {
+          const t = (elapsed - windUpEnd) / (strikeEnd - windUpEnd);
           const ease = t * t;
           m.rt.malletPivot.position.set(strikePivotX, strikePivotY, strikePivotZ);
-          m.rt.malletPivot.rotation.y = THREE.MathUtils.lerp(-0.58, 0.0, ease);
+          m.rt.malletPivot.rotation.y = THREE.MathUtils.lerp(windUpAngle, 0.0, ease);
           m.rt.malletPivot.rotation.z = 0.06;
-        } else if (elapsed < 0.36) {
-          const t = (elapsed - 0.25) / 0.11;
+        } else if (elapsed < recoilEnd) {
+          const t = (elapsed - strikeEnd) / (recoilEnd - strikeEnd);
           const ease = 1 - (1 - t) * (1 - t);
           m.rt.malletPivot.position.set(
-            THREE.MathUtils.lerp(strikePivotX, strikePivotX - 0.14, ease),
+            THREE.MathUtils.lerp(strikePivotX, strikePivotX - recoilDist, ease),
             strikePivotY,
             strikePivotZ,
           );
           m.rt.malletPivot.rotation.y = THREE.MathUtils.lerp(0.0, -0.56, ease);
           m.rt.malletPivot.rotation.z = 0.06;
-        } else if (elapsed < 0.58) {
-          const t = (elapsed - 0.36) / 0.22;
+        } else if (elapsed < returnEnd) {
+          const t = (elapsed - recoilEnd) / (returnEnd - recoilEnd);
           const ease = t * t * (3 - 2 * t);
           m.rt.malletPivot.position.set(
-            THREE.MathUtils.lerp(strikePivotX - 0.14, m.rt.restPos.x, ease),
+            THREE.MathUtils.lerp(strikePivotX - recoilDist, m.rt.restPos.x, ease),
             THREE.MathUtils.lerp(strikePivotY, m.rt.restPos.y, ease),
             THREE.MathUtils.lerp(strikePivotZ, m.rt.restPos.z, ease),
           );
@@ -3559,6 +4597,30 @@ export function stepAcousticLabWorld(
     s.rt.powerLedMat.emissiveIntensity = s.rt.powerOn ? 2.2 : 0.05;
     s.rt.powerLedMat.color.setHex(s.rt.powerOn ? 0x22c55e : 0x334155);
 
+    // Việc 2: công tắc tròn mặt sau xoay theo trạng thái nguồn (đồng bộ
+    // nút POWER đỏ mặt trước — cùng một rt.powerOn).
+    const targetRearSwitchRot = s.rt.powerOn ? 0.5 : -0.5;
+    s.rt.rearPowerSwitchPivot.rotation.z = THREE.MathUtils.damp(
+      s.rt.rearPowerSwitchPivot.rotation.z,
+      targetRearSwitchRot,
+      10,
+      dt,
+    );
+
+    // Việc 6: nắp ổ điện âm sàn xoay quanh bản lề; phích cắm chỉ lộ ra
+    // khi mở nắp, còn khi đậy nắp dây luồn qua khe ở mép nắp.
+    const targetLidRot = s.rt.floorOutletLidOpen ? -1.85 : 0;
+    s.rt.floorOutletLidPivot.rotation.x = THREE.MathUtils.damp(
+      s.rt.floorOutletLidPivot.rotation.x,
+      targetLidRot,
+      10,
+      dt,
+    );
+    s.rt.floorOutletPlugGroup.visible = s.rt.floorOutletLidOpen;
+
+    // Việc 2 + 6: vẽ lại dây nguồn khi máy bị dời/xoay hoặc đổi nắp ổ.
+    updateScopePowerCable(s.obj, s.inst, s.rt, benchSurfaceY);
+
     // Redraw CRT canvas smoothly (~30Hz when live, or immediately when needed)
     if (nowMs - s.rt.lastCrtDrawMs >= 30) {
       s.rt.lastCrtDrawMs = nowMs;
@@ -3593,6 +4655,27 @@ export function stepAcousticLabWorld(
       decayEnabled: globalActiveRack?.rt.decayEnabled ?? racks[0]?.rt.decayEnabled ?? true,
       muted: globalActiveRack?.rt.muted ?? racks[0]?.rt.muted ?? false,
       soundWaveVisible: boxes[0]?.rt.soundWaveVisible ?? true,
+      strikeForceN:
+        globalActiveRack?.rt.strikeForceN ?? racks[0]?.rt.strikeForceN,
+      lastStrikeForceN:
+        globalActiveRack?.rt.lastStrike?.forceN ??
+        racks[0]?.rt.lastStrike?.forceN,
+      lastStrikeForkCode:
+        globalActiveRack?.rt.lastStrike?.forkCode ??
+        racks[0]?.rt.lastStrike?.forkCode,
+      lastStrikeAmplitudePct:
+        globalActiveRack?.rt.lastStrike?.amplitudePct ??
+        racks[0]?.rt.lastStrike?.amplitudePct,
+      lastStrikeLoudnessDb:
+        globalActiveRack?.rt.lastStrike?.loudnessDb ??
+        racks[0]?.rt.lastStrike?.loudnessDb,
+      lastStrikeDecaySec:
+        globalActiveRack?.rt.lastStrike?.decayTauSec ??
+        racks[0]?.rt.lastStrike?.decayTauSec,
+      lastStrikeRingTimeSec:
+        globalActiveRack?.rt.lastStrike?.ringTimeSec ??
+        racks[0]?.rt.lastStrike?.ringTimeSec,
+      floorOutletLidOpen: s.rt.floorOutletLidOpen,
     });
   }
 
@@ -3624,6 +4707,13 @@ export function stepAcousticLabWorld(
       decayEnabled: r.rt.decayEnabled,
       muted: r.rt.muted,
       soundWaveVisible: primaryBox?.rt.soundWaveVisible ?? true,
+      strikeForceN: r.rt.strikeForceN,
+      lastStrikeForceN: r.rt.lastStrike?.forceN,
+      lastStrikeForkCode: r.rt.lastStrike?.forkCode,
+      lastStrikeAmplitudePct: r.rt.lastStrike?.amplitudePct,
+      lastStrikeLoudnessDb: r.rt.lastStrike?.loudnessDb,
+      lastStrikeDecaySec: r.rt.lastStrike?.decayTauSec,
+      lastStrikeRingTimeSec: r.rt.lastStrike?.ringTimeSec,
     });
   }
 
@@ -3650,6 +4740,13 @@ export function stepAcousticLabWorld(
       decayEnabled: mounted?.rackEntry.rt.decayEnabled ?? true,
       muted: mounted?.rackEntry.rt.muted ?? false,
       soundWaveVisible: b.rt.soundWaveVisible,
+      strikeForceN: mounted?.rackEntry.rt.strikeForceN,
+      lastStrikeForceN: mounted?.rackEntry.rt.lastStrike?.forceN,
+      lastStrikeForkCode: mounted?.rackEntry.rt.lastStrike?.forkCode,
+      lastStrikeAmplitudePct: mounted?.rackEntry.rt.lastStrike?.amplitudePct,
+      lastStrikeLoudnessDb: mounted?.rackEntry.rt.lastStrike?.loudnessDb,
+      lastStrikeDecaySec: mounted?.rackEntry.rt.lastStrike?.decayTauSec,
+      lastStrikeRingTimeSec: mounted?.rackEntry.rt.lastStrike?.ringTimeSec,
     });
   }
 
@@ -3706,6 +4803,40 @@ export function stepAcousticLabWorld(
     });
   }
 
+  // Búa cao su chưa có telemetry riêng trước đây: công bố lực gõ + kết quả
+  // lần gõ gần nhất để nhãn nổi / bảng điều khiển của búa hiển thị được.
+  for (const m of mallets) {
+    const rackRt = primaryRack?.rt ?? globalActiveRack?.rt;
+    acousticTelemetryMap.set(m.inst.instanceId, {
+      mountedForkId: rackRt?.mountedForkId ?? null,
+      frequencyHz: rackRt?.mountedForkId
+        ? ACOUSTIC_FORK_SPECS[rackRt.mountedForkId].frequencyHz
+        : 0,
+      periodMs: 0,
+      envelope: rackRt?.vibrationEnvelope ?? 0,
+      isVibrating: rackRt?.vibrationActive ?? false,
+      cableConnected: sharedCableConnected,
+      micDistanceCm: 0,
+      signalStrengthPct: 100,
+      timebaseMs: LOCKED_TIMEBASE_MS,
+      timebaseLocked: true,
+      verticalGainV: 1.0,
+      cyclesVisible: 0,
+      powerOn: primaryScope?.rt.powerOn ?? true,
+      frozen: false,
+      decayEnabled: rackRt?.decayEnabled ?? true,
+      muted: rackRt?.muted ?? false,
+      soundWaveVisible: primaryBox?.rt.soundWaveVisible ?? true,
+      strikeForceN: rackRt?.strikeForceN,
+      lastStrikeForceN: rackRt?.lastStrike?.forceN,
+      lastStrikeForkCode: rackRt?.lastStrike?.forkCode,
+      lastStrikeAmplitudePct: rackRt?.lastStrike?.amplitudePct,
+      lastStrikeLoudnessDb: rackRt?.lastStrike?.loudnessDb,
+      lastStrikeDecaySec: rackRt?.lastStrike?.decayTauSec,
+      lastStrikeRingTimeSec: rackRt?.lastStrike?.ringTimeSec,
+    });
+  }
+
   return true;
 }
 
@@ -3729,8 +4860,11 @@ export function getAcousticEquipmentLabelInfo(
       const mountedTxt = fId
         ? `Đang lắp: ${ACOUSTIC_FORK_SPECS[fId].code} (${ACOUSTIC_FORK_SPECS[fId].frequencyHz} Hz)`
         : '4 âm thoa trên giá';
+      const strikeTxt = live?.lastStrikeForceN
+        ? ` · Gõ ${live.lastStrikeForceN} N → ${live.lastStrikeAmplitudePct}% · ~${live.lastStrikeLoudnessDb} dB · ngân ${live.lastStrikeRingTimeSec} s`
+        : ` · Lực gõ ${live?.strikeForceN ?? ACOUSTIC_STRIKE_FORCE_DEFAULT_N} N`;
       return {
-        readoutBadge: `Giá 4 âm thoa · ${mountedTxt}`,
+        readoutBadge: `Giá 4 âm thoa · ${mountedTxt}${strikeTxt}`,
         isDigitalScale: true,
         interactionHint:
           'Kéo trực tiếp 1 thanh âm thoa (C3/C4/C5/C6) sang lỗ giữa Hộp cộng hưởng · Kéo phần giá gỗ để di chuyển giá.',
@@ -3750,10 +4884,10 @@ export function getAcousticEquipmentLabelInfo(
     }
     case 'acoustic-rubber-mallet':
       return {
-        readoutBadge: 'Búa cao su · Kéo gõ âm thoa',
+        readoutBadge: `Búa cao su · Lực gõ ${live?.strikeForceN ?? ACOUSTIC_STRIKE_FORCE_DEFAULT_N} N${live?.lastStrikeForceN ? ` · Lần gõ gần nhất: ${live.lastStrikeForkCode} ${live.lastStrikeForceN} N · ${live.lastStrikeAmplitudePct}% · ~${live.lastStrikeLoudnessDb} dB · ngân ${live.lastStrikeRingTimeSec} s` : ''}`,
         isDigitalScale: false,
         interactionHint:
-          'Kéo đầu búa cao su chạm vào nhánh âm thoa đang lắp (hoặc nhấp vào búa để vung gõ) · Kéo đế đen để dời giá búa.',
+          'Kéo đầu búa cao su chạm vào nhánh âm thoa đang lắp (hoặc nhấp vào búa để vung gõ) · Nhập lực gõ 1–50 N trong bảng điều khiển: lực càng lớn biên độ càng to, âm càng lớn và ngân càng lâu · Kéo đế đen để dời giá búa.',
       };
     case 'acoustic-microphone':
       return {
@@ -3782,7 +4916,7 @@ export function getAcousticEquipmentLabelInfo(
         readoutBadge: `Dao động kí · ${fTxt}`,
         isDigitalScale: true,
         interactionHint:
-          'Kéo xoay núm đỏ VOLTS/DIV & núm xanh TIME/DIV ngay trên máy · Nhấp màn hình CRT để Giữ sóng/Đo T · Nhấp nút POWER đỏ để bật/tắt.',
+          'Kéo xoay núm đỏ VOLTS/DIV & núm xanh TIME/DIV ngay trên máy · Nhấp màn hình CRT để Giữ sóng/Đo T · Nhấp nút POWER đỏ (mặt trước) hoặc công tắc tròn (mặt sau) để bật/tắt nguồn — tắt nguồn thì màn hình tối, không có sóng · Xoay máy ra sau để xem ổ cắm AC, cầu chì T 1A/0,4A 250V, bộ chọn điện áp, cổng TRIGGER/Z-AXIS/CH1 OUT, cọc GND và nhãn CAUTION · Dây nguồn nối xuống ổ điện âm sàn dưới gầm bàn (bấm nắp đồng để mở/đậy).',
       };
     }
     case 'acoustic-bnc-cable':

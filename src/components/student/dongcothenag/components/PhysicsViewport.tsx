@@ -289,7 +289,11 @@ export function PhysicsViewport({
     const tick = () => {
       if (disposed) return;
       const now = performance.now();
-      const dt = Math.min((now - lastTime) / 1000, 0.08);
+      // Chặn dt ở 0,05 s (và chặn giá trị âm nếu đồng hồ nhảy): khi tab chạy nền
+      // lâu rồi quay lại, hay một khung hình bị lag, xe không nhảy cóc một bước
+      // lớn — phần thời gian thừa bị bỏ, xe chỉ chạy chậm hơn thực tế một chút
+      // trong nhịp lag đó. Không dùng dt thô vì dt lớn làm dx = v·dt vọt lên.
+      const dt = Math.min(Math.max((now - lastTime) / 1000, 0), 0.05);
       lastTime = now;
 
       const cur = stateRef.current;
