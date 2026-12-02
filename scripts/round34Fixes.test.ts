@@ -6,7 +6,10 @@
  * (Không chạy `npm run build`; file này cũng phải sạch khi `npm run lint`.)
  *
  * Dùng đúng thông số camera mặc định của app (LabViewport3D.tsx):
- * PerspectiveCamera fov 42, vị trí (0, 0,82+0,72, 1,08), nhìn về (0, 0,88, -0,08).
+ * PerspectiveCamera fov 42, vị trí (0, 0,82+0,80, 1,38), nhìn về
+ * (0, 0,82-0,30, +0,10) — cập nhật đợt 3.5, LỖI 3 (trước đây
+ * (0, 0,82+0,72, 1,08) nhìn về (0, 0,88, -0,08)). Kiểm tra đầy đủ "ổ
+ * trong khung hình + không bị che" ở scripts/round35Fixes.test.ts.
  * Mặt bàn 2,0 × 1,0 m, mặt trên y = 0,82 m.
  *
  * LỖI 1 — Kéo nhanh không bám 1:1: pointerup chốt vị trí bằng ds.lastX /
@@ -51,11 +54,11 @@ function near(a: number, b: number, eps = 0.004): boolean {
   return Math.abs(a - b) <= eps;
 }
 
-// Camera mặc định của app.
+// Camera mặc định của app (cập nhật đợt 3.5, LỖI 3).
 function defaultCamera(): THREE.PerspectiveCamera {
   const cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 100);
-  cam.position.set(0, 0.82 + 0.72, 1.08);
-  cam.lookAt(0, 0.88, -0.08);
+  cam.position.set(0, 0.82 + 0.8, 1.38);
+  cam.lookAt(0, 0.82 - 0.3, 0.1);
   cam.updateMatrixWorld(true);
   return cam;
 }
@@ -189,10 +192,19 @@ console.log('LỖI 5 — ổ điện âm sàn nhìn thấy được từ camera 
       bench,
     ) === true,
   );
+  // Vị trí cũ (0,30, 0, −0,28) bị mặt bàn che — nhưng CHỈ từ camera mặc
+  // định CŨ của đợt 3.4 (0, +0,72, 1,08) ngắm (0, +0,06, −0,08); camera
+  // mới đợt 3.5 lùi ra xa nên tia nhìn tới vị trí cũ qua mép trước bàn ở
+  // z ≈ 0,56 (ngoài mặt bàn) — không còn bị che. Đây là khẳng định về lý
+  // do dời ổ ở đợt 3.4 nên giữ nguyên camera cũ cho kiểm tra này.
+  const oldCam = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 100);
+  oldCam.position.set(0, 0.82 + 0.72, 1.08);
+  oldCam.lookAt(0, 0.88, -0.08);
+  oldCam.updateMatrixWorld(true);
   check(
-    'ổ ở vị trí cũ (0,30, 0, -0,28) bị mặt bàn che từ camera mặc định',
+    'ổ ở vị trí cũ (0,30, 0, -0,28) bị mặt bàn che từ camera mặc định cũ (đợt 3.4)',
     isFloorPointVisibleFromCamera(
-      cam.position,
+      oldCam.position,
       new THREE.Vector3(0.3, 0, -0.28),
       bench,
     ) === false,

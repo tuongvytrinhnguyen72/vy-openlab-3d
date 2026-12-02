@@ -4044,7 +4044,18 @@ export default function App() {
         // (chọn bình → bảng thông tin mở thẻ kết quả với phương trình +
         // hiện tượng + trạng thái tỏa nhiệt); chưa có phản ứng nào thì giữ
         // hành vi cũ (bước 5 của flow đo khối lượng riêng).
-        if (completedReactionVesselId) {
+        // Đợt sửa 3.5, THÊM: chỉ chọn bình khi bình đó vẫn còn trong scene
+        // và đang hiển thị — nếu bình đã bị cất/dọn khỏi bàn thì giữ hành vi
+        // cũ (flow khối lượng riêng) thay vì chọn một id không còn tồn tại.
+        // (Cùng với việc onDismiss của băng-rôn "đã kết thúc" không còn xóa
+        // completedReactionVesselId nữa — xem LabViewport3D.tsx — nên bước
+        // này vẫn mở được thẻ kết quả cả sau khi người dùng đã đóng băng-rôn.)
+        const completedVesselStillOnScene =
+          completedReactionVesselId &&
+          scene.instances.some(
+            (i) => i.instanceId === completedReactionVesselId && i.visible,
+          );
+        if (completedVesselStillOnScene) {
           handleSelectSceneInstance(completedReactionVesselId);
         } else {
           handleChangeStudentGuidedStep(5);
@@ -4055,6 +4066,7 @@ export default function App() {
       handleChangeStudentGuidedStep,
       completedReactionVesselId,
       handleSelectSceneInstance,
+      scene.instances,
     ],
   );
 

@@ -98,3 +98,42 @@ export function isFloorPointVisibleFromCamera(
     Math.abs(ix) <= bench.widthM / 2 && Math.abs(iz) <= bench.depthM / 2;
   return !inside;
 }
+
+/**
+ * Góc lệch (độ) giữa trục nhìn của camera và hướng từ camera tới một điểm
+ * (đợt sửa 3.5, LỖI 3 — ổ điện âm sàn ở góc mặc định). Một điểm chỉ nằm
+ * trong khung hình khi góc lệch này nhỏ hơn nửa góc nhìn dọc (fov / 2) —
+ * kiểm tra này BỔ SUNG cho isFloorPointVisibleFromCamera (chỉ kiểm tra che
+ * khuất bởi mặt bàn, không kiểm tra khung hình). Dùng camera đã lookAt
+ * (updateMatrixWorld) để getWorldDirection đúng.
+ */
+export function cameraOffAxisAngleDeg(
+  camera: THREE.PerspectiveCamera,
+  point: THREE.Vector3,
+): number {
+  const viewDir = new THREE.Vector3();
+  camera.getWorldDirection(viewDir);
+  const toPoint = new THREE.Vector3().subVectors(point, camera.position);
+  if (toPoint.lengthSq() < 1e-12) return 0;
+  toPoint.normalize();
+  return (
+    (Math.acos(THREE.MathUtils.clamp(viewDir.dot(toPoint), -1, 1)) * 180) /
+    Math.PI
+  );
+}
+
+/**
+ * Một điểm có nằm trong khung hình + không bị mặt bàn che từ camera mặc
+ * định không (đợt sửa 3.5, LỖI 3). Kết hợp góc lệch khỏi trục nhìn
+ * (< nửa fov) với kiểm tra che khuất bởi mặt bàn.
+ */
+export function isPointVisibleFromCamera(
+  camera: THREE.PerspectiveCamera,
+  point: THREE.Vector3,
+  bench: BenchTopSpec,
+): boolean {
+  return (
+    cameraOffAxisAngleDeg(camera, point) < camera.fov / 2 &&
+    isFloorPointVisibleFromCamera(camera.position, point, bench)
+  );
+}
