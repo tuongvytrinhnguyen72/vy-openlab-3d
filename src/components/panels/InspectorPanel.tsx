@@ -183,6 +183,58 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     );
   };
 
+  // Đợt sửa 3.2 (menu mẫu khó tìm): menu "Chạy nhanh thí nghiệm mẫu" trước
+  // đây chỉ nằm trong mục ống nghiệm của InspectorPanel, chỉ hiện khi đang
+  // chọn đúng một bình chứa — người kiểm tra đã tìm nhiều nơi không thấy.
+  // Thêm menu này vào cả trạng thái chưa chọn gì (panel phải mặc định):
+  // bấm mẫu sẽ chạy ngay trên bình chứa đầu tiên đang có trên bàn; nếu chưa
+  // có bình nào thì hiện hướng dẫn đặt bình lên bàn.
+  const SAMPLE_TARGET_ARCHETYPES = [
+    'beaker-250',
+    'beaker-bomex-100',
+    'graduated-cylinder',
+    'erlenmeyer-flask',
+    'thermal-heating-vessel',
+    'porcelain-dish',
+    'evaporating-porcelain-dish',
+    'overflow-can',
+    'distillation-flask',
+    'watch-glass-dish',
+  ];
+  const sampleTargetVessel =
+    instances.find(
+      (inst) =>
+        inst.visible &&
+        SAMPLE_TARGET_ARCHETYPES.includes(
+          assetsMap.get(inst.assetId)?.geometry.proceduralArchetype ?? '',
+        ),
+    ) ?? null;
+  const runSampleOnBench = (sample: (typeof SAMPLE_EXPERIMENTS)[number]) => {
+    if (!sampleTargetVessel) return;
+    const rx = resolveTubeReaction(
+      sample.solid,
+      sample.secondSolid,
+      sample.liquid === 'none' ? 'water' : sample.liquid,
+      sample.liquidMl,
+      sample.heated,
+    ).reaction;
+    onUpdateInstanceState(sampleTargetVessel.instanceId, {
+      vesselSolidType: sample.solid,
+      vesselSolidMassG: sample.solidMassG,
+      vesselSecondSolidType: sample.secondSolid,
+      vesselSecondSolidMassG:
+        sample.secondSolid === 'none' ? 0 : sample.solidMassG,
+      liquidLevelMl: sample.liquidMl,
+      baseLiquidLevelMl: sample.liquidMl,
+      liquidSubstance: sample.liquid === 'none' ? 'water' : sample.liquid,
+      vesselGasReaction: sample.heated ? 'none' : rx,
+      reactionProgress: 0,
+      vesselPrecipitate: 'none',
+      liquidReaction: 'none',
+      vesselHeating: sample.heated,
+    });
+  };
+
   if (!selectedAsset) {
     return (
       <div className="flex-1 p-4 flex flex-col items-center justify-center text-center bg-[#0E1420]">
@@ -192,6 +244,41 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         <p className="text-[11px] text-slate-500 mt-1 max-w-xs">
           Hãy nhấp vào một thiết bị trong Viewport 3D, cây đối tượng hoặc danh sách Asset Explorer để kiểm tra 6 lớp thông số.
         </p>
+        <div className="mt-4 w-full max-w-xs p-2 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px] text-left">
+          <div className="font-semibold text-slate-200">
+            ⚡ Chạy nhanh thí nghiệm mẫu (5 phản ứng)
+          </div>
+          {sampleTargetVessel ? (
+            <>
+              <div className="text-[10px] text-slate-400">
+                Sẽ chạy trên bình đang có trên bàn:{' '}
+                {sampleTargetVessel.customLabel ||
+                  assetsMap.get(sampleTargetVessel.assetId)?.name.vi ||
+                  'Bình chứa'}
+                . Băng-rôn “Đang có phản ứng hóa học!” sẽ hiện ngay trên khung 3D.
+              </div>
+              <div className="grid grid-cols-1 gap-1">
+                {SAMPLE_EXPERIMENTS.map((sample) => (
+                  <button
+                    key={sample.index}
+                    type="button"
+                    onClick={() => runSampleOnBench(sample)}
+                    className="w-full text-left px-2 py-1.5 rounded bg-emerald-900/50 hover:bg-emerald-800/60 border border-emerald-500/30 text-emerald-100 font-mono cursor-pointer"
+                  >
+                    {sample.index}. {sample.title}
+                    {sample.heated ? ' (cần đèn cồn đang cháy)' : ''}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="text-[10px] text-slate-400">
+              Chưa có bình chứa nào trên bàn. Hãy thêm một cốc thủy tinh hoặc
+              bình tam giác từ thư viện “Dụng cụ thí nghiệm” rồi bấm mẫu ở đây
+              (hoặc nhấp chọn bình rồi tìm mục này trong panel của bình).
+            </div>
+          )}
+        </div>
       </div>
     );
   }

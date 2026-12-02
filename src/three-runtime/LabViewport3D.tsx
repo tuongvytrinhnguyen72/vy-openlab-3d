@@ -12839,6 +12839,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       startObjZ: number;
       grabOffsetX: number;
       grabOffsetZ: number;
+      // Cao độ mặt phẳng kéo (đợt sửa 3.2, LỖI 1): mặt phẳng ngang qua ĐIỂM
+      // BẤM trên bề mặt vật (hits[0].point.y), không phải mặt bàn — để điểm
+      // đã bấm luôn nằm dưới con trỏ, bám 1:1 ở góc nhìn phối cảnh (tránh
+      // thị sai khi tia chuột xiên qua mặt vật cao hơn mặt bàn).
+      dragPlaneY: number;
       prevWorldX: number;
       prevWorldZ: number;
       prevTimeMs: number;
@@ -13511,12 +13516,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         const ringGroup = rotateRingGroupRef.current;
         const ringHit = rotateRingHitRef.current;
         const selId = selectedInstanceIdRef.current;
-        if (
-          ringGroup?.visible &&
-          ringHit &&
-          selId &&
-          (e.pointerType === 'touch' || toolModeRef.current !== 'rotate')
-        ) {
+        // Đợt sửa 3.2, LỖI 2: vòng xanh PHẢI bắt được ở MỌI chế độ, kể cả
+        // chế độ Xoay bằng chuột — trước đây điều kiện
+        // `(pointerType === 'touch' || toolMode !== 'rotate')` khiến kéo
+        // vòng ở chế độ Xoay bị bỏ qua hoàn toàn, nên vòng chỉ để trang
+        // trí đúng lúc người dùng cần nó nhất. Kiểm tra vòng chỉ chạm tới
+        // vành bấm của chính vòng (raycast riêng), không xung đột với
+        // TransformControls (gizmo riêng) hay kéo thân vật.
+        if (ringGroup?.visible && ringHit && selId) {
           ringGroup.updateMatrixWorld(true);
           const ringHits = raycaster.intersectObject(ringHit, false);
           if (ringHits.length > 0) {
@@ -14455,12 +14462,29 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   return;
                 }
 
+                // Đợt sửa 3.2, LỖI 3 (thị sai khi kéo thấu kính): mặt phẳng
+                // kéo là mặt phẳng ngang qua ĐIỂM BẤM trên bề mặt vật
+                // (hits[0].point.y — mặt kính cao ~7 cm so với mặt bàn),
+                // không phải mặt bàn. Kéo thấu kính ở góc phối cảnh bằng mặt
+                // phẳng mặt bàn làm kính dừng lệch vài cm so với chỗ ngắm —
+                // đủ để mặt kính không bao giờ tới trong 4 cm từ đầu vòi
+                // laser dù người dùng đã kéo "sát đèn". Mặt phẳng này được
+                // giữ trong activeLaserOpticsDrag và dùng lại mỗi lần di
+                // chuột (nhánh 0.08), nên điểm bấm luôn nằm dưới con trỏ.
+                const opticGrabY = THREE.MathUtils.clamp(
+                  hits[0]?.point?.y ?? BENCH_SURFACE_Y,
+                  BENCH_SURFACE_Y,
+                  BENCH_SURFACE_Y + 0.6,
+                );
                 const dragPlane = new THREE.Plane(
                   new THREE.Vector3(0, 1, 0),
-                  -BENCH_SURFACE_Y,
+                  -opticGrabY,
                 );
                 const hitPt = new THREE.Vector3();
-                if (raycaster.ray.intersectPlane(dragPlane, hitPt)) {
+                if (
+                  raycaster.ray.intersectPlane(dragPlane, hitPt) ||
+                  raycaster.ray.intersectPlane(_rayPlane, hitPt)
+                ) {
                   const unitMode =
                     laserRt?.interactionMode ?? opticRt?.interactionMode ?? 'move';
                   const isRotate =
@@ -14794,13 +14818,34 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           if (
             detectedFrictionPart &&
             hitInst &&
+            // Kéo ma sát khối gỗ / xe (đợt sửa 3.2, LỖI 2): Shift + kéo thì
+            // KHÔNG vào nhánh ma sát mà rơi xuống nhánh xoay chung bên dưới
+            // (Shift+kéo thân = xoay 360°, nhất quán mọi dụng cụ).
             !hitInst.locked &&
+            !e.shiftKey &&
             (e.pointerType === 'touch' || toolModeRef.current !== 'rotate') &&
             (hitAsset?.geometry.proceduralArchetype === 'friction-wood-block' ||
               hitAsset?.geometry.proceduralArchetype === 'rolls-royce-phantom')
           ) {
             const fObj = instanceObjectsRef.current.get(hitInstId);
-            if (fObj && raycaster.ray.intersectPlane(_rayPlane, _dragIntersect)) {
+            // Đợt sửa 3.2, LỖI 1 (thị sai): mặt phẳng kéo là mặt phẳng ngang
+            // qua ĐIỂM BẤM trên bề mặt vật (hits[0].point.y — vd mặt trên
+            // khối gỗ cao 3 cm, lật đứng cao 6 cm), không phải mặt bàn.
+            // Tia chuột xiên qua mặt vật cao hơn mặt bàn sẽ cắt mặt bàn lệch
+            // khỏi hình chiếu của điểm bấm — sai số đổi theo góc tia nên
+            // khối không bám chuột ở góc phối cảnh (còn từ trên xuống tia
+            // gần thẳng đứng nên gần như không lệch).
+            const grabPointY = hits[0]?.point?.y ?? BENCH_SURFACE_Y;
+            const dragPlaneY = THREE.MathUtils.clamp(
+              grabPointY,
+              BENCH_SURFACE_Y,
+              BENCH_SURFACE_Y + 0.6,
+            );
+            _elevatedRayPlane.constant = -dragPlaneY;
+            const hasDragPlaneHit =
+              raycaster.ray.intersectPlane(_elevatedRayPlane, _dragIntersect) ||
+              raycaster.ray.intersectPlane(_rayPlane, _dragIntersect);
+            if (fObj && hasDragPlaneHit) {
               const wasSelectedBeforeDown = selectedInstanceIdRef.current === hitInstId;
               if (!wasSelectedBeforeDown) {
                 selectedInstanceIdRef.current = hitInstId;
@@ -14818,6 +14863,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 startObjZ: fObj.position.z,
                 grabOffsetX: fObj.position.x - _dragIntersect.x,
                 grabOffsetZ: fObj.position.z - _dragIntersect.z,
+                dragPlaneY,
                 prevWorldX: fObj.position.x,
                 prevWorldZ: fObj.position.z,
                 prevTimeMs: performance.now(),
@@ -14884,17 +14930,21 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
           // Chuẩn bị kéo vật thể (hoặc kéo từng quả nặng trên Bình thông nhau Pascal) khi con trỏ đặt chính xác lên vật không bị khóa
           // Trên cảm ứng (iOS/Android), 1 ngón chạm & kéo vật thể LUÔN di chuyển vật một cách tự nhiên
-          if (
-            (e.pointerType === 'touch' || toolModeRef.current !== 'rotate') &&
-            hitInst &&
-            !hitInst.locked
-          ) {
+          // Đợt sửa 3.2, LỖI 2: ở chế độ Xoay, kéo thân vật bằng chuột PHẢI
+          // xoay vật (đúng ý nghĩa của chế độ) thay vì đứng yên — trước đây
+          // cả khối này bị chặn bởi `(touch || toolMode !== 'rotate')` nên
+          // kéo thân ở chế độ Xoay không làm gì cả. Cảm ứng giữ nguyên
+          // hành vi cũ (kéo = di chuyển) vì không có phím Shift.
+          if (hitInst && !hitInst.locked) {
             const obj = instanceObjectsRef.current.get(hitInstId);
             if (obj && raycaster.ray.intersectPlane(_rayPlane, _dragIntersect)) {
               // Shift + kéo thân vật = xoay 360° (nhất quán với quang học:
               // Shift+kéo đèn/thấu kính cũng xoay thay vì di chuyển).
+              // Ở chế độ Xoay, kéo thân bằng chuột cũng xoay (không cần Shift).
               if (
-                e.shiftKey &&
+                (e.shiftKey ||
+                  (e.pointerType === 'mouse' &&
+                    toolModeRef.current === 'rotate')) &&
                 isRotateRingEligible(
                   hitAsset?.geometry.proceduralArchetype,
                   hitInst,
@@ -14926,18 +14976,23 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 requestRender();
                 return;
               }
-              orbit.enabled = false;
-              pendingGrab = {
-                instanceId: hitInstId,
-                pointerId: e.pointerId,
-                startClientX: e.clientX,
-                startClientY: e.clientY,
-                grabOffsetX: obj.position.x - _dragIntersect.x,
-                grabOffsetZ: obj.position.z - _dragIntersect.z,
-                hitSubAction: detectedSubAction,
-                hitPascalWeightIdx: detectedPascalWeightIdx,
-                hitPascalWeightZone: detectedPascalWeightZone,
-              };
+              // Kéo di chuyển thường — chỉ ngoài chế độ Xoay (trong chế độ
+              // Xoay, TransformControls + vòng xanh/loại xoay ở trên lo việc
+              // xoay; kéo thân không được di chuyển vật).
+              if (e.pointerType === 'touch' || toolModeRef.current !== 'rotate') {
+                orbit.enabled = false;
+                pendingGrab = {
+                  instanceId: hitInstId,
+                  pointerId: e.pointerId,
+                  startClientX: e.clientX,
+                  startClientY: e.clientY,
+                  grabOffsetX: obj.position.x - _dragIntersect.x,
+                  grabOffsetZ: obj.position.z - _dragIntersect.z,
+                  hitSubAction: detectedSubAction,
+                  hitPascalWeightIdx: detectedPascalWeightIdx,
+                  hitPascalWeightZone: detectedPascalWeightZone,
+                };
+              }
             }
           }
         }
@@ -15864,10 +15919,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             setHoveredEquipment(null);
           }
 
-          if (
-            activeFrictionDrag.hasMoved &&
-            raycaster.ray.intersectPlane(_rayPlane, _dragIntersect)
-          ) {
+          // Đợt sửa 3.2, LỖI 1: kéo trên mặt phẳng qua điểm bấm (đã lưu lúc
+          // pointerdown), không phải mặt bàn — bám chuột 1:1 ở góc phối
+          // cảnh. Rơi lại mặt bàn nếu tia song song với mặt phẳng nâng.
+          _elevatedRayPlane.constant = -activeFrictionDrag.dragPlaneY;
+          const hasFrictionPlaneHit =
+            raycaster.ray.intersectPlane(_elevatedRayPlane, _dragIntersect) ||
+            raycaster.ray.intersectPlane(_rayPlane, _dragIntersect);
+          if (activeFrictionDrag.hasMoved && hasFrictionPlaneHit) {
             const desiredX = THREE.MathUtils.clamp(
               _dragIntersect.x + activeFrictionDrag.grabOffsetX,
               -BENCH_LIMIT_X,
@@ -17953,7 +18012,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               );
             } else {
               const speedMps = Math.hypot(finishedFric.velX, finishedFric.velZ);
-              if (speedMps > 0.14) {
+              // Đợt sửa 3.2, LỖI 1 (trượt khi thả): vận tốc EMA chỉ cập
+              // nhật khi con trỏ còn di chuyển — nếu người dùng kéo nhanh
+              // tới điểm thả rồi DỪNG lại (> 95 ms) mới thả chuột, vận tốc
+              // cũ vẫn lớn (> 0,14 m/s) và khối bị ném trượt xa điểm thả.
+              // Chỉ ném trượt khi lần di chuột cuối còn "tươi" (< 95 ms
+              // trước lúc thả, giống luật isFreshFlick của xe Rolls-Royce);
+              // còn không thì chốt đúng vị trí thả.
+              const isFreshFlick =
+                performance.now() - finishedFric.prevTimeMs < 95;
+              if (speedMps > 0.14 && isFreshFlick) {
                 launchWoodBlockSlide(fObj, finishedFric.velX, finishedFric.velZ);
                 labSoundEngine.play('wood-place', 0.75);
               } else {
