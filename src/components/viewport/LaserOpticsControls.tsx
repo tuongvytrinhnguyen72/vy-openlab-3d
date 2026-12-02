@@ -8,74 +8,25 @@ import {
   RotateCcw,
   RotateCw,
   Sun,
-  TriangleAlert,
 } from 'lucide-react';
 import type { SceneInstance } from '../../domain/types';
 import {
   archetypeToOpticalDeviceType,
   getLaserUnitTelemetry,
-  getLatestWorldSimulation,
   isOpticArchetype,
-  markOpticLensCracked,
   type LaserOrOpticArchetype,
 } from '../../three-runtime/LaserOptics3D';
 import { DEVICE_LABELS } from '../../three-runtime/laser/presets';
 import { computeLensFocalLength } from '../../three-runtime/laser/raytracer';
-import type { FocusDangerAssessment } from '../../three-runtime/laser/types';
-
-/**
- * Thời gian tích lũy tối đa trong vùng nguy hiểm trước khi thấu kính nứt (ms).
- * Vết nứt là tích lũy và không tự lành: hết nguy hiểm thì ngừng tích thêm
- * nhưng không trừ đi; chỉ nút “Đặt lại” mới xóa trạng thái nứt.
- */
-const CRACK_EXPOSURE_MS = 3000;
-/** Chu kỳ theo dõi vùng nguy hiểm trong vòng lặp giao diện (ms). */
-const DANGER_POLL_MS = 200;
-
-/** Id của thấu kính đang chịu nguy hiểm (thấu kính bị chiếu / đặt sát laser). */
-function dangerOpticId(danger: FocusDangerAssessment): string {
-  return danger.kind === 'focus'
-    ? (danger.victimOpticId ?? danger.sourceLensId)
-    : danger.sourceLensId;
-}
-
-function dangerKey(danger: FocusDangerAssessment | null): string {
-  if (!danger) return 'safe';
-  return [
-    danger.kind,
-    danger.sourceLensId,
-    danger.victimOpticId ?? '',
-    danger.distanceCm.toFixed(2),
-    danger.intensityMwPerCm2.toFixed(0),
-  ].join('|');
-}
+import {
+  clearLaserDamage,
+  dangerOpticId,
+  getLaserDangerSnapshot,
+  subscribeLaserDanger,
+} from '../../three-runtime/laser/dangerStore';
 
 function formatIntensity(value: number): string {
   return `${Math.round(value).toLocaleString('vi-VN')} mW/cm²`;
-}
-
-/** Hình vết nứt vẽ bằng SVG (hiện trong cảnh báo khi thấu kính đã nứt). */
-function CrackGlyph() {
-  return (
-    <svg
-      viewBox="0 0 100 100"
-      className="h-14 w-14 shrink-0"
-      role="img"
-      aria-label="Vết nứt trên thấu kính"
-    >
-      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="50,52 44,38 48,24 42,10" stroke="#fca5a5" strokeWidth="3" />
-        <polyline points="50,52 62,40 58,26 66,12" stroke="#fca5a5" strokeWidth="3" />
-        <polyline points="50,52 66,54 82,50 96,54" stroke="#fca5a5" strokeWidth="3" />
-        <polyline points="50,52 64,64 80,70 92,82" stroke="#fca5a5" strokeWidth="3" />
-        <polyline points="50,52 40,66 34,80 22,90" stroke="#fca5a5" strokeWidth="3" />
-        <polyline points="50,52 34,50 18,54 6,48" stroke="#fca5a5" strokeWidth="3" />
-        <polyline points="50,52 56,70 52,84" stroke="#fca5a5" strokeWidth="2.5" />
-        <polyline points="50,52 46,58 52,64" stroke="#fecaca" strokeWidth="1.5" />
-        <circle cx="50" cy="52" r="5" fill="#450a0a" stroke="#fca5a5" strokeWidth="2" />
-      </g>
-    </svg>
-  );
 }
 
 export interface LaserOpticsControlsProps {
@@ -138,57 +89,18 @@ export const LaserOpticsControls: React.FC<LaserOpticsControlsProps> = ({
   const opticSim = unitTel?.kind === 'optic' ? unitTel.opticSim : null;
 
   // --- Cảnh báo đỏ: thấu kính trong vùng tiêu điểm / quá sát đèn laser ---
-  // Mô phỏng thế giới (vị trí mọi thấu kính + tia laser) được tính lại trong
-  // vòng lặp render của bàn quang học; panel này theo dõi liên tục bằng
-  // polling 200 ms qua getLatestWorldSimulation() nên cảnh báo hiện ngay khi
-  // thấu kính đi vào vùng nguy hiểm và tự ẩn khi đã ra khỏi vùng đó.
-  // Chỉ cảnh báo, không khóa thao tác nào của người dùng.
-  const [focusDanger, setFocusDanger] = React.useState<FocusDangerAssessment | null>(null);
-  const [crackedOpticIds, setCrackedOpticIds] = React.useState<ReadonlySet<string>>(
-    () => new Set(),
+  // Theo dõi nguy hiểm + tích lũy vết nứt sống trong kho dùng chung
+  // `dangerStore` (poll 200 ms qua getLatestWorldSimulation()); bảng cảnh
+  // báo đỏ lớn giữa màn hình do `LaserDangerBanner` hiển thị ở tầng
+  // viewport nên hiện bất kể panel này có đang mở hay không. Panel chỉ giữ
+  // dải cảnh báo gọn làm phụ. Chỉ cảnh báo, không khóa thao tác nào.
+  const { danger: focusDanger, crackedOpticIds } = React.useSyncExternalStore(
+    subscribeLaserDanger,
+    getLaserDangerSnapshot,
   );
-  const exposureByOpticRef = React.useRef(new Map<string, number>());
-  const crackedOpticIdsRef = React.useRef<ReadonlySet<string>>(new Set());
-  const dangerKeyRef = React.useRef('safe');
-
-  React.useEffect(() => {
-    const tick = () => {
-      const danger = getLatestWorldSimulation().focusDanger ?? null;
-      const key = dangerKey(danger);
-      if (key !== dangerKeyRef.current) {
-        dangerKeyRef.current = key;
-        setFocusDanger(danger);
-      }
-      if (danger) {
-        const opticId = dangerOpticId(danger);
-        const nextExposure =
-          (exposureByOpticRef.current.get(opticId) ?? 0) + DANGER_POLL_MS;
-        exposureByOpticRef.current.set(opticId, nextExposure);
-        if (nextExposure >= CRACK_EXPOSURE_MS && !crackedOpticIdsRef.current.has(opticId)) {
-          const next = new Set(crackedOpticIdsRef.current);
-          next.add(opticId);
-          crackedOpticIdsRef.current = next;
-          setCrackedOpticIds(next);
-          // Nối vết nứt lên mặt kính 3D (đợt sửa 2, việc 5).
-          markOpticLensCracked(opticId, true);
-        }
-      }
-    };
-    tick();
-    const timer = window.setInterval(tick, DANGER_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const clearDamageForInstance = React.useCallback((opticId: string) => {
-    exposureByOpticRef.current.delete(opticId);
-    if (crackedOpticIdsRef.current.has(opticId)) {
-      const next = new Set(crackedOpticIdsRef.current);
-      next.delete(opticId);
-      crackedOpticIdsRef.current = next;
-      setCrackedOpticIds(next);
-      // Gỡ vết nứt khỏi mặt kính 3D (thay kính mới).
-      markOpticLensCracked(opticId, false);
-    }
+    clearLaserDamage(opticId);
   }, []);
 
   const dangerOpticIsCracked = focusDanger
@@ -242,88 +154,13 @@ export const LaserOpticsControls: React.FC<LaserOpticsControlsProps> = ({
           : `Thấu kính phân kì (f = -${Math.abs(focalCm).toFixed(1)} cm). Bật Đèn Laser 3 tia chiếu qua để quan sát chùm tia ló phân kì.`
         : '';
 
-  const dangerSourceLabel = focusDanger ? DEVICE_LABELS[focusDanger.sourceLensType] : '';
-  const dangerVictimLabel = focusDanger?.victimOpticType
-    ? DEVICE_LABELS[focusDanger.victimOpticType]
-    : '';
-  const dangerRatio = focusDanger
-    ? focusDanger.intensityMwPerCm2 / focusDanger.safeIntensityMwPerCm2
-    : 0;
-
   return (
     <>
-      {/* Cảnh báo đỏ giữa màn hình: chỉ là cảnh báo, không chặn thao tác
-          (pointer-events-none). Hiện ngay khi thấu kính vào vùng nguy hiểm,
-          tự ẩn khi đã ra khỏi vùng đó. */}
-      {focusDanger && (
-        <div
-          role="alert"
-          aria-live="assertive"
-          className="pointer-events-none fixed inset-0 z-[9999] flex items-start justify-center pt-[10vh]"
-        >
-          <div className="pointer-events-none mx-4 w-full max-w-[600px] rounded-2xl border-4 border-red-500 bg-red-950/95 px-5 py-4 text-center text-white shadow-[0_0_48px_rgba(239,68,68,0.6)]">
-            <div className="flex items-center justify-center gap-2">
-              <span className="flex h-9 w-9 shrink-0 animate-pulse items-center justify-center rounded-full bg-red-600">
-                <TriangleAlert className="h-5 w-5 text-white" />
-              </span>
-              <h3 className="text-base font-black tracking-wide text-red-100 uppercase">
-                {focusDanger.kind === 'focus'
-                  ? 'Nguy hiểm — Thấu kính đang ở điểm hội tụ của tia laser'
-                  : 'Nguy hiểm — Thấu kính đặt quá sát đèn laser'}
-              </h3>
-            </div>
-            <p className="mt-2 text-[13px] leading-relaxed text-red-100">
-              {focusDanger.kind === 'focus' ? (
-                <>
-                  {dangerVictimLabel} đang nằm trong vùng tiêu điểm thật F&apos; của{' '}
-                  {dangerSourceLabel} — cách F&apos; chỉ{' '}
-                  <strong>{focusDanger.distanceCm.toFixed(1)} cm</strong> (trong bán kính
-                  nguy hiểm {focusDanger.dangerRadiusCm.toFixed(1)} cm, f ={' '}
-                  {focusDanger.focalLengthCm !== null
-                    ? `+${focusDanger.focalLengthCm.toFixed(1)}`
-                    : '?'}{' '}
-                  cm). Tại đây chùm tia hội tụ thành điểm rất nhỏ nên mật độ công suất
-                  lên tới khoảng <strong>{formatIntensity(focusDanger.intensityMwPerCm2)}</strong>{' '}
-                  — gấp {dangerRatio.toFixed(0)} lần ngưỡng an toàn của kính (
-                  {focusDanger.safeIntensityMwPerCm2} mW/cm²). Kính hấp thụ năng lượng,
-                  nóng cục bộ, ứng suất nhiệt làm nứt lớp phủ và thủy tinh; trường hợp
-                  nặng có thể vỡ, nổ tung và văng mảnh.
-                </>
-              ) : (
-                <>
-                  {dangerSourceLabel} đặt quá sát cửa phát tia laser — cách đầu vòi phát
-                  gần nhất chỉ <strong>{focusDanger.distanceCm.toFixed(1)} cm</strong>.
-                  Toàn bộ công suất dồn lên diện tích rất nhỏ của mặt kính (khoảng{' '}
-                  <strong>{formatIntensity(focusDanger.intensityMwPerCm2)}</strong>), dễ
-                  gây nóng cục bộ, nứt lớp phủ và thủy tinh, đồng thời dễ chạm, trầy
-                  xước khi thao tác sát đèn.
-                </>
-              )}
-            </p>
-            <div className="mt-3 rounded-xl border border-red-400/70 bg-red-500/20 px-3 py-2 text-[13px] leading-relaxed">
-              <strong className="text-red-100">Cách xử lý: </strong>
-              <span className="text-white">
-                {focusDanger.kind === 'focus'
-                  ? 'Kéo thấu kính ra xa điểm hội tụ F\u2019 (khỏi vùng nguy hiểm) và/hoặc tắt bớt tia laser.'
-                  : 'Kéo thấu kính ra xa đèn laser (cách cửa phát tia ít nhất 4 cm) và/hoặc tắt bớt tia laser.'}{' '}
-                Không nhìn trực tiếp vào điểm hội tụ.
-              </span>
-            </div>
-            {dangerOpticIsCracked && (
-              <div className="mt-3 flex items-center gap-3 rounded-xl border border-amber-400/70 bg-amber-500/15 px-3 py-2 text-left">
-                <CrackGlyph />
-                <p className="text-[12.5px] leading-relaxed text-amber-100">
-                  <strong>Vết nứt đã xuất hiện trên bề mặt thấu kính</strong> do để quá
-                  lâu trong vùng nguy hiểm (≥ 3 giây tích lũy). Hãy thay thấu kính mới
-                  trước khi tiếp tục thí nghiệm — thấu kính nứt có thể vỡ thêm khi gặp
-                  tia laser.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
+      {/*
+        Bảng cảnh báo đỏ lớn giữa màn hình đã chuyển sang `LaserDangerBanner`
+        (mount ở tầng viewport, hiện bất kể panel này có mở hay không).
+        Panel chỉ giữ dải cảnh báo gọn bên dưới làm phụ.
+      */}
     <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl border border-slate-700/85 bg-[#0d1524]/96 p-3 text-slate-100 shadow-2xl max-w-[820px]">
       {/* Dải cảnh báo gọn trong panel (đề phòng overlay giữa màn hình bị che) */}
       {focusDanger && (

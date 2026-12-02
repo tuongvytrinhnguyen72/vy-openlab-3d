@@ -10,7 +10,15 @@ export interface StandalonePowerOutletHandles {
   stripAnchor: THREE.Object3D;
   socketAnchors: THREE.Object3D[];
   interactables: THREE.Object3D[];
-  /** Toggle visual state of the red master rocker switch and green bench box LED */
+  /**
+   * Dây nối dài trắng của ổ (đợt sửa 3): hình học được vẽ lại động trong
+   * stepDigitalTimerWorld — từ đầu dây ở ổ nối dài, cuộn dây trên bàn, qua
+   * mép bàn xuống ổ điện âm sàn. `cordCoilPoints` là các điểm cuộn dây
+   * (hệ cục bộ của stripGroup) để step dùng lại khi vẽ đường dây mới.
+   */
+  cordMesh: THREE.Mesh;
+  cordCoilPoints: THREE.Vector3[];
+  /** Toggle visual state of the red master rocker switch */
   setMasterPower: (on: boolean) => void;
   /** Highlight a specific socket (0..2) or hide highlight ring when null */
   setSocketHighlight: (
@@ -53,8 +61,10 @@ export interface TimerAcCordHandles {
 
 /**
  * Builds the standalone Điện Quang 3-outlet 220V extension power strip
- * with coiled white extension cord and bench AC 220V wall source box,
- * centered cleanly at local (0, 0, 0) on y = 0.
+ * with coiled white extension cord, centered cleanly at local (0, 0, 0)
+ * on y = 0. Đợt sửa 3: bỏ hộp nguồn tường giả trên bàn (hộp đen + phích
+ * tường) — dây trắng của ổ nối dài giờ được vẽ động trong
+ * stepDigitalTimerWorld, đủ dài để cắm xuống ổ điện âm sàn dưới gầm bàn.
  */
 export function buildStandalonePowerOutlet(
   maxAnisotropy: number,
@@ -133,22 +143,7 @@ export function buildStandalonePowerOutlet(
     }),
   );
 
-  const wallBoxMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x1e2633,
-      roughness: 0.55,
-      metalness: 0.28,
-    }),
-  );
-
-  const wallLedMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x22c55e,
-      emissive: new THREE.Color(0x22c55e),
-      emissiveIntensity: 1.6,
-      roughness: 0.2,
-    }),
-  );
+  // (Đợt sửa 3: đã bỏ hộp nguồn tường giả — wallBoxMat/wallLedMat cũ bị xóa.)
 
   const invisibleHitMat = trackMat(
     new THREE.MeshBasicMaterial({ visible: false }),
@@ -362,7 +357,9 @@ export function buildStandalonePowerOutlet(
   stripGroup.add(bottomScrew);
 
   // =========================================================================
-  // 2. ĐIỆN QUANG WHITE EXTENSION CORD & BENCH AC 220V SOURCE BOX
+  // 2. ĐIỆN QUANG WHITE EXTENSION CORD (đợt sửa 3: chỉ còn phần cuộn dây
+  // trên bàn; đoạn đuôi xuống ổ âm sàn do stepDigitalTimerWorld vẽ động
+  // để dây luôn đủ dài tới ổ dù kéo ổ nối dài đi chỗ khác trên bàn)
   // =========================================================================
   const stripCordGrommet = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(0.044, 0.056, 0.14, 14)).rotateX(
@@ -373,7 +370,7 @@ export function buildStandalonePowerOutlet(
   stripCordGrommet.position.set(0, 0.09, -hl - 0.05);
   stripGroup.add(stripCordGrommet);
 
-  const whiteCordPoints: THREE.Vector3[] = [
+  const whiteCordCoilPoints: THREE.Vector3[] = [
     new THREE.Vector3(0.0, 0.085, -hl - 0.09),
     new THREE.Vector3(0.32, 0.038, -hl - 0.42),
     // Loop 1 (outer oval beside strip)
@@ -387,69 +384,15 @@ export function buildStandalonePowerOutlet(
     new THREE.Vector3(1.06, 0.068, -hl + 0.58),
     new THREE.Vector3(0.74, 0.068, -hl + 1.12),
     new THREE.Vector3(0.54, 0.072, -hl + 0.34),
-    // Sweep into the bench AC 220V outlet box right beside the coil
-    new THREE.Vector3(0.76, 0.048, -hl - 0.58),
-    new THREE.Vector3(1.02, 0.18, -hl - 0.82),
-    new THREE.Vector3(1.08, 0.34, -hl - 0.96),
   ];
 
-  const whiteExtensionCurve = new THREE.CatmullRomCurve3(whiteCordPoints);
+  const whiteExtensionCurve = new THREE.CatmullRomCurve3(whiteCordCoilPoints);
   const whiteCordMesh = new THREE.Mesh(
     trackGeo(new THREE.TubeGeometry(whiteExtensionCurve, 96, 0.035, 12, false)),
     whiteCordMat,
   );
   whiteCordMesh.castShadow = true;
   stripGroup.add(whiteCordMesh);
-
-  // Molded white 2-pin round-prong plug inserted into bench AC 220V outlet box
-  const wallPlugGroup = new THREE.Group();
-  wallPlugGroup.position.set(1.08, 0.34, -hl - 1.04);
-  stripGroup.add(wallPlugGroup);
-
-  const whitePlugBoot = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.052, 0.072, 0.18, 14)).rotateX(
-      Math.PI / 2,
-    ),
-    whiteAbsMat,
-  );
-  whitePlugBoot.position.z = 0.08;
-  wallPlugGroup.add(whitePlugBoot);
-
-  const whitePlugBody = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.24, 0.16, 0.18)),
-    whiteAbsMat,
-  );
-  whitePlugBody.position.z = -0.06;
-  whitePlugBody.castShadow = true;
-  wallPlugGroup.add(whitePlugBody);
-
-  // Lab Bench AC 220V Power Outlet Box
-  const wallOutletBox = new THREE.Group();
-  wallOutletBox.position.set(1.08, 0.38, -hl - 1.32);
-  stripGroup.add(wallOutletBox);
-
-  const wallHousing = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.72, 0.76, 0.36)),
-    wallBoxMat,
-  );
-  wallHousing.castShadow = true;
-  wallHousing.receiveShadow = true;
-  wallOutletBox.add(wallHousing);
-
-  const wallFaceplate = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.58, 0.62, 0.04)),
-    whiteAbsMat,
-  );
-  wallFaceplate.position.z = 0.185;
-  wallOutletBox.add(wallFaceplate);
-
-  // Glowing green wall power pilot LED
-  const wallLiveLed = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.024, 12, 10)),
-    wallLedMat,
-  );
-  wallLiveLed.position.set(0.19, 0.21, 0.21);
-  wallOutletBox.add(wallLiveLed);
 
   // Target Snap Highlight Ring on the 3 Điện Quang outlets
   const plugRingMat = trackMat(
@@ -479,7 +422,6 @@ export function buildStandalonePowerOutlet(
   const setMasterPower = (on: boolean) => {
     stripRedRocker.rotation.z = on ? -0.18 : 0.18;
     redSwitchMat.emissiveIntensity = on ? 1.35 : 0.04;
-    wallLedMat.emissiveIntensity = on ? 1.6 : 0.15;
   };
 
   const setSocketHighlight = (
@@ -515,6 +457,8 @@ export function buildStandalonePowerOutlet(
     stripAnchor,
     socketAnchors,
     interactables,
+    cordMesh: whiteCordMesh,
+    cordCoilPoints: whiteCordCoilPoints,
     setMasterPower,
     setSocketHighlight,
     getSocketWorldTransform,

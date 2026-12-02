@@ -100,7 +100,20 @@ export interface LaserWorldRaysRuntime {
   unitCylGeo: THREE.CylinderGeometry;
   lastSignature: string;
   simulation: WorldSimulationResult;
+  /**
+   * Nhịp vẽ lại hình học tia khi đang kéo đèn/thấu kính (đợt sửa 3, việc 2):
+   * rebuild toàn bộ hình học tia (dispose + tạo lại mọi cylinder/đường đứt
+   * nét) mỗi lần signature đổi là phần đắt nhất khi kéo — signature đổi gần
+   * như mỗi lần di chuột. Trong lúc kéo, chỉ rebuild tối đa 1 lần / 80 ms;
+   * mô phỏng (tính toán tia + cảnh báo nguy hiểm) vẫn chạy mỗi lần gọi để
+   * cảnh báo luôn cập nhật. Khi thả chuột, rebuild lần cuối ngay.
+   */
+  lastRebuildMs: number;
+  pendingRebuild: boolean;
 }
+
+/** Khoảng tối thiểu giữa hai lần rebuild hình học tia khi đang kéo (ms). */
+const LASER_DRAG_REBUILD_MIN_MS = 80;
 
 export type LaserUnitTelemetry =
   | {
@@ -393,6 +406,8 @@ export function createLaserWorldRaysRoot(): THREE.Group {
     unitCylGeo,
     lastSignature: '',
     simulation: latestWorldSimulation,
+    lastRebuildMs: 0,
+    pendingRebuild: false,
   };
   root.userData.laserWorldRaysRuntime = runtime;
   return root;
@@ -591,13 +606,39 @@ export function stepLaserOpticsWorld(
 
   if (sig !== raysRt.lastSignature) {
     raysRt.lastSignature = sig;
+    // Mô phỏng luôn chạy mỗi lần signature đổi (rẻ, ~0,07 ms): cảnh báo
+    // nguy hiểm + telemetry phải cập nhật ngay cả trong lúc kéo.
     const sim = simulateOpticsWorld(worldLasers, worldOptics, {
       halfW: LASER_WORLD_HALF_X_M / LASER_OPTICS_WORLD_SCALE,
       halfD: LASER_WORLD_HALF_Z_M / LASER_OPTICS_WORLD_SCALE,
     });
     raysRt.simulation = sim;
     latestWorldSimulation = sim;
-    rebuildWorldRaysAndGuides(raysRt, sim);
+    // Nhưng rebuild hình học tia (đắt: dispose + tạo lại mọi mesh) thì
+    // throttle khi đang kéo đèn/thấu kính: tối đa 1 lần / 80 ms. Khi thả
+    // chuột (không còn activeDrag) thì rebuild ngay để tia khớp vị trí cuối.
+    const anyLaserDrag = [...laserEntries, ...opticEntries].some(({ object }) => {
+      const lRt = getLaserSourceRuntime(object);
+      if (lRt?.activeDrag) return true;
+      const oRt = getOpticElementRuntime(object);
+      return Boolean(oRt?.activeDrag);
+    });
+    const nowMs = performance.now();
+    if (!anyLaserDrag || nowMs - raysRt.lastRebuildMs >= LASER_DRAG_REBUILD_MIN_MS) {
+      raysRt.lastRebuildMs = nowMs;
+      raysRt.pendingRebuild = false;
+      rebuildWorldRaysAndGuides(raysRt, sim);
+    } else {
+      // Hoãn rebuild tới lần gọi sau (vẫn cần thêm khung hình để rebuild kịp).
+      raysRt.pendingRebuild = true;
+    }
+    needsRender = true;
+  } else if (raysRt.pendingRebuild) {
+    // Signature đã ổn định nhưng còn một lần rebuild đang hoãn từ lúc kéo:
+    // vẽ lại ngay để tia khớp vị trí cuối cùng.
+    raysRt.pendingRebuild = false;
+    raysRt.lastRebuildMs = performance.now();
+    rebuildWorldRaysAndGuides(raysRt, raysRt.simulation);
     needsRender = true;
   }
 

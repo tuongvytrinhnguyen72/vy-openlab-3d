@@ -2255,6 +2255,46 @@ export default function App() {
           };
         }
 
+        // 4b. Lực kế lò xo STB: lực đo = tổng trọng lượng vật đang móc
+        // (P = m·g, g = 9,81 m/s²). Chỉ ghi khi đang treo vật; khi không có
+        // vật, giữ nguyên lựa chọn tay của người dùng (slider/kéo thử/giữ
+        // lực) — KHÔNG reset ở đây (việc reset nằm ở đoạn H).
+        if (
+          arch === 'spring-dynamometer-stb-1n' ||
+          arch === 'spring-dynamometer-stb-2-5n' ||
+          arch === 'spring-dynamometer-stb-5n'
+        ) {
+          let totalHookedMassG = 0;
+          for (const sub of rawInstances) {
+            if (
+              sub.visible &&
+              sub.instanceState.attachedToInstanceId === inst.instanceId &&
+              sub.instanceState.attachmentSlot === 'dynamometer-hook'
+            ) {
+              totalHookedMassG += computeItemTotalMassG(sub);
+            }
+          }
+          if (totalHookedMassG > 0) {
+            const maxForceN =
+              arch === 'spring-dynamometer-stb-1n'
+                ? 1.0
+                : arch === 'spring-dynamometer-stb-2-5n'
+                  ? 2.5
+                  : 5.0;
+            const totalForceN = Number(
+              Math.min(totalHookedMassG * 0.00981, maxForceN).toFixed(2),
+            );
+            return {
+              ...inst,
+              instanceState: {
+                ...inst.instanceState,
+                dynStbHoldForce: true,
+                dynStbTargetForceN: totalForceN,
+              },
+            };
+          }
+        }
+
         return inst;
       });
 
@@ -2293,6 +2333,40 @@ export default function App() {
       const nowMs = Date.now();
       return measuredList.map((inst) => {
         const arch = assetsMap.get(inst.assetId)?.geometry.proceduralArchetype;
+        // 4c. An toàn: vật đang móc vào lực kế STB đã tháo khỏi giá đỡ
+        // thì gỡ xuống bàn (tránh vật lơ lửng giữa không trung).
+        if (
+          inst.visible &&
+          inst.instanceState.attachmentSlot === 'dynamometer-hook' &&
+          inst.instanceState.attachedToInstanceId
+        ) {
+          const dyn = byId.get(inst.instanceState.attachedToInstanceId);
+          const dynArch = dyn
+            ? assetsMap.get(dyn.assetId)?.geometry.proceduralArchetype
+            : undefined;
+          const isStbDyn =
+            dynArch === 'spring-dynamometer-stb-1n' ||
+            dynArch === 'spring-dynamometer-stb-2-5n' ||
+            dynArch === 'spring-dynamometer-stb-5n';
+          if (isStbDyn && dyn && !dyn.instanceState.attachedToInstanceId) {
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                positionM: [
+                  Number((dyn.transform.positionM[0] + 0.12).toFixed(3)),
+                  0,
+                  Number((dyn.transform.positionM[2] + 0.16).toFixed(3)),
+                ] as [number, number, number],
+              },
+              instanceState: {
+                ...inst.instanceState,
+                attachedToInstanceId: null,
+                attachmentSlot: 'bench' as const,
+              },
+            };
+          }
+        }
         if (arch === 'copper-wire-ring-3g') {
           if (reactingCopperIds.has(inst.instanceId)) {
             const wasAgNO3 = inst.instanceState.chemicalReactionMode === 'agno3';
@@ -3175,6 +3249,28 @@ export default function App() {
         const instAsset = assetsMap.get(inst.assetId);
         const arch = instAsset?.geometry.proceduralArchetype;
 
+        // Vật vừa được kéo rời khỏi móc lực kế STB (thả chỗ khác): trả lực
+        // về 0. Reconcile ngay sau map này sẽ tính lại đúng nếu vẫn còn vật
+        // khác đang móc, nên reset ở đây là an toàn.
+        if (
+          (arch === 'spring-dynamometer-stb-1n' ||
+            arch === 'spring-dynamometer-stb-2-5n' ||
+            arch === 'spring-dynamometer-stb-5n') &&
+          draggedInst.instanceState.attachedToInstanceId ===
+            inst.instanceId &&
+          draggedInst.instanceState.attachmentSlot === 'dynamometer-hook' &&
+          slot !== 'dynamometer-hook'
+        ) {
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              dynStbHoldForce: false,
+              dynStbTargetForceN: 0,
+            },
+          };
+        }
+
         // Nếu người dùng kéo Đèn cồn (`alcohol-burner`) đặt vào dưới Bình thủy tinh chịu nhiệt / Cốc 250ml -> Tự động nâng Bình lên trên vòng đỡ của Đèn cồn (y = 0.118 m)!
         if (
           draggedArch === 'alcohol-burner' &&
@@ -3741,12 +3837,26 @@ export default function App() {
         const updatedDyn = reconciledInstances.find(
           (i) => i.instanceId === targetInstanceId,
         );
-        const totalForceN = updatedDyn?.instanceState.springExtensionN ?? 0;
-        labSoundEngine.play('spring-stretch', { value: totalForceN });
-        notify(
-          `Đã treo vật vào Lực kế lò xo: Tổng trọng lượng P = ${totalForceN.toFixed(2)} N`,
-          'success',
-        );
+        const isStbDyn =
+          targetArch === 'spring-dynamometer-stb-1n' ||
+          targetArch === 'spring-dynamometer-stb-2-5n' ||
+          targetArch === 'spring-dynamometer-stb-5n';
+        if (isStbDyn) {
+          const totalForceN =
+            updatedDyn?.instanceState.dynStbTargetForceN ?? 0;
+          labSoundEngine.play('spring-stretch', { value: totalForceN });
+          notify(
+            `Đã móc vật vào Lực kế STB: tổng trọng lượng P = ${totalForceN.toFixed(2)} N (g = 9,81 m/s²) — bấm "Phóng to xem số" để đọc thang chia.`,
+            'success',
+          );
+        } else {
+          const totalForceN = updatedDyn?.instanceState.springExtensionN ?? 0;
+          labSoundEngine.play('spring-stretch', { value: totalForceN });
+          notify(
+            `Đã treo vật vào Lực kế lò xo: Tổng trọng lượng P = ${totalForceN.toFixed(2)} N`,
+            'success',
+          );
+        }
       } else if (slot === 'pascal-piston-1' || slot === 'pascal-piston-2') {
         const updatedPress = reconciledInstances.find(
           (i) => i.instanceId === targetInstanceId,

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
@@ -69,6 +69,8 @@ import {
   AcousticForkId,
   AcousticSubPartKind,
   AcousticWorldInstanceEntry,
+  buildFloorOutletGroup,
+  type FloorOutletBuild,
   GAIN_OPTIONS_V,
   getAcousticEquipmentLabelInfo,
   getAcousticRuntime,
@@ -77,8 +79,8 @@ import {
   MIC_YOKE_LOCAL_Y_M,
   mountForkOnResonanceBox,
   stepAcousticLabWorld,
+  type StandaloneFloorOutletState,
   TIMEBASE_OPTIONS_MS,
-  toggleAcousticFloorOutletLidByInstanceId,
   triggerMalletAutoStrike,
 } from './AcousticLab3D';
 import { AcousticEquipmentControls } from '../components/viewport/AcousticEquipmentControls';
@@ -189,6 +191,7 @@ import {
   DYN_STAND_HANG_ROOT_Y_M,
   dynStandSlotFromIndex,
   endStandaloneDynamometerHookDrag,
+  getDynamometerBottomHookWorldPos,
   getDynamometerStandRuntime,
   getDynamometerStandWorldAnchor,
   getDynamometerUnitHookWorldAnchor,
@@ -199,8 +202,16 @@ import {
   moveStandaloneDynamometerHookDrag,
   parseDynStandSlotIndex,
   stepDynamometerStandWorld,
+  stepDynamometerStbHookedWeights,
   stepStandaloneDynamometerWorld,
 } from './DynamometerStb3D';
+import {
+  DYNAMOMETER_HOOK_DEFAULT_MASS_G,
+  DYNAMOMETER_HOOK_DEFAULT_WEIGHT_HEIGHT_M,
+  DYNAMOMETER_HOOK_SNAP_RADIUS_M,
+  evaluateDynamometerHookLoad,
+  getDynamometerMaxForceNByArchetype,
+} from './lucke/dynamometerHook';
 import { type DynamometerId as DynamometerStbId } from './lucke/dynamometerConfig';
 import { DynamometerStbControls } from '../components/viewport/DynamometerStbControls';
 import {
@@ -226,6 +237,16 @@ import {
 } from './LaserOptics3D';
 import { DEVICE_SHORT_LABELS } from './laser/presets';
 import { computeLensFocalLength } from './laser/raytracer';
+import { LaserDangerBanner } from '../components/viewport/LaserDangerBanner';
+import {
+  ReactionInProgressBanner,
+  type ActiveReactionInfo,
+  type CompletedReactionInfo,
+} from '../components/viewport/ReactionInProgressBanner';
+import {
+  LIQUID_REACTIONS,
+  TUBE_REACTIONS,
+} from './hoachat/reactionSimulator';
 import { LaserOpticsControls } from '../components/viewport/LaserOpticsControls';
 import { htmlEquipmentModuleRegistry } from './HtmlEquipmentModuleRegistry';
 import { equipmentImagePreviewController } from './EquipmentImagePreviewController';
@@ -397,6 +418,48 @@ const REACTION_VESSEL_ARCHETYPES: ReadonlySet<string> = new Set([
 // Tủ kính 2 tầng đối diện bàn thí nghiệm chuẩn openlan3dmixxx (rộng 1.65 m × sâu 0.30 m × cao 0.44 m)
 const CABINET_POS_X = 0.0;
 const CABINET_POS_Z = -0.68;
+
+/**
+ * Dụng cụ có được xoay tự do 360° bằng vòng xoay không (đợt sửa 3, việc 4).
+ * Loại trừ: laser/quang học (đã có vòng xoay + chế độ xoay riêng), lực kế
+ * và các loại giá đỡ (agent khác đang làm phần lực kế/giá đỡ — không chạm),
+ * dụng cụ đang gắn vào vật khác, dụng cụ bị khóa, dụng cụ không nằm trên
+ * mặt bàn chính (trong tủ/kệ thì vòng xoay nằm trên mặt bàn không có nghĩa).
+ */
+const ROTATE_RING_EXCLUDED_ARCHETYPE_SUBSTRINGS: ReadonlyArray<string> = [
+  'dynamometer',
+  'dyn-stand',
+];
+const ROTATE_RING_EXCLUDED_ARCHETYPES: ReadonlySet<string> = new Set([
+  'spring-dynamometer-stb-stand',
+  'acoustic-mic-stand',
+  'mic-stand',
+  'moment-torque-stand',
+]);
+
+function isRotateRingEligible(
+  archetype: string | undefined,
+  inst: { visible: boolean; locked: boolean; instanceState: { attachedToInstanceId?: string | null } },
+  objectY: number,
+  benchSurfaceY: number,
+): boolean {
+  if (!archetype) return false;
+  if (!inst.visible || inst.locked) return false;
+  if (inst.instanceState.attachedToInstanceId) return false;
+  if (Math.abs(objectY - benchSurfaceY) > 0.05) return false;
+  // Laser/quang học đã có vòng xoay + chế độ xoay riêng (interactionMode).
+  if (isLaserOrOpticArchetype(archetype)) return false;
+  if (ROTATE_RING_EXCLUDED_ARCHETYPES.has(archetype)) return false;
+  if (ROTATE_RING_EXCLUDED_ARCHETYPE_SUBSTRINGS.some((s) => archetype.includes(s))) return false;
+  return true;
+}
+
+/** Góc xoay Y (rad) -> số độ 0–359 để hiển thị trong panel. */
+function rotYToDeg360(rotY: number): number {
+  let d = Math.round((-rotY * 180) / Math.PI) % 360;
+  if (d < 0) d += 360;
+  return d;
+}
 const CABINET_WIDTH_M = 1.65;
 const CABINET_DEPTH_M = 0.3;
 const CABINET_HEIGHT_M = 0.56;
@@ -4266,6 +4329,26 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const selectionBoxHelperRef = useRef<THREE.BoxHelper | null>(null);
   const selectionRingRef = useRef<THREE.Mesh | null>(null);
   const snapTargetRingRef = useRef<THREE.Mesh | null>(null);
+  /**
+   * Vòng xoay 360° cho dụng cụ thường (đợt sửa 3, việc 4): một nhóm duy nhất
+   * trong scene, hiển thị quanh dụng cụ đang chọn (đủ điều kiện) để kéo xoay
+   * tự do — theo đúng kiểu vòng 360° của quang học. Gồm vòng tròn xanh, vạch
+   * chia 0°/90°/180°/270°, núm cầm và một vành bấm vô hình rộng hơn để dễ
+   * bắt chuột. Không dùng cho laser/quang học (đã có vòng riêng) và không
+   * dùng cho lực kế/giá đỡ (agent khác đang làm phần đó).
+   */
+  const rotateRingGroupRef = useRef<THREE.Group | null>(null);
+  const rotateRingHitRef = useRef<THREE.Mesh | null>(null);
+  /**
+   * Ổ điện âm sàn ĐỘC LẬP (đợt sửa 3, việc 3): phần cố định của khung cảnh
+   * phòng lab — tạo một lần trong scene setup, luôn hiển thị dưới gầm bàn
+   * (0,30 m phải, 0,28 m sau so với tâm bàn), không phụ thuộc dao động kí.
+   * `floorOutletLidOpenRef` giữ trạng thái nắp đồng (bấm mở/đậy); step
+   * acoustic + step timer đọc nó mỗi khung hình để hoạt hình nắp và cập
+   * nhật dây nguồn trắng của máy + ổ nối dài.
+   */
+  const floorOutletRef = useRef<FloorOutletBuild | null>(null);
+  const floorOutletLidOpenRef = useRef(false);
   const neuralSynapseBeamGroupRef = useRef<THREE.Group | null>(null);
   const pouringStreamRef = useRef<THREE.Group | null>(null);
   const activePourAnimRef = useRef<{
@@ -5020,6 +5103,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     hoverPourDwellSec: 0,
     attachedChildOffsets: [],
   });
+
+  /**
+   * Cờ riêng cho kéo đèn laser / thấu kính (đợt sửa 3, việc 2): đường kéo
+   * laser dùng biến cục bộ `activeLaserOpticsDrag` trong useEffect nên
+   * `updateProjectedOverlays` (useCallback ngoài useEffect) không thấy được.
+   * Dùng ref này để báo “đang kéo laser/quang học” — khi đó bỏ qua cập nhật
+   * overlay React mỗi lần di chuột (tránh re-render gây giật). Không dùng
+   * chung `dragStateRef.isDragging` vì pointerup của kéo chung sẽ chạy logic
+   * thả vật (đặt lên bàn, gắn giá đỡ...) lên dụng cụ laser.
+   */
+  const laserOpticsDraggingRef = useRef(false);
 
   // Trạng thái theo dõi Rót chất lỏng theo góc nghiêng (Tilt-Based Pouring Simulation >= 45°)
   const tiltPourStateRef = useRef<{
@@ -7057,6 +7151,146 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   // Chế độ "Xem gần phản ứng": camera lại sát bình chứa đang chọn.
   const [isReactionCloseupActive, setIsReactionCloseupActive] =
     useState<boolean>(false);
+
+  /**
+   * Băng-rôn "Đang có phản ứng hóa học!" (đợt sửa 3, việc mới theo yêu cầu
+   * người dùng): đọc trạng thái phản ứng trực tiếp từ `instances` (do App
+   * tick tiến trình 125 ms/lần) — phản ứng ống nghiệm (vesselGasReaction +
+   * reactionProgress < 1) và phản ứng Cu + AgNO3 (chemicalReactionMode =
+   * 'agno3' + reactionStartedAtMs). Phản ứng lỏng–lỏng (liquidReaction)
+   * hoàn tất ngay khi rót trộn nên không có pha "đang diễn ra" trong
+   * state — chỉ bắt được lúc nó vừa xuất hiện để báo "đã kết thúc".
+   */
+  const [reactionCompletedNotice, setReactionCompletedNotice] =
+    useState<CompletedReactionInfo | null>(null);
+  const reactionCompletedTimeoutRef = useRef<number | null>(null);
+  // Khóa lần phản ứng người dùng đã bấm × để ẩn (ẩn tới khi lần phản ứng
+  // đó kết thúc; lần phản ứng mới sau đó lại hiện bình thường).
+  const dismissedReactionKeyRef = useRef<string | null>(null);
+  // Buộc render lại khi bấm × (ref đổi không tự render).
+  const [reactionBannerVersion, setReactionBannerVersion] = useState(0);
+  // Đánh dấu các phản ứng ống nghiệm đã báo "đã kết thúc" (tránh báo lại).
+  const notifiedReactionCompleteRef = useRef<Set<string>>(new Set());
+  // liquidReaction lần trước của từng bình (để bắt lúc vừa xuất hiện).
+  const prevLiquidReactionRef = useRef<Map<string, string>>(new Map());
+
+  const activeReaction = useMemo<ActiveReactionInfo | null>(() => {
+    let best: ActiveReactionInfo | null = null;
+    for (const inst of instances) {
+      if (!inst.visible) continue;
+      const st = inst.instanceState;
+      const vesselName =
+        assetsMap.get(inst.assetId)?.name.vi ?? 'Bình chứa';
+      // Phản ứng ống nghiệm: 5 phản ứng chính (Zn+HCl, CaCO3+HCl,
+      // Zn+CuSO4, Zn+Br2, Zn+S đun nóng) — tiến trình 0 → 1 theo thời gian.
+      const gasRx = st.vesselGasReaction ?? 'none';
+      const progress = st.reactionProgress ?? 1;
+      if (gasRx !== 'none' && progress < 0.999) {
+        const spec = TUBE_REACTIONS[gasRx];
+        if (spec) {
+          const cand: ActiveReactionInfo = {
+            key: `${inst.instanceId}::${gasRx}`,
+            vesselName,
+            equation: spec.equation,
+            nameVi: spec.nameVi,
+            progress,
+          };
+          // Nhiều bình cùng phản ứng: hiện bình mới bắt đầu nhất (tiến
+          // trình nhỏ nhất).
+          if (!best || cand.progress < best.progress) best = cand;
+        }
+        continue;
+      }
+      // Phản ứng Cu + 2AgNO3 → Cu(NO3)2 + 2Ag↓: dây đồng trong dung dịch
+      // AgNO3, tiến trình chạy theo thời gian sau khi tiếp xúc.
+      if (
+        st.chemicalReactionMode === 'agno3' &&
+        st.reactionStartedAtMs &&
+        (st.reactionProgress ?? 0) < 0.999
+      ) {
+        const cand: ActiveReactionInfo = {
+          key: `${inst.instanceId}::cu-agno3`,
+          vesselName,
+          equation: 'Cu + 2AgNO₃ → Cu(NO₃)₂ + 2Ag↓',
+          nameVi: 'Đồng tác dụng với dung dịch bạc nitrat',
+          progress: st.reactionProgress ?? 0,
+        };
+        if (!best || cand.progress < best.progress) best = cand;
+      }
+    }
+    if (best && dismissedReactionKeyRef.current === best.key) return null;
+    return best;
+    // reactionBannerVersion: tính lại khi người dùng bấm × ẩn băng-rôn.
+  }, [instances, assetsMap, reactionBannerVersion]);
+
+  // Bắt lúc phản ứng vừa kết thúc để báo "Phản ứng đã kết thúc" vài giây:
+  // (a) phản ứng ống nghiệm đạt tiến trình 1; (b) phản ứng lỏng–lỏng vừa
+  // xuất hiện (hoàn tất ngay khi rót trộn, không có pha đang diễn ra).
+  useEffect(() => {
+    const showCompleted = (info: CompletedReactionInfo) => {
+      setReactionCompletedNotice(info);
+      if (reactionCompletedTimeoutRef.current !== null) {
+        window.clearTimeout(reactionCompletedTimeoutRef.current);
+      }
+      reactionCompletedTimeoutRef.current = window.setTimeout(() => {
+        setReactionCompletedNotice(null);
+        reactionCompletedTimeoutRef.current = null;
+      }, 4000);
+    };
+    for (const inst of instances) {
+      if (!inst.visible) continue;
+      const st = inst.instanceState;
+      const vesselName =
+        assetsMap.get(inst.assetId)?.name.vi ?? 'Bình chứa';
+      const gasRx = st.vesselGasReaction ?? 'none';
+      const progress = st.reactionProgress ?? 0;
+      const completeKey = `${inst.instanceId}::${gasRx}`;
+      if (gasRx !== 'none' && progress >= 0.999) {
+        if (!notifiedReactionCompleteRef.current.has(completeKey)) {
+          notifiedReactionCompleteRef.current.add(completeKey);
+          const spec = TUBE_REACTIONS[gasRx];
+          if (spec) {
+            showCompleted({ vesselName, equation: spec.equation });
+          }
+        }
+      } else if (gasRx === 'none' || progress < 0.001) {
+        notifiedReactionCompleteRef.current.delete(completeKey);
+      }
+      const liqRx = st.liquidReaction ?? 'none';
+      const prevLiq = prevLiquidReactionRef.current.get(inst.instanceId) ?? 'none';
+      if (liqRx !== 'none' && liqRx !== prevLiq) {
+        const liqSpec = LIQUID_REACTIONS[liqRx];
+        if (liqSpec) {
+          showCompleted({ vesselName, equation: liqSpec.equation });
+        }
+      }
+      prevLiquidReactionRef.current.set(inst.instanceId, liqRx);
+      // Phản ứng của bình này đã kết thúc hoặc bị rửa sạch → bỏ dấu "đã
+      // bấm × ẩn" để lần phản ứng sau của cùng bình lại hiện băng-rôn.
+      const hasActiveReaction =
+        (gasRx !== 'none' && progress < 0.999) ||
+        (st.chemicalReactionMode === 'agno3' &&
+          st.reactionStartedAtMs &&
+          (st.reactionProgress ?? 0) < 0.999);
+      if (
+        !hasActiveReaction &&
+        dismissedReactionKeyRef.current?.startsWith(`${inst.instanceId}::`)
+      ) {
+        dismissedReactionKeyRef.current = null;
+      }
+    }
+  }, [instances, assetsMap]);
+
+  // Dọn timer ẩn thông báo "đã kết thúc" khi unmount (không dọn trong effect
+  // trên — instances đổi mỗi 125 ms trong lúc phản ứng sẽ hủy nhầm timer).
+  useEffect(() => {
+    return () => {
+      if (reactionCompletedTimeoutRef.current !== null) {
+        window.clearTimeout(reactionCompletedTimeoutRef.current);
+        reactionCompletedTimeoutRef.current = null;
+      }
+    };
+  }, []);
   const [isWaterValveOpenUI, setIsWaterValveOpenUI] = useState<boolean>(false);
   const [valveTargetInstanceId, setValveTargetInstanceId] = useState<string>('');
   const [valveInputMl, setValveInputMl] = useState<string>('25');
@@ -7456,6 +7690,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const updateProjectedOverlays = useCallback(() => {
     // Không cập nhật state React liên tục trong khi đang kéo vật thể để tránh re-render DOM gây chớp màn hình
     if (dragStateRef.current.isDragging) return;
+    // Đang kéo đèn laser / thấu kính cũng vậy (đợt sửa 3, việc 2): vị trí
+    // kéo đã cập nhật trực tiếp lên object Three.js, không cần overlay React.
+    if (laserOpticsDraggingRef.current) return;
 
     const camera = cameraRef.current;
     const mount = mountRef.current;
@@ -7875,6 +8112,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     scene.add(benchGroup);
     benchGroupRef.current = benchGroup;
 
+    // Ổ điện âm sàn ĐỘC LẬP (đợt sửa 3, việc 3): phần cố định của khung cảnh
+    // phòng lab, luôn có sẵn dưới gầm bàn ngay từ khi mở lab — lệch phải
+    // 0,30 m, lùi sau 0,28 m so với tâm bàn (vị trí cũ khi còn gắn vào dao
+    // động kí). Nắp đồng bấm mở/đậy để thấy 3 cụm ổ cắm; dây nguồn trắng
+    // của dao động kí và ổ nối dài cắm xuống ổ này khi đủ gần.
+    {
+      const outlet = buildFloorOutletGroup();
+      outlet.group.position.set(0.3, 0, -0.28);
+      scene.add(outlet.group);
+      floorOutletRef.current = outlet;
+    }
+
     // Duy nhất 1 Hệ Trục Góc Bàn Cố Định O(0,0,0) (X, Y thuộc cạnh bàn, Z đứng) + Lưới Bàn & Lưới Không Gian
     const worldCoordHelper = buildWorldCoordinatesAndGridHelper(
       DEFAULT_LAB_ROOM_CONFIG,
@@ -7910,6 +8159,63 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     selectionRing.visible = false;
     scene.add(selectionRing);
     selectionRingRef.current = selectionRing;
+
+    // Vòng xoay 360° cho dụng cụ thường (đợt sửa 3, việc 4): một nhóm duy
+    // nhất, hiển thị quanh dụng cụ đang chọn. Vòng vẽ ở bán kính đơn vị 1 rồi
+    // scale nhóm theo kích thước dụng cụ. Vành bấm vô hình rộng hơn vòng
+    // thấy được để dễ bắt chuột; mọi mesh đều nonPickable để raycast chọn
+    // vật thể không nhầm vòng thành dụng cụ.
+    const freeRotateRingGroup = new THREE.Group();
+    freeRotateRingGroup.name = 'rotate_ring_group';
+    freeRotateRingGroup.visible = false;
+    const rotateRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const rotateRingTorus = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.035, 10, 72),
+      rotateRingMat,
+    );
+    rotateRingTorus.rotation.x = -Math.PI / 2;
+    rotateRingTorus.userData.nonPickable = true;
+    rotateRingTorus.userData.isVisualEffect = true;
+    freeRotateRingGroup.add(rotateRingTorus);
+    const rotateTickMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+    });
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2;
+      const tick = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.16), rotateTickMat);
+      tick.position.set(Math.cos(a), 0, -Math.sin(a));
+      tick.rotation.y = -a;
+      tick.userData.nonPickable = true;
+      tick.userData.isVisualEffect = true;
+      freeRotateRingGroup.add(tick);
+    }
+    const rotateKnob = new THREE.Mesh(
+      new THREE.SphereGeometry(0.075, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xf59e0b, depthWrite: false }),
+    );
+    rotateKnob.position.set(1, 0.01, 0);
+    rotateKnob.userData.nonPickable = true;
+    rotateKnob.userData.isVisualEffect = true;
+    freeRotateRingGroup.add(rotateKnob);
+    const rotateRingHit = new THREE.Mesh(
+      new THREE.RingGeometry(0.8, 1.2, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    rotateRingHit.userData.nonPickable = true;
+    rotateRingHit.userData.isVisualEffect = true;
+    freeRotateRingGroup.add(rotateRingHit);
+    scene.add(freeRotateRingGroup);
+    rotateRingGroupRef.current = freeRotateRingGroup;
+    rotateRingHitRef.current = rotateRingHit;
 
     // Live 3D Contextual Neural Synapse Beams Group (AR Neural Guide)
     const neuralSynapseBeamGroup = new THREE.Group();
@@ -8159,8 +8465,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       renderBusy = true;
       frameId = requestAnimationFrame((now) => {
         renderDirty = false;
-        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        const rawDtSec = Math.max(0.001, (now - lastTime) / 1000);
+        const dt = Math.min(0.05, rawDtSec);
         lastTime = now;
+        /**
+         * dt thật (kẹp 0,1 s thay vì 0,05 s) chỉ dùng cho kéo thả (đợt sửa 3,
+         * việc 2): khi máy yếu / khung hình thưa, dt bị kẹp 0,05 làm damp
+         * tưởng ít thời gian trôi qua hơn thực tế → vật thể bám chuột chậm
+         * và nhảy từng nấc. dtRaw giúp vật thể đuổi kịp con trỏ ngay cả ở
+         * ~10 khung hình/giây. Các mô phỏng khác vẫn dùng dt đã kẹp.
+         */
+        const dtRaw = Math.min(0.1, rawDtSec);
 
         let needsMoreFrames = false;
 
@@ -8240,27 +8555,31 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         if (ds.isDragging && ds.instanceId) {
           const draggedObj = instanceObjectsRef.current.get(ds.instanceId);
           if (draggedObj) {
+            // Đợt sửa 3, việc 2: bám sát con trỏ ở mọi tốc độ khung hình —
+            // damp nhanh (λ=30) theo dt thật, không theo dt đã kẹp 0,05 s.
+            // Ở 60 fps: ~39%/khung; ở 10 fps: ~95%/khung nên vật thể không
+            // còn tụt lại rồi nhảy từng nấc theo chuột.
             const nextX = THREE.MathUtils.damp(
               draggedObj.position.x,
               ds.targetPos.x,
-              22,
-              dt,
+              30,
+              dtRaw,
             );
             const nextY = THREE.MathUtils.damp(
               draggedObj.position.y,
               ds.targetPos.y,
-              18,
-              dt,
+              26,
+              dtRaw,
             );
             const nextZ = THREE.MathUtils.damp(
               draggedObj.position.z,
               ds.targetPos.z,
-              22,
-              dt,
+              30,
+              dtRaw,
             );
 
-            const vx = (nextX - draggedObj.position.x) / dt;
-            const vz = (nextZ - draggedObj.position.z) / dt;
+            const vx = (nextX - draggedObj.position.x) / dtRaw;
+            const vz = (nextZ - draggedObj.position.z) / dtRaw;
             draggedObj.position.set(nextX, nextY, nextZ);
 
             // Di chuyển đồng bộ các vật thể được gắn bên trong vật chứa (Parent-Child Attachment)
@@ -8390,6 +8709,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               );
             }
 
+            // Vòng xoay 360° bám theo dụng cụ đang kéo (đợt sửa 3, việc 4).
+            if (rotateRingGroupRef.current?.visible) {
+              rotateRingGroupRef.current.position.set(
+                nextX,
+                BENCH_SURFACE_Y + 0.004,
+                nextZ,
+              );
+            }
+
             if (
               draggedObj.position.distanceTo(ds.targetPos) > 0.001 ||
               Math.abs(draggedObj.rotation.z - targetTiltZ) > 0.004 ||
@@ -8399,6 +8727,44 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
           }
         } else {
+          // B2. Xoay 360° bằng vòng xoay (đợt sửa 3, việc 4): góc xoay của vật
+          // thể đuổi theo góc đích (tính từ vị trí con trỏ quanh tâm vật) bằng
+          // damp nhanh (λ=30, dt thật) — mượt mà mà vẫn bám sát con trỏ, và
+          // không chạm tới vị trí nên không xung đột với kéo thả.
+          if (activeRotateRingDrag) {
+            const rotObj = instanceObjectsRef.current.get(
+              activeRotateRingDrag.instanceId,
+            );
+            if (rotObj) {
+              rotObj.rotation.y = THREE.MathUtils.damp(
+                rotObj.rotation.y,
+                activeRotateRingDrag.targetRotY,
+                30,
+                dtRaw,
+              );
+              if (
+                Math.abs(rotObj.rotation.y - activeRotateRingDrag.targetRotY) >
+                0.0005
+              ) {
+                needsMoreFrames = true;
+              }
+            }
+          }
+          // Vòng xoay bám theo dụng cụ đang chọn (khi kéo thả di chuyển vật).
+          const rotateRing = rotateRingGroupRef.current;
+          if (rotateRing?.visible) {
+            const selId = selectedInstanceIdRef.current;
+            const selObj = selId
+              ? instanceObjectsRef.current.get(selId)
+              : undefined;
+            if (selObj) {
+              rotateRing.position.set(
+                selObj.position.x,
+                BENCH_SURFACE_Y + 0.004,
+                selObj.position.z,
+              );
+            }
+          }
           // Check if an animated pouring sequence is active (from drag release or quick pour button)
           const pourAnim = activePourAnimRef.current;
           if (pourAnim) {
@@ -9428,6 +9794,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   'success',
                 );
               },
+              // Ổ điện âm sàn độc lập (đợt sửa 3, việc 3): truyền vào để
+              // step hoạt hình nắp đồng + cập nhật dây nguồn trắng.
+              floorOutletRef.current
+                ? {
+                    build: floorOutletRef.current,
+                    lidOpen: floorOutletLidOpenRef.current,
+                  }
+                : undefined,
             )
           ) {
             needsMoreFrames = true;
@@ -9652,29 +10026,38 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
           }
 
-          if (digitalTimerEntries.length > 0 || powerOutletEntries.length > 0) {
-            if (
-              stepDigitalTimerWorld(
-                digitalTimerEntries,
-                powerOutletEntries,
-                dt,
-                (unpluggedTimerId, reason) => {
-                  const msg =
-                    reason === 'out-of-range'
-                      ? 'Phích cắm 220V đã tự rút do Đồng hồ và Ổ điện đặt quá xa chiều dài dây nguồn.'
-                      : 'Phích cắm 220V đã ngắt vì Ổ điện 3 lỗ 220V đã được gỡ khỏi bàn.';
-                  onUpdateInstanceStateRef.current?.(unpluggedTimerId, {
-                    timerAcPlugged: false,
-                    timerConnectedOutletId: null,
-                    timerRunning: false,
-                    timerNotice: msg,
-                  });
-                  onNotifyRef.current(`🔌 ${msg}`, 'info');
-                },
-              )
-            ) {
-              needsMoreFrames = true;
-            }
+          // Đợt sửa 3: luôn gọi step (kể cả khi không còn đồng hồ/ổ nối dài)
+          // để phích 2 chân của ổ nối dài ẩn đi kịp thời khi gỡ ổ cuối cùng.
+          if (
+            stepDigitalTimerWorld(
+              digitalTimerEntries,
+              powerOutletEntries,
+              dt,
+              (unpluggedTimerId, reason) => {
+                const msg =
+                  reason === 'out-of-range'
+                    ? 'Phích cắm 220V đã tự rút do Đồng hồ và Ổ điện đặt quá xa chiều dài dây nguồn.'
+                    : 'Phích cắm 220V đã ngắt vì Ổ điện 3 lỗ 220V đã được gỡ khỏi bàn.';
+                onUpdateInstanceStateRef.current?.(unpluggedTimerId, {
+                  timerAcPlugged: false,
+                  timerConnectedOutletId: null,
+                  timerRunning: false,
+                  timerNotice: msg,
+                });
+                onNotifyRef.current(`🔌 ${msg}`, 'info');
+              },
+              BENCH_SURFACE_Y,
+              // Ổ điện âm sàn độc lập (đợt sửa 3, việc 3): dây nối dài
+              // trắng cắm xuống ổ này.
+              floorOutletRef.current
+                ? {
+                    build: floorOutletRef.current,
+                    lidOpen: floorOutletLidOpenRef.current,
+                  }
+                : undefined,
+            )
+          ) {
+            needsMoreFrames = true;
           }
 
           if (opticalLampEntries.length > 0) {
@@ -9685,6 +10068,29 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
           if (dynStbUnitEntries.length > 0) {
             if (stepStandaloneDynamometerWorld(dynStbUnitEntries, dt)) {
+              needsMoreFrames = true;
+            }
+          }
+
+          if (dynStbUnitEntries.length > 0) {
+            const dsHook = dragStateRef.current;
+            if (
+              stepDynamometerStbHookedWeights(
+                dynStbUnitEntries,
+                instancesRef.current,
+                instanceObjectsRef.current,
+                {
+                  getMassG: (inst) =>
+                    assetsMapRef.current.get(inst.assetId)
+                      ?.scientificProperties.referenceMass?.value ?? null,
+                  getHeightM: (inst) =>
+                    assetsMapRef.current.get(inst.assetId)?.geometry
+                      .boundingBoxM.height ?? null,
+                },
+                dsHook.isDragging ? (dsHook.instanceId ?? null) : null,
+                dt,
+              )
+            ) {
               needsMoreFrames = true;
             }
           }
@@ -11996,6 +12402,92 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
         }
 
+        // 4b. Móc vật vào lực kế lò xo STB đang treo trên giá đỡ
+        // (P = m·g, g = 9,81 m/s²; chỉ móc khi tổng tải ≤ GHĐ).
+        if (
+          isSpecimenOrWeight &&
+          (arch === 'spring-dynamometer-stb-1n' ||
+            arch === 'spring-dynamometer-stb-2-5n' ||
+            arch === 'spring-dynamometer-stb-5n')
+        ) {
+          const dynMounted =
+            other.instanceState.attachedToInstanceId &&
+            parseDynStandSlotIndex(other.instanceState.attachmentSlot) !==
+              null;
+          if (dynMounted) {
+            const dist = Math.hypot(worldX - ox, worldZ - oz);
+            if (dist < DYNAMOMETER_HOOK_SNAP_RADIUS_M) {
+              const dynObj = instanceObjectsRef.current.get(other.instanceId);
+              const hookWorld = new THREE.Vector3();
+              const hasHook =
+                dynObj &&
+                getDynamometerBottomHookWorldPos(dynObj, hookWorld);
+              const massG =
+                draggedAsset.scientificProperties.referenceMass?.value ??
+                DYNAMOMETER_HOOK_DEFAULT_MASS_G;
+              const existingMasses = instancesRef.current
+                .filter(
+                  (item) =>
+                    item.visible &&
+                    item.instanceId !== draggedInst.instanceId &&
+                    item.instanceState.attachedToInstanceId ===
+                      other.instanceId &&
+                    item.instanceState.attachmentSlot === 'dynamometer-hook',
+                )
+                .map(
+                  (item) =>
+                    assetsMapRef.current.get(item.assetId)
+                      ?.scientificProperties.referenceMass?.value ??
+                    DYNAMOMETER_HOOK_DEFAULT_MASS_G,
+                );
+              const maxForceN =
+                getDynamometerMaxForceNByArchetype(arch) ?? 5.0;
+              const verdict = evaluateDynamometerHookLoad({
+                maxForceN,
+                existingMassesG: existingMasses,
+                candidateMassG: massG,
+              });
+              const dynLabel =
+                other.customLabel ?? otherAsset.name.vi ?? 'Lực kế STB';
+              if (verdict.allowed && hasHook) {
+                const weightH =
+                  draggedAsset.geometry.boundingBoxM.height ??
+                  DYNAMOMETER_HOOK_DEFAULT_WEIGHT_HEIGHT_M;
+                return {
+                  pos: [
+                    ox,
+                    Number(
+                      (
+                        hookWorld.y -
+                        BENCH_SURFACE_Y -
+                        weightH
+                      ).toFixed(4),
+                    ),
+                    oz,
+                  ],
+                  targetInstanceId: other.instanceId,
+                  slot: 'dynamometer-hook',
+                  hint: `Móc vào ${dynLabel} (P = ${verdict.totalForceN.toFixed(2)} N, ≤ GHĐ ${maxForceN} N)`,
+                  snapRingPos: [ox, 0.004, oz],
+                };
+              }
+              // Quá giới hạn: vẫn trả dock để hiện cảnh báo, nhưng vị trí
+              // thả là mặt bàn cạnh lực kế (vật không bị treo lơ lửng).
+              return {
+                pos: [
+                  Number((ox + 0.09).toFixed(3)),
+                  0,
+                  Number((oz + 0.16).toFixed(3)),
+                ],
+                targetInstanceId: null,
+                slot: 'bench',
+                hint: `⚠ ${verdict.message}`,
+                snapRingPos: null,
+              };
+            }
+          }
+        }
+
         // 5. Vernier Caliper Jaws Docking (Measure Diameter / Width in mm)
         if (isSpecimenOrWeight && arch === 'vernier-caliper') {
           const dist = Math.hypot(worldX - ox, worldZ - oz);
@@ -12273,6 +12765,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       hasMoved: boolean;
     } | null = null;
 
+    /**
+     * Click chờ xử lý lên ổ điện âm sàn ĐỘC LẬP (đợt sửa 3, việc 3): ổ
+     * không thuộc về dụng cụ nào nên không đi qua activeAcousticDrag; bấm
+     * nắp thì mở/đậy nắp, bấm thân ổ thì hiện thông tin ổ. Kéo quá 6 px thì
+     * coi là xoay camera (không bấm nữa).
+     */
+    let pendingFloorOutletClick: {
+      pointerId: number;
+      startClientX: number;
+      startClientY: number;
+      hasMoved: boolean;
+      part: 'floor-outlet' | 'floor-outlet-lid';
+    } | null = null;
+
     let activeFrictionDrag: {
       instanceId: string;
       archetype: 'friction-wood-block' | 'rolls-royce-phantom';
@@ -12395,6 +12901,30 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       startPointerAngle: number;
       startObjRotY: number;
     } | null = null;
+
+    /**
+     * Trạng thái kéo vòng xoay 360° cho dụng cụ thường (đợt sửa 3, việc 4):
+     * kéo vòng xanh quanh dụng cụ đang chọn để xoay tự do (theo đúng kiểu
+     * vòng 360° của quang học — góc tính bằng atan2 quanh tâm dụng cụ).
+     * Chỉ chạm rotation.y; vị trí không đổi nên không xung đột với kéo thả.
+     */
+    let activeRotateRingDrag: {
+      instanceId: string;
+      pointerId: number;
+      dragPlane: THREE.Plane;
+      startPointerAngle: number;
+      startObjRotY: number;
+      targetRotY: number;
+    } | null = null;
+
+    /**
+     * Nhịp kiểm tra raycast đồ nội thất khi đang kéo (đợt sửa 3, việc 2):
+     * 3 lần raycast đệ quy vào nhóm kệ/tủ mỗi lần di chuột là phần đắt nhất
+     * của handler kéo chung — chỉ cần kiểm tra tối đa 1 lần / 100 ms để
+     * highlight khe cắm (đánh giá dock lúc thả chuột vẫn chạy đầy đủ nên
+     * vị trí thả luôn chính xác).
+     */
+    let lastFurnitureRayMs = 0;
 
     let pendingSupportGrab: {
       instanceId: string;
@@ -12537,6 +13067,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       pendingGrab = null;
       activeGizmoDrag = null;
       activeRheostatDrag = null;
+      // Hủy cả click chờ lên ổ điện âm sàn độc lập (đợt sửa 3, việc 3).
+      pendingFloorOutletClick = null;
+      // Hủy kéo vòng xoay 360° (đợt sửa 3, việc 4): góc xoay đã áp lên vật
+      // thể vẫn giữ nguyên (chỉ hủy thao tác kéo), commit khi thả chuột
+      // bình thường; ở đây chỉ dọn trạng thái kéo.
+      if (activeRotateRingDrag) {
+        activeRotateRingDrag = null;
+        orbit.enabled = true;
+        renderer.domElement.style.cursor = 'default';
+        setActiveDockHint(null);
+        requestRender();
+      }
       if (activeFrictionDrag) {
         const fObj = instanceObjectsRef.current.get(activeFrictionDrag.instanceId);
         if (fObj && activeFrictionDrag.archetype === 'rolls-royce-phantom') {
@@ -12637,6 +13179,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           endLaserUnitDrag(loObj);
         }
         activeLaserOpticsDrag = null;
+        laserOpticsDraggingRef.current = false;
         orbit.enabled = true;
         renderer.domElement.style.cursor = 'default';
         setActiveDockHint(null);
@@ -12803,6 +13346,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           pickables.push(group);
         }
       });
+      // Ổ điện âm sàn độc lập (đợt sửa 3, việc 3): không thuộc về dụng cụ
+      // nào nhưng vẫn phải bấm được nắp để mở/đậy.
+      if (floorOutletRef.current) {
+        pickables.push(floorOutletRef.current.group);
+      }
 
       const hits = intersectEquipmentPrecisely(pickables);
 
@@ -13011,6 +13559,26 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           curr = curr.parent;
         }
         const hitInstId = curr?.userData?.instanceId as string | undefined;
+
+        // Bấm vào ổ điện âm sàn ĐỘC LẬP (đợt sửa 3, việc 3): ổ không thuộc
+        // về dụng cụ nào (không có instanceId) nên xử lý riêng — ghi lại
+        // để pointerup quyết định mở/đậy nắp hay hiện thông tin; kéo quá
+        // 6 px thì coi là xoay camera, không bấm nữa.
+        if (
+          !hitInstId &&
+          (detectedAcousticPart === 'floor-outlet' ||
+            detectedAcousticPart === 'floor-outlet-lid')
+        ) {
+          pendingFloorOutletClick = {
+            pointerId: e.pointerId,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            hasMoved: false,
+            part: detectedAcousticPart,
+          };
+          requestRender();
+          return;
+        }
 
         // Nếu tia ray xuyên qua thành ống thủy tinh trong suốt của Bình thông nhau Pascal,
         // kiểm tra các hit phía sau thành kính (cùng instanceId) để bắt chính xác Quả nặng hoặc Pit-tông bên trong ống!
@@ -13733,6 +14301,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     unitMode === 'rotate' ||
                     e.shiftKey;
                   orbit.enabled = false;
+                  // Đang kéo laser/quang học: chặn cập nhật overlay React mỗi
+                  // lần di chuột (đợt sửa 3, việc 2) — xem laserOpticsDraggingRef.
+                  laserOpticsDraggingRef.current = true;
                   if (isRotate) {
                     const { startPointerAngle, startObjRotY } =
                       beginLaserUnitRotateDrag(loObj, hitPt);
@@ -14139,6 +14710,70 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
           }
 
+          // Xoay 360° bằng vòng xoay (đợt sửa 3, việc 4): bấm/kéo trực tiếp
+          // lên vòng xanh quanh dụng cụ đang chọn để xoay tự do (theo đúng
+          // kiểu vòng 360° của quang học — góc tính bằng atan2 quanh tâm vật).
+          // Kiểm tra vòng TRƯỚC khi grab thân vật, vì vòng nằm ngoài thân.
+          {
+            const ringGroup = rotateRingGroupRef.current;
+            const ringHit = rotateRingHitRef.current;
+            const selId = selectedInstanceIdRef.current;
+            if (
+              ringGroup?.visible &&
+              ringHit &&
+              selId &&
+              (e.pointerType === 'touch' || toolModeRef.current !== 'rotate')
+            ) {
+              const ringHits = raycaster.intersectObject(ringHit, false);
+              if (ringHits.length > 0) {
+                const selObj = instanceObjectsRef.current.get(selId);
+                const selInst = instancesRef.current.find(
+                  (i) => i.instanceId === selId,
+                );
+                const selAsset = selInst
+                  ? assetsMapRef.current.get(selInst.assetId)
+                  : undefined;
+                if (
+                  selObj &&
+                  selInst &&
+                  selAsset &&
+                  isRotateRingEligible(
+                    selAsset.geometry.proceduralArchetype,
+                    selInst,
+                    selObj.position.y,
+                    BENCH_SURFACE_Y,
+                  )
+                ) {
+                  const rotatePlane = new THREE.Plane(
+                    new THREE.Vector3(0, 1, 0),
+                    -BENCH_SURFACE_Y,
+                  );
+                  if (raycaster.ray.intersectPlane(rotatePlane, _dragIntersect)) {
+                    orbit.enabled = false;
+                    const startPointerAngle = Math.atan2(
+                      _dragIntersect.z - selObj.position.z,
+                      _dragIntersect.x - selObj.position.x,
+                    );
+                    activeRotateRingDrag = {
+                      instanceId: selId,
+                      pointerId: e.pointerId,
+                      dragPlane: rotatePlane,
+                      startPointerAngle,
+                      startObjRotY: selObj.rotation.y,
+                      targetRotY: selObj.rotation.y,
+                    };
+                    renderer.domElement.style.cursor = 'grabbing';
+                    setActiveDockHint(
+                      `🔄 Đang xoay ${selAsset.name.vi}: ${rotYToDeg360(selObj.rotation.y)}° — kéo vòng xanh để xoay 360°`,
+                    );
+                    requestRender();
+                    return;
+                  }
+                }
+              }
+            }
+          }
+
           // Chuẩn bị kéo vật thể (hoặc kéo từng quả nặng trên Bình thông nhau Pascal) khi con trỏ đặt chính xác lên vật không bị khóa
           // Trên cảm ứng (iOS/Android), 1 ngón chạm & kéo vật thể LUÔN di chuyển vật một cách tự nhiên
           if (
@@ -14148,6 +14783,41 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           ) {
             const obj = instanceObjectsRef.current.get(hitInstId);
             if (obj && raycaster.ray.intersectPlane(_rayPlane, _dragIntersect)) {
+              // Shift + kéo thân vật = xoay 360° (nhất quán với quang học:
+              // Shift+kéo đèn/thấu kính cũng xoay thay vì di chuyển).
+              if (
+                e.shiftKey &&
+                isRotateRingEligible(
+                  hitAsset?.geometry.proceduralArchetype,
+                  hitInst,
+                  obj.position.y,
+                  BENCH_SURFACE_Y,
+                )
+              ) {
+                orbit.enabled = false;
+                const rotatePlane = new THREE.Plane(
+                  new THREE.Vector3(0, 1, 0),
+                  -BENCH_SURFACE_Y,
+                );
+                const startPointerAngle = Math.atan2(
+                  _dragIntersect.z - obj.position.z,
+                  _dragIntersect.x - obj.position.x,
+                );
+                activeRotateRingDrag = {
+                  instanceId: hitInstId,
+                  pointerId: e.pointerId,
+                  dragPlane: rotatePlane,
+                  startPointerAngle,
+                  startObjRotY: obj.rotation.y,
+                  targetRotY: obj.rotation.y,
+                };
+                renderer.domElement.style.cursor = 'grabbing';
+                setActiveDockHint(
+                  `🔄 Đang xoay ${hitAsset?.name.vi ?? 'dụng cụ'}: ${rotYToDeg360(obj.rotation.y)}° — kéo vòng xanh để xoay 360°`,
+                );
+                requestRender();
+                return;
+              }
               orbit.enabled = false;
               pendingGrab = {
                 instanceId: hitInstId,
@@ -14265,6 +14935,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const handlePointerMove = (e: PointerEvent) => {
       if (viewModeRef.current === 'single-asset') return;
 
+      // Bấm ổ điện âm sàn độc lập (đợt sửa 3, việc 3): kéo quá 6 px thì là
+      // xoay camera, không bấm nắp nữa.
+      if (pendingFloorOutletClick) {
+        if (
+          Math.hypot(
+            e.clientX - pendingFloorOutletClick.startClientX,
+            e.clientY - pendingFloorOutletClick.startClientY,
+          ) > 6
+        ) {
+          pendingFloorOutletClick.hasMoved = true;
+        }
+      }
+
       if (e.pointerType === 'touch' && activeTouchPoints.has(e.pointerId)) {
         activeTouchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
@@ -14340,6 +15023,21 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         return;
       }
 
+      // Đợt sửa 3, việc 2: trong lúc đang kéo bất kỳ dụng cụ nào, camera
+      // KHÔNG được xoay theo — ép orbit tắt ở mỗi lần di chuột để chặn mọi
+      // đường bật lại orbit giữa chừng (kể cả khi một handler khác vô tình
+      // bật lại). OrbitControls đã chặn xoay khi enabled=false, nhưng cờ này
+      // từng bị bật lại bởi các đường hủy/kết thúc kéo khác.
+      if (
+        dragStateRef.current.isDragging ||
+        pendingGrab ||
+        activeLaserOpticsDrag ||
+        laserOpticsDraggingRef.current ||
+        activeRotateRingDrag
+      ) {
+        orbit.enabled = false;
+      }
+
       // Bảo vệ tuyệt đối: nếu chuột trái không còn được giữ nhấn, hủy ngay mọi trạng thái kéo đang chờ/đang chạy
       if (
         e.pointerType === 'mouse' &&
@@ -14357,6 +15055,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           activeOpticalLampKnobDrag ||
           activeDynStbDrag ||
           activeLaserOpticsDrag ||
+          activeRotateRingDrag ||
           pendingSupportGrab ||
           activeSupportDrag ||
           activePascalWeightDrag)
@@ -14928,6 +15627,44 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         }
       }
 
+      // 0.0866. Xử lý kéo vòng xoay 360° của dụng cụ thường (đợt sửa 3,
+      // việc 4): góc đích tính bằng atan2 quanh tâm vật (cùng công thức với
+      // xoay quang học); vòng lặp render damp góc thật về góc đích nên
+      // xoay mượt mà, không giật. Vị trí vật không bị chạm tới.
+      if (activeRotateRingDrag) {
+        const ringDrag = activeRotateRingDrag;
+        const rotObj = instanceObjectsRef.current.get(ringDrag.instanceId);
+        if (rotObj) {
+          raycaster.setFromCamera(mouseNdc, camera);
+          if (
+            raycaster.ray.intersectPlane(
+              ringDrag.dragPlane,
+              _elevatedIntersect,
+            )
+          ) {
+            const curPointerAngle = Math.atan2(
+              _elevatedIntersect.z - rotObj.position.z,
+              _elevatedIntersect.x - rotObj.position.x,
+            );
+            ringDrag.targetRotY =
+              ringDrag.startObjRotY -
+              (curPointerAngle - ringDrag.startPointerAngle);
+            const rotInst = instancesRef.current.find(
+              (i) => i.instanceId === ringDrag.instanceId,
+            );
+            const rotAsset = rotInst
+              ? assetsMapRef.current.get(rotInst.assetId)
+              : undefined;
+            setActiveDockHint(
+              `🔄 Đang xoay ${rotAsset?.name.vi ?? 'dụng cụ'}: ${rotYToDeg360(ringDrag.targetRotY)}° — kéo vòng xanh để xoay 360°`,
+            );
+          }
+          updateProjectedOverlays();
+          requestRender();
+          return;
+        }
+      }
+
       if (pendingSupportGrab && !activeSupportDrag) {
         const moveDistPx = Math.hypot(
           e.clientX - pendingSupportGrab.startClientX,
@@ -15486,9 +16223,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
             // Kiểm tra xem tia chuột có đang trỏ trực tiếp vào Cánh Cửa Tủ (Trái/Phải), Kệ Gỗ 2 tầng (Trái/Phải) hoặc Kệ Kính 2 tầng phía sau không.
             // Lưu ý: Phải kéo thả NGAY CÁNH CỬA TỦ (`isUnderShelfCabinetDoor === true`) thì mới cất vào tủ trái hoặc phải!
+            // Đợt sửa 3, việc 2: raycast đệ quy vào 3 nhóm đồ nội thất rất đắt
+            // nên trong lúc kéo chỉ kiểm tra tối đa 1 lần / 100 ms (đủ để
+            // highlight khe cắm); lúc thả chuột đánh giá dock chạy đầy đủ.
             hideUnderCabinetHighlights();
+            const nowFurnitureMs = performance.now();
             const canCheckFurnitureRay =
-              dock.slot === 'bench' || dock.slot === 'side-shelf';
+              (dock.slot === 'bench' || dock.slot === 'side-shelf') &&
+              nowFurnitureMs - lastFurnitureRayMs >= 100;
+            if (canCheckFurnitureRay) lastFurnitureRayMs = nowFurnitureMs;
             const sideShelvesGrp = scene.getObjectByName('interactive_side_shelves_group');
             const shelfHits =
               canCheckFurnitureRay && sideShelvesGrp
@@ -16079,6 +16822,39 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         orbit.enableZoom = false;
       }
 
+      // 0.0. Kết thúc bấm ổ điện âm sàn ĐỘC LẬP (đợt sửa 3, việc 3): bấm
+      // nắp thì mở/đậy nắp đồng; bấm thân ổ thì hiện thông tin ổ. Kéo quá
+      // 6 px (đã xoay camera) thì không làm gì.
+      if (pendingFloorOutletClick && pendingFloorOutletClick.pointerId === e.pointerId) {
+        const outletClick = pendingFloorOutletClick;
+        pendingFloorOutletClick = null;
+        if (!outletClick.hasMoved) {
+          if (outletClick.part === 'floor-outlet-lid') {
+            const nextOpen = !floorOutletLidOpenRef.current;
+            floorOutletLidOpenRef.current = nextOpen;
+            labSoundEngine.play('ui-toggle', 0.8);
+            onNotifyRef.current(
+              nextOpen
+                ? '🔌 Đã mở nắp ổ điện âm sàn — thấy rõ các ổ cắm bên trong.'
+                : '🔌 Đã đậy nắp ổ điện âm sàn lại cho bằng mặt sàn.',
+              'info',
+            );
+          } else {
+            const info = getAcousticScopeRearPartInfo('floor-outlet');
+            if (info) {
+              labSoundEngine.play('ui-toggle', 0.7);
+              onNotifyRef.current(
+                `ℹ️ ${info.title} — ${info.detail}`,
+                'info',
+              );
+            }
+          }
+          updateProjectedOverlays();
+          requestRender();
+        }
+        return;
+      }
+
       // 0. Kết thúc kéo Con Chạy Biến Trở 20Ω
       if (activeRheostatDrag) {
         activeRheostatDrag = null;
@@ -16301,27 +17077,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               'info',
             );
           } else if (
-            finishedAc.part === 'floor-outlet-lid' &&
-            acRt.kind === 'oscilloscope' &&
-            !finishedAc.hasMoved
-          ) {
-            // Bấm nắp ổ điện âm sàn (đợt sửa 2, việc 6): mở/đậy nắp.
-            const nextOpen = toggleAcousticFloorOutletLidByInstanceId(
-              finishedAc.instanceId,
-            );
-            if (nextOpen !== null) {
-              onUpdateInstanceStateRef.current?.(finishedAc.instanceId, {
-                acousticFloorOutletLidOpen: nextOpen,
-              });
-              labSoundEngine.play('ui-toggle', 0.8);
-              onNotifyRef.current(
-                nextOpen
-                  ? '🔌 Đã mở nắp ổ điện âm sàn — thấy rõ các ổ cắm bên trong.'
-                  : '🔌 Đã đậy nắp ổ điện âm sàn lại cho bằng mặt sàn.',
-                'info',
-              );
-            }
-          } else if (
             (finishedAc.part === 'scope-rear-ac-inlet' ||
               finishedAc.part === 'scope-rear-fuse' ||
               finishedAc.part === 'scope-rear-bnc-trig' ||
@@ -16329,13 +17084,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               finishedAc.part === 'scope-rear-ch1-out' ||
               finishedAc.part === 'scope-rear-gnd' ||
               finishedAc.part === 'scope-rear-vent' ||
-              finishedAc.part === 'scope-rear-caution' ||
-              finishedAc.part === 'floor-outlet') &&
+              finishedAc.part === 'scope-rear-caution') &&
             acRt.kind === 'oscilloscope' &&
             !finishedAc.hasMoved
           ) {
-            // Bấm một bộ phận mặt sau dao động kí / ổ âm sàn (đợt sửa 2,
-            // việc 2 + 6): hiện bảng thông tin nhỏ trong panel điều khiển.
+            // Bấm một bộ phận mặt sau dao động kí (đợt sửa 2, việc 2): hiện
+            // bảng thông tin nhỏ trong panel điều khiển. (Ổ âm sàn giờ độc
+            // lập — bấm nắp/thân ổ xử lý riêng ở đầu handlePointerUp.)
             const info = getAcousticScopeRearPartInfo(finishedAc.part);
             if (info) {
               onUpdateInstanceStateRef.current?.(finishedAc.instanceId, {
@@ -16847,6 +17602,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       if (activeLaserOpticsDrag) {
         const finishedLaser = activeLaserOpticsDrag;
         activeLaserOpticsDrag = null;
+        laserOpticsDraggingRef.current = false;
         orbit.enabled = true;
         renderer.domElement.style.cursor = 'grab';
         setActiveDockHint(null);
@@ -16867,6 +17623,41 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             ],
           );
           refreshLaserOpticsWorldNow();
+        }
+        updateProjectedOverlays();
+        requestRender();
+        return;
+      }
+
+      // 0.0866. Kết thúc kéo vòng xoay 360° của dụng cụ thường (đợt sửa 3,
+      // việc 4): commit góc xoay cuối (vị trí giữ nguyên như trong state)
+      // để panel cập nhật số độ; chỉ commit khi góc thay đổi đáng kể.
+      if (activeRotateRingDrag) {
+        const finishedRotate = activeRotateRingDrag;
+        activeRotateRingDrag = null;
+        orbit.enabled = true;
+        renderer.domElement.style.cursor = 'grab';
+        setActiveDockHint(null);
+
+        const rotObj = instanceObjectsRef.current.get(
+          finishedRotate.instanceId,
+        );
+        const rotInst = instancesRef.current.find(
+          (i) => i.instanceId === finishedRotate.instanceId,
+        );
+        if (rotObj && rotInst) {
+          // Chốt góc về đúng góc đích (damp đã gần hội tụ; chốt phần còn
+          // lại < 1° để số độ hiển thị khớp với vị trí con trỏ lúc thả).
+          rotObj.rotation.y = finishedRotate.targetRotY;
+          const finalRotY = rotObj.rotation.y;
+          const prevRotY = rotInst.transform.rotationRad[1] ?? 0;
+          if (Math.abs(finalRotY - prevRotY) > 0.001) {
+            onUpdateTransformRef.current(finishedRotate.instanceId, rotInst.transform.positionM, [
+              rotInst.transform.rotationRad[0] ?? 0,
+              finalRotY,
+              rotInst.transform.rotationRad[2] ?? 0,
+            ]);
+          }
         }
         updateProjectedOverlays();
         requestRender();
@@ -18177,7 +18968,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           ? dock.pos[1]
                           : 0.016
                         : dock.slot === 'dynamometer-hook'
-                          ? 0.025
+                          ? dock.pos[1]
                           : dock.slot === 'caliper-jaws'
                             ? 0.008
                             : dock.slot === 'side-shelf'
@@ -19017,6 +19808,35 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       );
       ring.visible = true;
 
+      // Vòng xoay 360° cho dụng cụ thường (đợt sửa 3, việc 4): hiện quanh
+      // dụng cụ đang chọn nếu đủ điều kiện; bán kính theo kích thước thật
+      // của dụng cụ (rộng/sâu lớn nhất / 2 + 4 cm), kẹp 8–45 cm.
+      const rotateRing = rotateRingGroupRef.current;
+      if (rotateRing) {
+        const selAsset = assetsMap.get(selectedInst.assetId);
+        const selArch = selAsset?.geometry.proceduralArchetype;
+        const eligible = isRotateRingEligible(
+          selArch,
+          selectedInst,
+          selectedObj.position.y,
+          BENCH_SURFACE_Y,
+        );
+        if (eligible) {
+          const bb = selAsset?.geometry.boundingBoxM;
+          const halfSpan = Math.max(bb?.width ?? 0.1, bb?.depth ?? 0.1) / 2;
+          const ringRadius = THREE.MathUtils.clamp(halfSpan + 0.04, 0.08, 0.45);
+          rotateRing.position.set(
+            selectedObj.position.x,
+            BENCH_SURFACE_Y + 0.004,
+            selectedObj.position.z,
+          );
+          rotateRing.scale.setScalar(ringRadius);
+          rotateRing.visible = true;
+        } else {
+          rotateRing.visible = false;
+        }
+      }
+
       if (!selectedInst.locked && toolMode === 'rotate') {
         const selAsset = assetsMap.get(selectedInst.assetId);
         const selArch = selAsset?.geometry.proceduralArchetype;
@@ -19038,6 +19858,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     } else {
       boxHelper.visible = false;
       ring.visible = false;
+      const rotateRing = rotateRingGroupRef.current;
+      if (rotateRing) rotateRing.visible = false;
       transformControls.detach();
     }
 
@@ -19887,6 +20709,41 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           ref={mountRef}
           className="w-full h-full touch-none"
           aria-label="OpenLab 3D Interactive WebGL Viewport"
+        />
+
+        {/*
+          Bảng cảnh báo vỡ kính đỏ lớn (đợt sửa 3, việc 1): mount không điều
+          kiện ở tầng viewport — hiện bất cứ khi nào thấu kính vào vùng nguy
+          hiểm, không phụ thuộc panel nào đang mở hay đang chọn dụng cụ nào.
+        */}
+        <LaserDangerBanner />
+
+        {/*
+          Băng-rôn "Đang có phản ứng hóa học!" (đợt sửa 3, việc mới): mount
+          không điều kiện ở tầng viewport — hiện ngay khi có phản ứng đang
+          diễn ra, kèm phương trình + gợi ý tự zoom; tự ẩn khi kết thúc.
+          Nút "Xem gần phản ứng" cũ vẫn giữ nguyên (không xóa).
+        */}
+        <ReactionInProgressBanner
+          active={activeReaction}
+          completed={reactionCompletedNotice}
+          isCloseupActive={isReactionCloseupActive}
+          onCloseup={() => {
+            if (!isReactionCloseupActive) handleToggleReactionCloseup();
+          }}
+          onDismiss={() => {
+            if (activeReaction) {
+              dismissedReactionKeyRef.current = activeReaction.key;
+              setReactionBannerVersion((v) => v + 1);
+            }
+            if (reactionCompletedNotice) {
+              if (reactionCompletedTimeoutRef.current !== null) {
+                window.clearTimeout(reactionCompletedTimeoutRef.current);
+                reactionCompletedTimeoutRef.current = null;
+              }
+              setReactionCompletedNotice(null);
+            }
+          }}
         />
 
         {/* ========================================================================
@@ -24913,6 +25770,48 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                                 dynInst.instanceState.attachedToInstanceId,
                             )
                           : undefined;
+                        // Gỡ vật đang móc khỏi lực kế trước khi tháo lực kế xuống bàn.
+                        const hookedBeforeUnmount =
+                          instancesRef.current.filter(
+                            (c) =>
+                              c.visible &&
+                              c.instanceState.attachedToInstanceId ===
+                                dynInstanceId &&
+                              c.instanceState.attachmentSlot ===
+                                'dynamometer-hook',
+                          );
+                        hookedBeforeUnmount.forEach((w, wi) => {
+                          const bx = Number(
+                            THREE.MathUtils.clamp(
+                              (standInst
+                                ? standInst.transform.positionM[0]
+                                : dynInst?.transform.positionM[0] ?? 0) +
+                                0.12 +
+                                wi * 0.05,
+                              -BENCH_LIMIT_X,
+                              BENCH_LIMIT_X,
+                            ).toFixed(3),
+                          );
+                          const bz = Number(
+                            THREE.MathUtils.clamp(
+                              (standInst
+                                ? standInst.transform.positionM[2]
+                                : dynInst?.transform.positionM[2] ?? 0) + 0.16,
+                              -BENCH_LIMIT_Z,
+                              BENCH_LIMIT_Z,
+                            ).toFixed(3),
+                          );
+                          gravityPhysicsRef.current.set(w.instanceId, {
+                            vy: 0,
+                            falling: false,
+                            restingY: 0,
+                          });
+                          onPhysicalDockRef.current?.(w.instanceId, null, 'bench', [
+                            bx,
+                            0,
+                            bz,
+                          ]);
+                        });
                         const sIdx =
                           parseDynStandSlotIndex(
                             dynInst?.instanceState.attachmentSlot,
@@ -25018,6 +25917,43 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                             falling: false,
                             restingY: 0,
                           });
+                          // Gỡ vật đang móc khỏi lực kế trước khi tháo lực kế xuống bàn.
+                          const hookedBeforeUnmountAll =
+                            instancesRef.current.filter(
+                              (c) =>
+                                c.visible &&
+                                c.instanceState.attachedToInstanceId ===
+                                  child.instanceId &&
+                                c.instanceState.attachmentSlot ===
+                                  'dynamometer-hook',
+                            );
+                          hookedBeforeUnmountAll.forEach((w, wi) => {
+                            const bx = Number(
+                              THREE.MathUtils.clamp(
+                                baseX + 0.12 + wi * 0.05,
+                                -BENCH_LIMIT_X,
+                                BENCH_LIMIT_X,
+                              ).toFixed(3),
+                            );
+                            const bz = Number(
+                              THREE.MathUtils.clamp(
+                                baseZ + 0.16,
+                                -BENCH_LIMIT_Z,
+                                BENCH_LIMIT_Z,
+                              ).toFixed(3),
+                            );
+                            gravityPhysicsRef.current.set(w.instanceId, {
+                              vy: 0,
+                              falling: false,
+                              restingY: 0,
+                            });
+                            onPhysicalDockRef.current?.(
+                              w.instanceId,
+                              null,
+                              'bench',
+                              [bx, 0, bz],
+                            );
+                          });
                           onPhysicalDockRef.current?.(
                             child.instanceId,
                             null,
@@ -25064,6 +26000,49 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         }
                         orb.update();
                         updateProjectedOverlays();
+                        requestRenderRef.current();
+                      }}
+                      onDetachHookedWeight={(
+                        weightInstanceId,
+                        dynamometerInstanceId,
+                      ) => {
+                        const weightInst = instancesRef.current.find(
+                          (c) => c.instanceId === weightInstanceId,
+                        );
+                        const dynInst = instancesRef.current.find(
+                          (c) => c.instanceId === dynamometerInstanceId,
+                        );
+                        if (!weightInst || !dynInst) return;
+                        const benchX = Number(
+                          THREE.MathUtils.clamp(
+                            dynInst.transform.positionM[0] + 0.12,
+                            -BENCH_LIMIT_X,
+                            BENCH_LIMIT_X,
+                          ).toFixed(3),
+                        );
+                        const benchZ = Number(
+                          THREE.MathUtils.clamp(
+                            dynInst.transform.positionM[2] + 0.16,
+                            -BENCH_LIMIT_Z,
+                            BENCH_LIMIT_Z,
+                          ).toFixed(3),
+                        );
+                        const wObj =
+                          instanceObjectsRef.current.get(weightInstanceId);
+                        if (wObj) {
+                          wObj.position.set(benchX, BENCH_SURFACE_Y, benchZ);
+                        }
+                        gravityPhysicsRef.current.set(weightInstanceId, {
+                          vy: 0,
+                          falling: false,
+                          restingY: 0,
+                        });
+                        onPhysicalDockRef.current?.(
+                          weightInstanceId,
+                          null,
+                          'bench',
+                          [benchX, 0, benchZ],
+                        );
                         requestRenderRef.current();
                       }}
                     />
@@ -25872,6 +26851,37 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     <RotateCw className="w-3.5 h-3.5 text-[#38BDF8]" />
                     <span>{isDetailedGuideOn ? 'Xoay 90°' : '90°'}</span>
                   </button>
+
+                  {/* Góc xoay hiện tại + hướng dẫn xoay tự do 360° (đợt sửa 3,
+                      việc 4): chip số độ cập nhật mỗi lần commit góc; kéo
+                      vòng xanh quanh dụng cụ (hoặc giữ Shift rồi kéo thân
+                      vật) để xoay liên tục thay vì từng nấc 90°. */}
+                  {isRotateRingEligible(
+                    activeAsset.geometry.proceduralArchetype,
+                    activeInstance,
+                    BENCH_SURFACE_Y + (activeInstance.transform.positionM[1] ?? 0),
+                    BENCH_SURFACE_Y,
+                  ) && (
+                    <>
+                      <span
+                        className="px-2.5 py-1 rounded-[7px] bg-sky-500/20 border border-sky-400/50 text-sky-200 font-mono text-[12px] font-bold flex items-center gap-1"
+                        title="Góc xoay hiện tại của dụng cụ trên mặt bàn (0° = hướng mặc định)"
+                      >
+                        <RotateCw className="w-3.5 h-3.5 text-[#38BDF8]" />
+                        <span>
+                          Góc xoay:{' '}
+                          {rotYToDeg360(
+                            activeInstance.transform.rotationRad[1] ?? 0,
+                          )}
+                          °
+                        </span>
+                      </span>
+                      <span className="text-[11px] leading-snug text-slate-300/90">
+                        Kéo vòng xanh quanh dụng cụ để xoay 360° · hoặc giữ
+                        Shift rồi kéo thân vật
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 {/* STATE E: BẢNG CHI TIẾT THIẾT BỊ, HÌNH ẢNH SẮC NÉT + THÔNG SỐ ĐO LƯỜNG NỀN KÍNH MỜ XUYÊN THẤU */}

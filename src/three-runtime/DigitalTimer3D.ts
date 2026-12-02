@@ -16,6 +16,7 @@ import {
   type StandalonePowerOutletHandles,
   type TimerAcCordHandles,
 } from './dongho/buildPowerOutlet';
+import type { StandaloneFloorOutletState } from './AcousticLab3D';
 
 /**
  * Scales the `dongho.git` model units (W=2.86, H=1.62, D=1.88) to real metric
@@ -34,6 +35,10 @@ export interface PowerOutletRuntimeData {
   lastAppliedMasterPower: boolean | null;
   highlightSocketIndex: number | null;
   highlightMode: 'ready' | 'snap';
+  /** Hash vị trí/góc/nắp ổ lần cuối vẽ dây nối dài (để chỉ rebuild khi đổi). */
+  cordHash: string;
+  /** Dây nối dài đang cắm xuống ổ điện âm sàn hay đã rút (ổ kéo ra xa). */
+  cordConnected: boolean;
 }
 
 export interface PowerOutletTelemetry {
@@ -254,6 +259,8 @@ export function buildAcPowerStrip220vModel(isSoftwareGl = false): THREE.Group {
     lastAppliedMasterPower: true,
     highlightSocketIndex: null,
     highlightMode: 'ready',
+    cordHash: 'init',
+    cordConnected: false,
   };
 
   wrapper.userData.powerOutletRuntime = runtime;
@@ -584,11 +591,149 @@ export function syncDigitalTimerFromInstanceState(
   }
 }
 
+/**
+ * Dây ổ cắm nối dài Điện Quang dài bao nhiêu thì vẫn cắm được tới ổ âm sàn?
+ * Dây nối dài chuẩn ~1,5 m: một phần đã cuộn trên bàn làm dây dự trữ, phần
+ * còn lại đi từ cuộn dây qua mép bàn, võng xuống gầm bàn rồi vào miệng ổ.
+ * Với ổ âm sàn đặt lệch phải 0,30 m / lùi sau 0,28 m so với tâm bàn, dây
+ * đủ dài khi ổ nối dài cách ổ âm sàn không quá ~1,1 m theo chiều ngang.
+ * Vượt quá thì coi như đã rút phích: dây ẩn đi, phích ẩn theo.
+ */
+export const STRIP_POWER_CORD_MAX_REACH_M = 1.1;
+
+/** Dây ổ nối dài có cắm được tới ổ âm sàn không (ổ trên bàn + đủ gần). */
+export function isStripPowerCordConnected(
+  stripWorldX: number,
+  stripWorldY: number,
+  stripWorldZ: number,
+  outletWorldX: number,
+  outletWorldZ: number,
+  benchSurfaceY: number,
+): boolean {
+  if (Math.abs(stripWorldY - benchSurfaceY) > 0.05) return false;
+  const dx = stripWorldX - outletWorldX;
+  const dz = stripWorldZ - outletWorldZ;
+  return Math.hypot(dx, dz) <= STRIP_POWER_CORD_MAX_REACH_M;
+}
+
+const _stripCordV1 = new THREE.Vector3();
+const _stripCordV2 = new THREE.Vector3();
+const _stripCordV3 = new THREE.Vector3();
+const _stripCordQ1 = new THREE.Quaternion();
+const _stripCordM1 = new THREE.Matrix4();
+
+/**
+ * Vẽ lại dây nối dài trắng của ổ Điện Quang (đợt sửa 3): từ đầu dây ở ổ
+ * nối dài, cuộn dây trên bàn (giữ nguyên 2 vòng cuộn), qua mép bàn gần
+ * nhất theo hướng tới ổ âm sàn, võng xuống gầm bàn rồi cắm vào cụm ổ 2
+ * chân tròn của ổ âm sàn ĐỘC LẬP. Chỉ rebuild khi hash vị trí/góc/nắp ổ
+ * đổi (như dây dao động kí). Khi ổ nối dài rời bàn hoặc kéo ra xa quá tầm
+ * dây thì ẩn dây đi (đã rút phích).
+ */
+function updateStripPowerCord(
+  rt: PowerOutletRuntimeData,
+  benchSurfaceY: number,
+  floorOutlet: StandaloneFloorOutletState | undefined,
+): void {
+  const stripGroup = rt.outlet.stripGroup;
+  const cordMesh = rt.outlet.cordMesh;
+  stripGroup.updateMatrixWorld(true);
+  stripGroup.getWorldPosition(_stripCordV1);
+  const stripX = _stripCordV1.x;
+  const stripY = _stripCordV1.y;
+  const stripZ = _stripCordV1.z;
+  stripGroup.getWorldQuaternion(_stripCordQ1);
+  const yaw = new THREE.Euler().setFromQuaternion(_stripCordQ1).y;
+  const connected =
+    floorOutlet !== undefined &&
+    isStripPowerCordConnected(
+      stripX,
+      stripY,
+      stripZ,
+      floorOutlet.build.group.position.x,
+      floorOutlet.build.group.position.z,
+      benchSurfaceY,
+    );
+  const hash = connected
+    ? `${stripX.toFixed(2)},${stripZ.toFixed(2)},${yaw.toFixed(2)},${floorOutlet?.lidOpen ? 'open' : 'shut'}`
+    : 'disconnected';
+  if (hash === rt.cordHash) {
+    rt.cordConnected = connected;
+    return;
+  }
+  rt.cordHash = hash;
+  rt.cordConnected = connected;
+  cordMesh.visible = connected;
+  if (!connected || !floorOutlet) return;
+
+  // Đầu dây tại cụm ổ 2 chân tròn của ổ âm sàn (tọa độ thế giới).
+  floorOutlet.build.group.getWorldPosition(_stripCordV2);
+  floorOutlet.build.group.getWorldQuaternion(_stripCordQ1);
+  _stripCordV3
+    .set(
+      0,
+      floorOutlet.lidOpen ? 0.03 : 0.006,
+      floorOutlet.lidOpen ? 0.038 : 0.075,
+    )
+    .applyQuaternion(_stripCordQ1)
+    .add(_stripCordV2);
+  const plugX = _stripCordV3.x;
+  const plugY = _stripCordV3.y;
+  const plugZ = _stripCordV3.z;
+
+  // Mép bàn gần nhất theo hướng từ ổ nối dài tới ổ âm sàn (bàn 2,0 × 1,0 m).
+  const dirX = plugX - stripX;
+  const dirZ = plugZ - stripZ;
+  const dirLen = Math.hypot(dirX, dirZ) || 1;
+  const ux = dirX / dirLen;
+  const uz = dirZ / dirLen;
+  let tEdge = Infinity;
+  if (ux > 1e-6) tEdge = Math.min(tEdge, (1 - stripX) / ux);
+  else if (ux < -1e-6) tEdge = Math.min(tEdge, (-1 - stripX) / ux);
+  if (uz > 1e-6) tEdge = Math.min(tEdge, (0.5 - stripZ) / uz);
+  else if (uz < -1e-6) tEdge = Math.min(tEdge, (-0.5 - stripZ) / uz);
+  if (!Number.isFinite(tEdge) || tEdge < 0.05) tEdge = 0.05;
+  const edgeX = stripX + ux * tEdge;
+  const edgeZ = stripZ + uz * tEdge;
+  const topY = benchSurfaceY + 0.006;
+  const underY = benchSurfaceY - 0.11;
+
+  // Đường dây (tọa độ thế giới): cuộn dây trên bàn (theo ổ nối dài) →
+  // mép bàn → võng xuống gầm bàn → cong vào miệng ổ.
+  const ptsWorld: THREE.Vector3[] = [];
+  for (const p of rt.outlet.cordCoilPoints) {
+    ptsWorld.push(
+      new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(stripGroup.matrixWorld),
+    );
+  }
+  ptsWorld.push(
+    new THREE.Vector3(edgeX - ux * 0.02, topY, edgeZ - uz * 0.02),
+    new THREE.Vector3(edgeX + ux * 0.05, underY, edgeZ + uz * 0.05),
+    new THREE.Vector3((plugX + edgeX) / 2, underY - 0.06, (plugZ + edgeZ) / 2),
+    new THREE.Vector3(plugX, underY, plugZ),
+    new THREE.Vector3(plugX, plugY, plugZ),
+  );
+
+  _stripCordM1.copy(stripGroup.matrixWorld).invert();
+  const ptsLocal = ptsWorld.map((p) => p.applyMatrix4(_stripCordM1));
+  const newGeo = new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(ptsLocal),
+    96,
+    0.035,
+    12,
+    false,
+  );
+  cordMesh.geometry.dispose();
+  cordMesh.geometry = newGeo;
+}
+
 export function stepDigitalTimerWorld(
   timerEntries: DigitalTimerWorldEntry[],
   outletEntries: PowerOutletWorldEntry[],
   dt: number,
   onAutoUnplug?: (timerInstanceId: string, reason: 'removed' | 'out-of-range') => void,
+  benchSurfaceY?: number,
+  floorOutlet?: StandaloneFloorOutletState,
 ): boolean {
   let needsRender = false;
   const clampedDt = Math.min(dt, 0.1);
@@ -613,6 +758,18 @@ export function stepDigitalTimerWorld(
     }
     outletMap.set(oEntry.instanceId, { entry: oEntry, rt: oRt });
     occupiedByOutlet.set(oEntry.instanceId, []);
+    // Đợt sửa 3: vẽ lại dây nối dài trắng xuống ổ điện âm sàn độc lập.
+    if (benchSurfaceY !== undefined) {
+      updateStripPowerCord(oRt, benchSurfaceY, floorOutlet);
+    }
+  }
+
+  // Phích 2 chân trắng của ổ nối dài chỉ lộ ra khi mở nắp ổ âm sàn VÀ có
+  // ít nhất một ổ nối dài đang cắm dây; đậy nắp hoặc rút hết ổ thì ẩn.
+  if (floorOutlet) {
+    floorOutlet.build.stripPlugGroup.visible =
+      floorOutlet.lidOpen &&
+      [...outletMap.values()].some((v) => v.rt.cordConnected);
   }
 
   const anyPlugBeingDragged = timerEntries.some(

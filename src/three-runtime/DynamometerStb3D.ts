@@ -12,6 +12,12 @@ import {
   type SharedDynamometerMaterials,
 } from './lucke/dynamometerModel';
 import { createLabStand, type LabStandAssembly } from './lucke/labStand';
+import {
+  computeHookedWeightTargetPos,
+  DYNAMOMETER_HOOK_DEFAULT_MASS_G,
+  DYNAMOMETER_HOOK_DEFAULT_WEIGHT_HEIGHT_M,
+  weightForceN,
+} from './lucke/dynamometerHook';
 import { createContactShadowTexture } from './lucke/textures';
 import type { SceneInstance } from '../domain/types';
 
@@ -93,6 +99,13 @@ export interface DynamometerStandStbRuntime {
   elapsedSec: number;
 }
 
+export interface DynamometerHookedItemTelemetry {
+  instanceId: string;
+  label: string;
+  massG: number;
+  forceN: number;
+}
+
 export interface StandaloneDynamometerTelemetry {
   unitId: DynamometerId;
   maxForce: number;
@@ -102,6 +115,10 @@ export interface StandaloneDynamometerTelemetry {
   mounted: boolean;
   slotIndex: number | null;
   standInstanceId: string | null;
+  /** Vật đang móc vào móc dưới (móc chồng lên nhau, xem dynamometerHook.ts). */
+  hookedItems: DynamometerHookedItemTelemetry[];
+  hookedMassG: number;
+  hookedForceN: number;
 }
 
 const DYN_STB_UNIT_RUNTIME_KEY = 'dynamometerStbUnitRuntime';
@@ -113,6 +130,9 @@ const telemetryByInstance = new Map<string, StandaloneDynamometerTelemetry>();
 const _tmpVecA = new THREE.Vector3();
 const _tmpVecB = new THREE.Vector3();
 const _tmpVecC = new THREE.Vector3();
+// Scratch riêng cho bước treo vật: đầu móc dưới (world) và vị trí đích của vật.
+const _hookTipVec = new THREE.Vector3();
+const _hookTargetVec = new THREE.Vector3();
 
 function getSpecForId(unitId: DynamometerId) {
   return (
@@ -441,7 +461,162 @@ export function stepStandaloneDynamometerWorld(
       mounted: unit.placement === 'hanging',
       slotIndex: unit.hungSlotIndex,
       standInstanceId: rt.attachedStandId,
+      // Vật đang móc được điền bởi stepDynamometerStbHookedWeights ngay sau
+      // bước này trong cùng một frame (xem hàm bên dưới).
+      hookedItems: [],
+      hookedMassG: 0,
+      hookedForceN: 0,
     });
+  }
+
+  return anyActive;
+}
+
+/**
+ * Vị trí thế giới của đầu móc inox dưới (điểm trong của móc, nơi khuyên vật
+ * tựa vào). Móc nằm trong movingGroup nên tự động đi xuống khi lò xo giãn.
+ */
+export function getDynamometerBottomHookWorldPos(
+  obj: THREE.Object3D,
+  out: THREE.Vector3,
+): boolean {
+  const rt = getStandaloneDynamometerRuntime(obj);
+  if (!rt) return false;
+  rt.unit.movingGroup.updateWorldMatrix(true, false);
+  _tmpVecC.set(0, -1.1, 0);
+  out.copy(_tmpVecC).applyMatrix4(rt.unit.movingGroup.matrixWorld);
+  return true;
+}
+
+export interface DynamometerHookResolvers {
+  /** Khối lượng vật (g) tra từ catalog; trả null nếu không biết. */
+  getMassG: (instance: SceneInstance) => number | null;
+  /** Chiều cao vật (m) tra từ boundingBox; trả null nếu không biết. */
+  getHeightM: (instance: SceneInstance) => number | null;
+}
+
+function mergeHookTelemetry(
+  instanceId: string,
+  items: DynamometerHookedItemTelemetry[],
+  rt: StandaloneDynamometerStbRuntime,
+): void {
+  const hookedMassG = Number(
+    items.reduce((acc, it) => acc + it.massG, 0).toFixed(2),
+  );
+  const hookedForceN = Number(
+    items.reduce((acc, it) => acc + it.forceN, 0).toFixed(3),
+  );
+  const prev = telemetryByInstance.get(instanceId);
+  if (prev) {
+    telemetryByInstance.set(instanceId, {
+      ...prev,
+      hookedItems: items,
+      hookedMassG,
+      hookedForceN,
+    });
+    return;
+  }
+  telemetryByInstance.set(instanceId, {
+    unitId: rt.unit.id,
+    maxForce: rt.unit.spec.maxForce,
+    leastCount: Number((rt.unit.spec.maxForce / rt.unit.spec.totalTicks).toFixed(2)),
+    forceN: Number(rt.unit.getForce().toFixed(3)),
+    holdForce: rt.holdForce,
+    mounted: rt.unit.placement === 'hanging',
+    slotIndex: rt.unit.hungSlotIndex,
+    standInstanceId: rt.attachedStandId,
+    hookedItems: items,
+    hookedMassG,
+    hookedForceN,
+  });
+}
+
+/**
+ * Treo vật đã móc vào móc dưới của lực kế STB đang treo trên giá đỡ.
+ *
+ * Chạy MỖI FRAME, ngay sau stepStandaloneDynamometerWorld trong vòng lặp
+ * LabViewport3D (sau bước "smoothly settle" nên vị trí ở đây là vị trí cuối
+ * cùng được render trong frame). Vật treo lơ lửng thẳng dưới móc, tự động
+ * đi xuống theo độ giãn lò xo và đung đưa cùng lực kế; nhiều vật treo chồng
+ * lên nhau theo thứ tự móc. Vật đang được người dùng kéo thì bỏ qua để không
+ * giằng co với thao tác kéo.
+ *
+ * LỰC đo không đặt ở đây: lực chảy qua instanceState (App.tsx reconcile
+ * tính dynStbTargetForceN = tổng P = m·g, sync trong ProceduralLabModels gọi
+ * setTargetForce, lò xo giãn mượt theo vật lý lò xo – giảm chấn sẵn có).
+ * Hàm này chỉ lo PHẦN NHÌN (vị trí vật treo) và telemetry cho panel.
+ */
+export function stepDynamometerStbHookedWeights(
+  dynEntries: ReadonlyArray<{ instance: SceneInstance; object: THREE.Object3D }>,
+  allInstances: ReadonlyArray<SceneInstance>,
+  instanceObjects: ReadonlyMap<string, THREE.Object3D>,
+  resolvers: DynamometerHookResolvers,
+  draggedInstanceId: string | null,
+  dt: number,
+): boolean {
+  let anyActive = false;
+
+  for (const { instance, object } of dynEntries) {
+    const rt = getStandaloneDynamometerRuntime(object);
+    if (!rt) continue;
+
+    const hooked = allInstances.filter(
+      (cand) =>
+        cand.visible &&
+        cand.instanceId !== instance.instanceId &&
+        cand.instanceState.attachedToInstanceId === instance.instanceId &&
+        cand.instanceState.attachmentSlot === 'dynamometer-hook',
+    );
+
+    // Chưa treo lực kế lên giá đỡ thì không có vật nào móc được (dock chỉ mở
+    // khi lực kế đang treo); telemetry vẫn cập nhật để panel hiển thị đúng.
+    if (rt.unit.placement !== 'hanging' || hooked.length === 0) {
+      mergeHookTelemetry(instance.instanceId, [], rt);
+      continue;
+    }
+
+    if (!getDynamometerBottomHookWorldPos(object, _hookTipVec)) {
+      mergeHookTelemetry(instance.instanceId, [], rt);
+      continue;
+    }
+
+    const heightsM = hooked.map(
+      (h) =>
+        resolvers.getHeightM(h) ?? DYNAMOMETER_HOOK_DEFAULT_WEIGHT_HEIGHT_M,
+    );
+    const items: DynamometerHookedItemTelemetry[] = hooked.map((h, i) => {
+      const massG =
+        resolvers.getMassG(h) ?? DYNAMOMETER_HOOK_DEFAULT_MASS_G;
+      return {
+        instanceId: h.instanceId,
+        label: h.customLabel ?? 'Vật đã móc',
+        massG: Number(massG.toFixed(2)),
+        forceN: Number(weightForceN(massG).toFixed(3)),
+      };
+    });
+    mergeHookTelemetry(instance.instanceId, items, rt);
+
+    for (let i = 0; i < hooked.length; i++) {
+      const item = hooked[i];
+      if (draggedInstanceId && item.instanceId === draggedInstanceId) {
+        continue;
+      }
+      const obj = instanceObjects.get(item.instanceId);
+      if (!obj) continue;
+      computeHookedWeightTargetPos(_hookTipVec, heightsM, i, _hookTargetVec);
+      // Gán trực tiếp (không damp): móc đã chuyển động mượt sẵn nhờ vật lý
+      // lò xo/đung đưa của lực kế; damp thêm sẽ làm vật treo lệch khỏi móc
+      // do giằng co với bước "smoothly settle" chạy trước trong cùng frame.
+      const moved =
+        Math.abs(obj.position.x - _hookTargetVec.x) > 1e-4 ||
+        Math.abs(obj.position.y - _hookTargetVec.y) > 1e-4 ||
+        Math.abs(obj.position.z - _hookTargetVec.z) > 1e-4;
+      obj.position.copy(_hookTargetVec);
+      // Vật treo luôn thẳng đứng (giữ nguyên góc xoay Y của vật).
+      obj.rotation.x = 0;
+      obj.rotation.z = 0;
+      if (moved) anyActive = true;
+    }
   }
 
   return anyActive;

@@ -975,14 +975,13 @@ export interface AcousticOscilloscopeRuntime {
   rearPowerSwitchPivot: THREE.Group;
   /** Neo tại ổ cắm AC mặt sau — đầu dây nguồn của máy. */
   rearAcAnchor: THREE.Object3D;
-  /** Ổ điện âm sàn dưới gầm bàn + nắp bản lề (việc 6). */
-  floorOutletGroup: THREE.Group;
-  floorOutletLidPivot: THREE.Group;
-  floorOutletPlugGroup: THREE.Group;
-  floorOutletLidOpen: boolean;
-  /** Dây nguồn 3 lõi: ổ AC mặt sau → ổ điện âm sàn (việc 2 + 6). */
+  /** Dây nguồn 3 lõi: ổ AC mặt sau → ổ điện âm sàn độc lập (việc 2 + 6).
+      Ổ âm sàn giờ là phần cố định của khung cảnh (LabViewport3D tạo một lần),
+      không còn nằm trong runtime của máy; dây chỉ cắm khi máy đủ gần ổ. */
   powerCableMesh: THREE.Mesh;
   powerCableHash: string;
+  /** Dây đang cắm vào ổ âm sàn độc lập hay đã rút (máy kéo ra xa / rời bàn). */
+  powerCordConnected: boolean;
   timebaseMs: number;
   timebaseLocked: boolean;
   verticalGainV: number;
@@ -2099,26 +2098,32 @@ function getScopeRearPanelTexture(): THREE.CanvasTexture {
 // 9b. Ổ ĐIỆN ÂM SÀN (VIỆC 6) — NẮP ĐỒNG, CHÌM BẰNG MẶT SÀN (ĐƠN VỊ: MÉT)
 // ============================================================================
 
-interface FloorOutletBuild {
+export interface FloorOutletBuild {
   group: THREE.Group;
   lidPivot: THREE.Group;
+  /** Phích trắng 3 chân của dao động kí (cụm ổ 3 chân tròn). */
   plugGroup: THREE.Group;
+  /**
+   * Phích trắng 2 chân của ổ cắm nối dài Điện Quang (cụm ổ 2 chân tròn,
+   * đợt sửa 3): dây của ổ nối dài cũng cắm xuống ổ âm sàn này.
+   */
+  stripPlugGroup: THREE.Group;
 }
 
 /**
  * Ổ điện âm sàn đặt dưới gầm bàn, gần chân bàn phía dao động kí.
- * Gốc nhóm tại mặt sàn (y = 0): đế chìm dưới sàn, nắp đồng nằm bằng mặt sàn.
- * Nắp xoay quanh bản lề ở mép sau (trục X); mở ~106° để thấy các ổ cắm.
+ * Gốc nhóm tại mặt sàn (y = 0): nắp đồng nằm bằng mặt sàn, tấm ổ cắm
+ * trắng với 3 cụm ổ. Đợt sửa 3: ổ điện là phần cố định của khung cảnh
+ * phòng lab (được tạo một lần trong LabViewport3D, không còn gắn vào nhóm
+ * dao động kí) nên hàm này được export để viewport dùng trực tiếp.
+ * Đợt sửa 3 (theo ảnh người dùng): đã bỏ khối đế hộp đen chìm dưới sàn
+ * ("cục đen đen" quanh tấm ổ cắm) — chỉ còn khung đồng, tấm trắng và 3
+ * cụm lỗ cắm; phích cắm cũng đổi sang màu trắng.
  */
-function buildFloorOutletGroup(): FloorOutletBuild {
+export function buildFloorOutletGroup(): FloorOutletBuild {
   const group = new THREE.Group();
   group.name = 'FloorOutlet';
 
-  const steelDark = new THREE.MeshStandardMaterial({
-    color: 0x3a3f47,
-    roughness: 0.5,
-    metalness: 0.7,
-  });
   const brassMat = new THREE.MeshStandardMaterial({
     color: 0xb08d57,
     roughness: 0.32,
@@ -2134,20 +2139,13 @@ function buildFloorOutletGroup(): FloorOutletBuild {
     roughness: 0.9,
     metalness: 0.1,
   });
+  // Phích cắm trắng (đợt sửa 3: thay phích đen theo ảnh ổ cắm trắng của
+  // người dùng; chấu cắm vẫn giữ màu đồng thau).
   const plugMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.6,
-    metalness: 0.2,
+    color: 0xf1f5f9,
+    roughness: 0.55,
+    metalness: 0.05,
   });
-
-  // Đế hộp chìm dưới sàn (đỉnh hộp ngang mặt sàn)
-  const recess = new THREE.Mesh(
-    new THREE.BoxGeometry(0.16, 0.075, 0.16),
-    steelDark,
-  );
-  recess.position.set(0, -0.0335, 0);
-  recess.receiveShadow = true;
-  group.add(recess);
 
   // Khung viền đồng nổi trên mặt sàn 4 mm
   const frame = new THREE.Mesh(
@@ -2251,11 +2249,43 @@ function buildFloorOutletGroup(): FloorOutletBuild {
   });
   group.add(plugGroup);
 
+  // Phích cắm 2 chân trắng của ổ nối dài Điện Quang (đợt sửa 3): cắm vào
+  // cụm ổ 2 chân tròn (0, 0.038), chỉ thấy khi mở nắp và ổ nối dài đang
+  // cắm dây. Chấu tròn mạ đồng thau như phích dao động kí.
+  const stripPlugGroup = new THREE.Group();
+  stripPlugGroup.name = 'FloorOutletStripPlug';
+  stripPlugGroup.position.set(0, 0.006, 0.038);
+  stripPlugGroup.visible = false;
+  const stripPlugBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.03, 0.024, 0.022),
+    plugMat,
+  );
+  stripPlugBody.position.set(0, 0.012, 0);
+  stripPlugBody.castShadow = true;
+  stripPlugGroup.add(stripPlugBody);
+  [
+    [-0.008, 0],
+    [0.008, 0],
+  ].forEach(([dx, dz]) => {
+    const prong = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0032, 0.0032, 0.012, 10),
+      new THREE.MeshStandardMaterial({
+        color: 0xd4af37,
+        roughness: 0.3,
+        metalness: 0.9,
+      }),
+    );
+    prong.position.set(dx, -0.002, dz);
+    stripPlugGroup.add(prong);
+  });
+  group.add(stripPlugGroup);
+
   tagSubPart(group, 'floor-outlet');
   tagSubPart(lidPivot, 'floor-outlet-lid');
   tagSubPart(plugGroup, 'floor-outlet');
+  tagSubPart(stripPlugGroup, 'floor-outlet');
 
-  return { group, lidPivot, plugGroup };
+  return { group, lidPivot, plugGroup, stripPlugGroup };
 }
 
 // ============================================================================
@@ -3021,18 +3051,17 @@ export function buildAcousticOscilloscopeModel(
   tagSubPart(rearGndGroup, 'scope-rear-gnd');
 
   // ==========================================================================
-  // Ổ ĐIỆN ÂM SÀN + DÂY NGUỒN (VIỆC 6 + VIỆC 2) — con của outerRoot, đơn vị mét:
-  // ổ đặt dưới gầm bàn, lệch phải 0,30 m và lùi sau 0,28 m so với tâm máy,
-  // đỉnh nắp ngang mặt sàn khi máy đặt trên bàn (y = 0,82 m).
+  // DÂY NGUỒN (VIỆC 2 + VIỆC 6, đợt sửa 3) — con của outerRoot, đơn vị mét.
+  // Dây trắng (theo ảnh ổ cắm trắng của người dùng), đi từ ổ AC mặt sau
+  // xuống ổ điện âm sàn ĐỘC LẬP dưới gầm bàn (LabViewport3D tạo một lần).
+  // Chỉ hiển thị khi máy đặt trên bàn và đủ gần ổ (xem
+  // isScopePowerCordConnected); kéo máy ra xa thì dây ẩn đi (đã rút phích),
+  // không để dây bay lơ lửng.
   // ==========================================================================
-  const floorOutlet = buildFloorOutletGroup();
-  floorOutlet.group.position.set(0.3, -0.8195, -0.28);
-  outerRoot.add(floorOutlet.group);
-
   const powerCableMat = new THREE.MeshStandardMaterial({
-    color: 0x1f2937,
-    roughness: 0.6,
-    metalness: 0.1,
+    color: 0xeef2f7,
+    roughness: 0.55,
+    metalness: 0.05,
   });
   const powerCableMesh = new THREE.Mesh(
     new THREE.TubeGeometry(
@@ -3054,6 +3083,8 @@ export function buildAcousticOscilloscopeModel(
     powerCableMat,
   );
   powerCableMesh.castShadow = true;
+  // Ẩn sẵn: step sẽ hiện dây khi máy đặt trên bàn và đủ gần ổ âm sàn.
+  powerCableMesh.visible = false;
   outerRoot.add(powerCableMesh);
   tagSubPart(powerCableMesh, 'scope-body');
 
@@ -3350,12 +3381,9 @@ export function buildAcousticOscilloscopeModel(
     powerOn: true,
     rearPowerSwitchPivot,
     rearAcAnchor,
-    floorOutletGroup: floorOutlet.group,
-    floorOutletLidPivot: floorOutlet.lidPivot,
-    floorOutletPlugGroup: floorOutlet.plugGroup,
-    floorOutletLidOpen: false,
     powerCableMesh,
     powerCableHash: 'init',
+    powerCordConnected: false,
     timebaseMs: LOCKED_TIMEBASE_MS,
     timebaseLocked: true,
     verticalGainV: 1.0,
@@ -3588,13 +3616,9 @@ export function applyAcousticEquipmentState(
     if (typeof st.acousticScopePowerOn === 'boolean') {
       rt.powerOn = st.acousticScopePowerOn;
     }
-    // Nắp ổ điện âm sàn (việc 6): xem ghi chú cast ở fork-rack.
-    const lidState = (
-      st as unknown as { acousticFloorOutletLidOpen?: unknown }
-    ).acousticFloorOutletLidOpen;
-    if (typeof lidState === 'boolean') {
-      rt.floorOutletLidOpen = lidState;
-    }
+    // Nắp ổ điện âm sàn (đợt sửa 3): ổ độc lập, trạng thái nắp do
+    // LabViewport3D giữ trong ref — không còn đồng bộ từ instanceState
+    // của từng máy nữa (trường acousticFloorOutletLidOpen cũ bị bỏ qua).
     if (typeof st.acousticTimebaseLocked === 'boolean') {
       rt.timebaseLocked = st.acousticTimebaseLocked;
       if (rt.timebaseLocked) {
@@ -3674,21 +3698,10 @@ export function getAcousticLastStrikeByInstanceId(
   return acousticRackRuntimeByInstanceId.get(instanceId)?.lastStrike ?? null;
 }
 
-/** Đóng/mở nắp ổ điện âm sàn của một dao động kí; trả về trạng thái mới. */
-export function toggleAcousticFloorOutletLid(
-  scopeRt: AcousticOscilloscopeRuntime,
-): boolean {
-  scopeRt.floorOutletLidOpen = !scopeRt.floorOutletLidOpen;
-  return scopeRt.floorOutletLidOpen;
-}
-
-export function toggleAcousticFloorOutletLidByInstanceId(
-  instanceId: string,
-): boolean | null {
-  const rt = acousticScopeRuntimeByInstanceId.get(instanceId);
-  if (!rt) return null;
-  return toggleAcousticFloorOutletLid(rt);
-}
+/** Ổ điện âm sàn độc lập (đợt sửa 3) không còn trạng thái nắp theo từng
+ * dao động kí: LabViewport3D giữ trạng thái nắp trong ref riêng và truyền
+ * vào stepAcousticLabWorld mỗi khung hình; bấm vào nắp ổ thì viewport tự
+ * đảo ref đó. Các hàm toggle theo instanceId cũ đã bỏ. */
 
 export function strikeAcousticFork(
   rackRt: AcousticForkRackRuntime,
@@ -3799,24 +3812,74 @@ const _pcQ1 = new THREE.Quaternion();
 const _pcMat1 = new THREE.Matrix4();
 
 /**
- * Vẽ lại dây nguồn khi dao động kí bị dời/xoay hoặc đổi trạng thái nắp ổ.
- * Lộ trình (tọa độ thế giới, rồi đổi sang hệ cục bộ của outerRoot):
+ * Dây nguồn dao động kí dài bao nhiêu thì vẫn cắm được tới ổ âm sàn?
+ * Đường đi thực tế: ổ AC sau máy → mép bàn → võng xuống gầm bàn → miệng
+ * ổ. Với bàn 2,0 × 1,0 m và ổ đặt lệch phải 0,30 m / lùi sau 0,28 m so
+ * với tâm bàn, dây cần khoảng 0,9 m chiều ngang tối đa (đã tính cả đoạn
+ * võng). Vượt quá thì coi như đã rút phích: dây ẩn đi, phích ẩn theo.
+ */
+export const SCOPE_POWER_CORD_MAX_REACH_M = 0.9;
+
+/** Dây nguồn có cắm được tới ổ âm sàn không (máy trên bàn + đủ gần ổ). */
+export function isScopePowerCordConnected(
+  scopeWorldX: number,
+  scopeWorldY: number,
+  scopeWorldZ: number,
+  outletWorldX: number,
+  outletWorldZ: number,
+  benchSurfaceY: number,
+): boolean {
+  if (Math.abs(scopeWorldY - benchSurfaceY) > 0.05) return false;
+  const dx = scopeWorldX - outletWorldX;
+  const dz = scopeWorldZ - outletWorldZ;
+  return Math.hypot(dx, dz) <= SCOPE_POWER_CORD_MAX_REACH_M;
+}
+
+/**
+ * Vẽ lại dây nguồn trắng khi dao động kí bị dời/xoay hoặc đổi trạng thái
+ * nắp ổ. Lộ trình (tọa độ thế giới, rồi đổi sang hệ cục bộ của outerRoot):
  * ổ AC mặt sau → dọc mặt bàn ra mép bàn gần nhất theo hướng sau của máy →
- * vòng xuống dưới gầm bàn (y = mặt dưới bàn − 0,06 m) → chạy ngang dưới
- * gầm tới trên ổ âm sàn → cắm xuống miệng ổ (mở nắp) hoặc khe mép nắp
- * (đậy nắp). Chỉ rebuild khi hash vị trí/góc/trạng thái nắp đổi, như cáp BNC.
+ * vòng xuống dưới gầm bàn (y = mặt dưới bàn − 0,06 m) → võng ngang dưới
+ * gầm tới trên ổ âm sàn ĐỘC LẬP → cắm xuống miệng ổ (mở nắp) hoặc khe
+ * mép nắp (đậy nắp). Chỉ rebuild khi hash vị trí/góc/trạng thái nắp đổi,
+ * như cáp BNC. Khi máy rời bàn hoặc kéo ra xa quá tầm dây thì ẩn dây đi
+ * (đã rút phích) và báo `rt.powerCordConnected = false` để nắp ổ biết có
+ * phích cắm hay không.
  */
 function updateScopePowerCable(
   scopeObj: THREE.Object3D,
   inst: SceneInstance,
   rt: AcousticOscilloscopeRuntime,
   benchSurfaceY: number,
+  outlet: FloorOutletBuild | null,
+  outletLidOpen: boolean,
 ): void {
-  const yaw = inst.transform.rotationRad[1] ?? 0;
   scopeObj.getWorldPosition(_pcV1);
-  const hash = `${_pcV1.x.toFixed(2)},${_pcV1.z.toFixed(2)},${yaw.toFixed(2)},${rt.floorOutletLidOpen ? 'open' : 'shut'}`;
-  if (hash === rt.powerCableHash) return;
+  const scopeX = _pcV1.x;
+  const scopeY = _pcV1.y;
+  const scopeZ = _pcV1.z;
+  const connected =
+    outlet !== null &&
+    isScopePowerCordConnected(
+      scopeX,
+      scopeY,
+      scopeZ,
+      outlet.group.position.x,
+      outlet.group.position.z,
+      benchSurfaceY,
+    );
+  const yaw = inst.transform.rotationRad[1] ?? 0;
+  const hash = connected
+    ? `${scopeX.toFixed(2)},${scopeZ.toFixed(2)},${yaw.toFixed(2)},${outletLidOpen ? 'open' : 'shut'}`
+    : 'disconnected';
+  if (hash === rt.powerCableHash) {
+    rt.powerCordConnected = connected;
+    return;
+  }
   rt.powerCableHash = hash;
+  rt.powerCordConnected = connected;
+  rt.powerCableMesh.visible = connected;
+  if (!connected || !outlet) return;
 
   scopeObj.updateMatrixWorld(true);
   rt.rearAcAnchor.getWorldPosition(_pcV1); // đầu dây tại ổ AC mặt sau
@@ -3835,18 +3898,22 @@ function updateScopePowerCable(
   const topY = benchSurfaceY + 0.006;
   const underY = benchSurfaceY - 0.11;
 
-  // Đầu dây tại ổ âm sàn (tọa độ thế giới)
-  rt.floorOutletGroup.getWorldPosition(_pcV2);
-  rt.floorOutletGroup.getWorldQuaternion(_pcQ1);
+  // Đầu dây tại ổ âm sàn (tọa độ thế giới) — ổ độc lập, không đi theo máy.
+  outlet.group.getWorldPosition(_pcV2);
+  outlet.group.getWorldQuaternion(_pcQ1);
   _pcV3
     .set(
-      rt.floorOutletLidOpen ? 0.035 : 0.055,
-      rt.floorOutletLidOpen ? 0.03 : 0.006,
-      rt.floorOutletLidOpen ? -0.025 : 0.075,
+      outletLidOpen ? 0.035 : 0.055,
+      outletLidOpen ? 0.03 : 0.006,
+      outletLidOpen ? -0.025 : 0.075,
     )
     .applyQuaternion(_pcQ1)
     .add(_pcV2);
 
+  // Dây trắng đủ dài, võng tự nhiên: từ mép bàn chùng xuống gầm bàn rồi
+  // cong vào miệng ổ (thêm điểm trung gian để đường cong không bị căng).
+  const midX = (_pcV3.x + edgeX + rearX * 0.05) / 2;
+  const midZ = (_pcV3.z + edgeZ + rearZ * 0.05) / 2;
   const ptsWorld = [
     _pcV1.clone(),
     new THREE.Vector3(
@@ -3856,6 +3923,7 @@ function updateScopePowerCable(
     ),
     new THREE.Vector3(edgeX - rearX * 0.02, topY, edgeZ - rearZ * 0.02),
     new THREE.Vector3(edgeX + rearX * 0.05, underY, edgeZ + rearZ * 0.05),
+    new THREE.Vector3(midX, underY - 0.06, midZ),
     new THREE.Vector3(_pcV3.x, underY, _pcV3.z),
     _pcV3.clone(),
   ];
@@ -3879,23 +3947,56 @@ export interface AcousticWorldInstanceEntry {
   object: THREE.Object3D;
 }
 
+/**
+ * Trạng thái ổ điện âm sàn ĐỘC LẬP (đợt sửa 3): LabViewport3D tạo ổ một lần
+ * trong scene và giữ trạng thái nắp trong ref; truyền vào đây mỗi khung hình
+ * để step hoạt hình nắp + cập nhật dây nguồn các máy.
+ */
+export interface StandaloneFloorOutletState {
+  build: FloorOutletBuild;
+  lidOpen: boolean;
+}
+
 export function stepAcousticLabWorld(
   entries: AcousticWorldInstanceEntry[],
   dtRaw: number,
   nowSec: number,
   benchSurfaceY: number,
   onStrikeCallback?: (forkLabel: string, freqHz: number) => void,
+  floorOutlet?: StandaloneFloorOutletState,
 ): boolean {
+  const dt = Math.min(Math.max(dtRaw, 0.001), 0.05);
+
+  // Việc 6 (đợt sửa 3): nắp ổ điện âm sàn độc lập xoay quanh bản lề — hoạt
+  // hình ở đây để nắp vẫn mở/đậy mượt ngay cả khi chưa đặt dao động kí nào.
+  // Trả về true trong lúc nắp đang chuyển động để viewport giữ render.
+  let floorOutletAnimating = false;
+  if (floorOutlet) {
+    const targetLidRot = floorOutlet.lidOpen ? -1.85 : 0;
+    const pivot = floorOutlet.build.lidPivot;
+    pivot.rotation.x = THREE.MathUtils.damp(
+      pivot.rotation.x,
+      targetLidRot,
+      10,
+      dt,
+    );
+    if (Math.abs(pivot.rotation.x - targetLidRot) > 0.001) {
+      floorOutletAnimating = true;
+    }
+  }
+
   if (entries.length === 0) {
     acousticRackRuntimeByInstanceId.clear();
     acousticScopeRuntimeByInstanceId.clear();
     if (acousticLabAudio.isActive()) {
       acousticLabAudio.stopTone();
     }
-    return false;
+    // Nắp ổ vẫn ẩn phích khi không có máy nào cắm (dù không có entry nào).
+    if (floorOutlet) {
+      floorOutlet.build.plugGroup.visible = false;
+    }
+    return floorOutletAnimating;
   }
-
-  const dt = Math.min(Math.max(dtRaw, 0.001), 0.05);
 
   const racks: Array<{ inst: SceneInstance; obj: THREE.Object3D; rt: AcousticForkRackRuntime }> = [];
   const boxes: Array<{ inst: SceneInstance; obj: THREE.Object3D; rt: AcousticResonanceBoxRuntime }> = [];
@@ -4607,19 +4708,16 @@ export function stepAcousticLabWorld(
       dt,
     );
 
-    // Việc 6: nắp ổ điện âm sàn xoay quanh bản lề; phích cắm chỉ lộ ra
-    // khi mở nắp, còn khi đậy nắp dây luồn qua khe ở mép nắp.
-    const targetLidRot = s.rt.floorOutletLidOpen ? -1.85 : 0;
-    s.rt.floorOutletLidPivot.rotation.x = THREE.MathUtils.damp(
-      s.rt.floorOutletLidPivot.rotation.x,
-      targetLidRot,
-      10,
-      dt,
+    // Việc 2 + 6 (đợt sửa 3): vẽ lại dây nguồn trắng khi máy bị dời/xoay
+    // hoặc đổi nắp ổ — ổ âm sàn giờ độc lập, dây chỉ hiện khi máy đủ gần.
+    updateScopePowerCable(
+      s.obj,
+      s.inst,
+      s.rt,
+      benchSurfaceY,
+      floorOutlet?.build ?? null,
+      floorOutlet?.lidOpen ?? false,
     );
-    s.rt.floorOutletPlugGroup.visible = s.rt.floorOutletLidOpen;
-
-    // Việc 2 + 6: vẽ lại dây nguồn khi máy bị dời/xoay hoặc đổi nắp ổ.
-    updateScopePowerCable(s.obj, s.inst, s.rt, benchSurfaceY);
 
     // Redraw CRT canvas smoothly (~30Hz when live, or immediately when needed)
     if (nowMs - s.rt.lastCrtDrawMs >= 30) {
@@ -4675,8 +4773,16 @@ export function stepAcousticLabWorld(
       lastStrikeRingTimeSec:
         globalActiveRack?.rt.lastStrike?.ringTimeSec ??
         racks[0]?.rt.lastStrike?.ringTimeSec,
-      floorOutletLidOpen: s.rt.floorOutletLidOpen,
+      floorOutletLidOpen: floorOutlet?.lidOpen ?? false,
     });
+  }
+
+  // Việc 6 (đợt sửa 3): phích cắm trắng của dao động kí chỉ lộ ra khi mở
+  // nắp VÀ có ít nhất một máy đang cắm dây vào ổ; đậy nắp hoặc rút hết máy
+  // thì phích ẩn theo (không còn phích đen lơ lửng trong ổ).
+  if (floorOutlet) {
+    floorOutlet.build.plugGroup.visible =
+      floorOutlet.lidOpen && scopes.some((s) => s.rt.powerCordConnected);
   }
 
   // Publish live telemetry for Racks, Boxes, Mallets, Mics, Cables

@@ -61,16 +61,29 @@ import type {
  * 3) Thấu kính đặt quá sát cửa phát tia laser (ngưỡng riêng, không liên
  *    quan tiêu điểm — áp dụng cho mọi loại thấu kính vì đây là nguy cơ do
  *    sát nguồn, không phải do hội tụ):
- *    - Khoảng cách từ tâm thấu kính tới đầu vòi phát tia gần nhất < 4,0 cm
- *      và thấu kính đang chắn chùm tia: toàn bộ công suất dồn lên diện tích
- *      rất nhỏ của mặt kính (mỗi tia Ø ≈ 0,24 cm tại cửa phát →
- *      I ≈ 110 mW/cm², đã vượt ngưỡng an toàn mô phỏng), đồng thời dễ chạm,
- *      trầy xước và tích nhiệt khi thao tác sát đèn.
+ *    - Khoảng cách từ tâm thấu kính tới đầu vòi phát tia đang bật gần nhất
+ *      < 4,0 cm: toàn bộ công suất dồn lên diện tích rất nhỏ của mặt kính
+ *      (mỗi tia Ø ≈ 0,24 cm tại cửa phát → I ≈ 110 mW/cm², đã vượt ngưỡng
+ *      an toàn mô phỏng), đồng thời dễ chạm, trầy xước và tích nhiệt khi
+ *      thao tác sát đèn.
+ *    - Trường hợp này KHÔNG cần tia phải chiếu trúng mặt kính theo phép
+ *      kiểm hình học (một thấu kính dí sát vào mặt trước của đèn, tâm hơi
+ *      lùi sau mặt phẳng cửa phát, vẫn kề ngay cửa phát đang phát sáng —
+ *      đó chính là vị trí nguy hiểm nhất, không được bỏ sót chỉ vì tia
+ *      “không đi qua” mặt kính theo hình học).
+ *    - Dung sai lùi sau mặt phẳng cửa phát: tâm thấu kính được phép lùi
+ *      sau mặt phẳng cửa phát tối đa 1,0 cm (mặt kính có bề dày hữu hạn,
+ *      mặt trước vẫn chạm ngay cửa phát). Lùi xa hơn thì thấu kính đã nằm
+ *      hẳn sau lưng đèn, không còn kề cửa phát → không cảnh báo.
  *
- * 4) Điều kiện bắt buộc cho cả hai trường hợp: laser đang BẬT (ít nhất một
- *    tia đang phát) và chùm tia đó thật sự chiếu trúng thấu kính nguồn
- *    (đường thẳng tia đi qua bề rộng mặt kính, thấu kính nằm phía trước
- *    cửa phát). Không có tia chiếu tới → không cảnh báo.
+ * 4) Điều kiện bắt buộc:
+ *    - Trường hợp A (tiêu điểm): laser đang BẬT (ít nhất một tia đang
+ *      phát) và chùm tia đó thật sự chiếu trúng thấu kính nguồn (đường
+ *      thẳng tia đi qua bề rộng mặt kính, thấu kính nằm phía trước cửa
+ *      phát). Không có tia chiếu tới → không cảnh báo theo tiêu điểm.
+ *    - Trường hợp B (quá sát đèn): chỉ cần laser đang BẬT và tâm thấu
+ *      kính nằm trong 4,0 cm của một đầu vòi phát đang bật (kèm dung sai
+ *      lùi sau 1,0 cm ở trên) — không cần tia chiếu trúng mặt kính.
  */
 
 /** Bước sóng laser mô phỏng (nm) — khớp ghi chú 650 nm trong LabViewport3D. */
@@ -89,6 +102,13 @@ export const LASER_APERTURE_RADIUS_CM = 0.12;
 export const FOCUS_DANGER_FRACTION_OF_F = 0.25;
 /** Ngưỡng “quá sát đèn laser”: tâm thấu kính cách đầu vòi phát gần nhất (cm). */
 export const NEAR_LASER_DISTANCE_CM = 4.0;
+/**
+ * Dung sai lùi sau mặt phẳng cửa phát cho trường hợp quá sát đèn (cm):
+ * tâm thấu kính được phép lùi sau mặt phẳng cửa phát tối đa chừng này —
+ * mặt kính có bề dày hữu hạn nên mặt trước vẫn chạm ngay cửa phát khi tâm
+ * hơi lùi; lùi xa hơn thì thấu kính đã nằm hẳn sau lưng đèn.
+ */
+export const NEAR_LASER_BEHIND_TOLERANCE_CM = 1.0;
 
 /** Nửa bề rộng mặt kính theo phương ngang trục chính (cm). */
 export function opticHalfSpanCm(type: OpticalDeviceType): number {
@@ -153,7 +173,9 @@ function nozzleTip(laser: WorldLaserSource, beamIndex: number): Vec2 {
 /**
  * Đánh giá vùng nguy hiểm cho toàn bộ bàn quang học. Trả về trường hợp
  * nguy hiểm nhất (mật độ công suất / ngưỡng lớn nhất), hoặc null khi an toàn.
- * Chỉ xét khi laser đang bật và tia thật sự chiếu trúng thấu kính nguồn.
+ * Trường hợp B (quá sát đèn) chỉ cần kề cửa phát đang bật, không cần tia
+ * chiếu trúng mặt kính; trường hợp A (tiêu điểm) vẫn cần tia chiếu trúng
+ * thấu kính nguồn.
  */
 export function computeLensFocusDanger(
   lasers: WorldLaserSource[],
@@ -171,12 +193,60 @@ export function computeLensFocusDanger(
   for (const source of optics) {
     for (const laser of lasers) {
       if (!laser.beams.some(Boolean)) continue;
+      const activeBeamCount = laser.beams.filter(Boolean).length;
+      const beamDir: Vec2 = { x: Math.cos(laser.angle), z: Math.sin(laser.angle) };
+
+      // --- Trường hợp B: thấu kính đặt quá sát cửa phát tia laser ---
+      // Đánh giá TRƯỚC và ĐỘC LẬP với phép kiểm “tia chiếu trúng mặt kính”:
+      // một thấu kính dí sát mặt trước của đèn (tâm hơi lùi sau mặt phẳng
+      // cửa phát vì mặt kính có bề dày) vẫn kề ngay cửa phát đang phát sáng
+      // và phải cảnh báo — trước đây phép kiểm tia (along <= 0 → không trúng)
+      // đã bỏ sót đúng vị trí nguy hiểm nhất này.
+      if (isLens(source.type)) {
+        let nearest = Infinity;
+        LASER_BEAM_OFFSETS.forEach((_, beamIndex) => {
+          if (!laser.beams[beamIndex]) return;
+          const tip = nozzleTip(laser, beamIndex);
+          const dx = source.x - tip.x;
+          const dz = source.z - tip.z;
+          // Khoảng dọc tia từ cửa phát tới tâm thấu kính: thấu kính nằm
+          // phía trước cửa phát thì along > 0; dí sát đèn thì along ≈ 0
+          // hoặc hơi âm (tâm lùi sau mặt phẳng cửa phát do bề dày kính).
+          const along = dx * beamDir.x + dz * beamDir.z;
+          if (along < -NEAR_LASER_BEHIND_TOLERANCE_CM) return;
+          const d = Math.hypot(dx, dz);
+          if (d < nearest) nearest = d;
+        });
+        if (nearest < NEAR_LASER_DISTANCE_CM) {
+          const intensity =
+            LASER_POWER_PER_BEAM_MW /
+            (Math.PI * LASER_APERTURE_RADIUS_CM * LASER_APERTURE_RADIUS_CM);
+          consider({
+            kind: 'near-laser',
+            sourceLensId: source.id,
+            sourceLensType: source.type,
+            victimOpticId: null,
+            victimOpticType: null,
+            focalLengthCm: isConvergingLens(source.type)
+              ? computeLensFocalLength(source.type, source.ior)
+              : null,
+            focusX: null,
+            focusZ: null,
+            distanceCm: nearest,
+            dangerRadiusCm: NEAR_LASER_DISTANCE_CM,
+            intensityMwPerCm2: intensity,
+            safeIntensityMwPerCm2: GLASS_SAFE_INTENSITY_MW_PER_CM2,
+            activeBeamCount,
+          });
+        }
+      }
+
+      // --- Trường hợp A: thấu kính khác nằm trong vùng tiêu điểm thật F' ---
+      // Cần tia thật sự chiếu trúng thấu kính nguồn thì mới có chùm hội tụ.
       const hit = beamLineHitsOptic(laser, source);
       if (!hit.hits) continue;
       const powerMw = LASER_POWER_PER_BEAM_MW * hit.hitBeamCount;
-      const beamDir: Vec2 = { x: Math.cos(laser.angle), z: Math.sin(laser.angle) };
 
-      // --- Trường hợp A: thấu kính khác nằm trong vùng tiêu điểm thật F' ---
       if (isConvergingLens(source.type)) {
         const f = computeLensFocalLength(source.type, source.ior);
         if (Number.isFinite(f) && f > 0) {
@@ -226,38 +296,6 @@ export function computeLensFocusDanger(
         }
       }
 
-      // --- Trường hợp B: thấu kính đặt quá sát cửa phát tia laser ---
-      if (isLens(source.type)) {
-        let nearest = Infinity;
-        LASER_BEAM_OFFSETS.forEach((_, beamIndex) => {
-          if (!laser.beams[beamIndex]) return;
-          const tip = nozzleTip(laser, beamIndex);
-          const d = Math.hypot(source.x - tip.x, source.z - tip.z);
-          if (d < nearest) nearest = d;
-        });
-        if (nearest < NEAR_LASER_DISTANCE_CM) {
-          const intensity =
-            LASER_POWER_PER_BEAM_MW /
-            (Math.PI * LASER_APERTURE_RADIUS_CM * LASER_APERTURE_RADIUS_CM);
-          consider({
-            kind: 'near-laser',
-            sourceLensId: source.id,
-            sourceLensType: source.type,
-            victimOpticId: null,
-            victimOpticType: null,
-            focalLengthCm: isConvergingLens(source.type)
-              ? computeLensFocalLength(source.type, source.ior)
-              : null,
-            focusX: null,
-            focusZ: null,
-            distanceCm: nearest,
-            dangerRadiusCm: NEAR_LASER_DISTANCE_CM,
-            intensityMwPerCm2: intensity,
-            safeIntensityMwPerCm2: GLASS_SAFE_INTENSITY_MW_PER_CM2,
-            activeBeamCount: hit.hitBeamCount,
-          });
-        }
-      }
     }
   }
   return worst;

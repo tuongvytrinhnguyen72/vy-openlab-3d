@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, Hand, Lock, RotateCcw, Unlock } from 'lucide-react';
+import { Eye, Hand, Lock, RotateCcw, Unlock, Unlink, ZoomIn } from 'lucide-react';
 import type { SceneInstance } from '../../domain/types';
 import {
   getStandaloneDynamometerTelemetry,
@@ -7,9 +7,21 @@ import {
   type StandaloneDynamometerTelemetry,
 } from '../../three-runtime/DynamometerStb3D';
 import {
+  DYNAMOMETER_GRAVITY_MPS2,
+  roundToLeastCount,
+  weightGramForce,
+} from '../../three-runtime/lucke/dynamometerHook';
+import {
   DYNAMOMETER_SPECS,
   type DynamometerId,
 } from '../../three-runtime/lucke/dynamometerConfig';
+
+interface HookedWeightRow {
+  instanceId: string;
+  label: string;
+  massG: number | null;
+  forceN: number | null;
+}
 
 interface DynamometerStbControlsProps {
   instance: SceneInstance;
@@ -27,6 +39,15 @@ interface DynamometerStbControlsProps {
   onUnmountFromStand?: (dynInstanceId: string) => void;
   onUnmountAllFromStand?: (standInstanceId: string) => void;
   onFocusTarget: () => void;
+  /**
+   * Tháo một vật đang móc khỏi lực kế (gỡ liên kết + đặt vật xuống bàn).
+   * Được nối trong LabViewport3D; khi chưa nối, panel dùng cách dự phòng là
+   * gỡ liên kết qua onUpdateState (vật ở nguyên vị trí cho tới khi kéo đi).
+   */
+  onDetachHookedWeight?: (
+    weightInstanceId: string,
+    dynamometerInstanceId: string,
+  ) => void;
 }
 
 function unitIdFromArchetype(
@@ -46,6 +67,7 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
   onUnmountFromStand,
   onUnmountAllFromStand,
   onFocusTarget,
+  onDetachHookedWeight,
 }) => {
   const isStand = archetype === 'spring-dynamometer-stb-stand';
   const unitId = unitIdFromArchetype(archetype);
@@ -61,6 +83,8 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
       dynInstanceId: string | null;
       label: string;
       forceN: number;
+      hookedCount: number;
+      hookedMassG: number;
     }>
   >([]);
 
@@ -83,6 +107,8 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
               dynInstanceId: null,
               label: 'Trống',
               forceN: 0,
+              hookedCount: 0,
+              hookedMassG: 0,
             };
           }
           const tel = getStandaloneDynamometerTelemetry(mounted.instanceId);
@@ -91,6 +117,8 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
             dynInstanceId: mounted.instanceId,
             label: tel ? tel.unitId : mounted.customLabel || 'Lực kế',
             forceN: tel ? tel.forceN : 0,
+            hookedCount: tel ? tel.hookedItems.length : 0,
+            hookedMassG: tel ? tel.hookedMassG : 0,
           };
         });
         setStandSlotReadouts(slots);
@@ -146,6 +174,11 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
                 >
                   {slot.label}
                 </span>
+                {slot.dynInstanceId && slot.hookedCount > 0 && (
+                  <span className="text-[10px] font-semibold text-emerald-300">
+                    {slot.hookedCount} vật · {slot.hookedMassG} g
+                  </span>
+                )}
               </div>
               {slot.dynInstanceId && (
                 <span className="font-mono text-[11px] font-bold text-emerald-300">
@@ -199,6 +232,67 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
 
   const leastCount = Number((spec.maxForce / spec.totalTicks).toFixed(2));
 
+  // --- Vật đang móc vào móc dưới: trạng thái gắn là nguồn đúng nhất,
+  // telemetry bổ sung khối lượng/lực (được tính mỗi frame trong 3D). ---
+  const hookedFromTelemetry = telemetry?.hookedItems ?? [];
+  const hookedItems: HookedWeightRow[] = allInstances
+    .filter(
+      (c) =>
+        c.visible &&
+        c.instanceState.attachedToInstanceId === instance.instanceId &&
+        c.instanceState.attachmentSlot === 'dynamometer-hook',
+    )
+    .map((w) => {
+      const tel = hookedFromTelemetry.find(
+        (t) => t.instanceId === w.instanceId,
+      );
+      return {
+        instanceId: w.instanceId,
+        label: tel?.label ?? w.customLabel ?? 'Vật đã móc',
+        massG: tel?.massG ?? null,
+        forceN: tel?.forceN ?? null,
+      };
+    });
+  const hasHookedWeight = hookedItems.length > 0;
+  const totalHookedMassG = hookedItems.reduce(
+    (acc, it) => acc + (it.massG ?? 0),
+    0,
+  );
+  const totalHookedForceN = hookedItems.reduce(
+    (acc, it) => acc + (it.forceN ?? 0),
+    0,
+  );
+  // Số đọc trên thang chia (làm tròn về ĐCNN) — khác với giá trị tính chính xác.
+  const scaleReadingN = roundToLeastCount(currentForceN, leastCount);
+
+  const handleDetachHookedWeight = (weightInstanceId: string) => {
+    if (onDetachHookedWeight) {
+      onDetachHookedWeight(weightInstanceId, instance.instanceId);
+      return;
+    }
+    // Dự phòng khi chưa nối prop trong LabViewport3D: chỉ gỡ liên kết (vật ở
+    // nguyên vị trí cho tới khi người dùng kéo nó đi). Chỉ trả lực về 0 khi
+    // đây là vật cuối cùng đang móc — còn vật khác thì reconcile tính lại
+    // đúng tổng tải sau lần setScene này.
+    const isLastHooked = hookedItems.length <= 1;
+    onUpdateState(weightInstanceId, {
+      attachedToInstanceId: null,
+      attachmentSlot: 'bench',
+    });
+    if (isLastHooked) {
+      onUpdateState(instance.instanceId, {
+        dynStbHoldForce: false,
+        dynStbTargetForceN: 0,
+      });
+    }
+  };
+
+  const handleDetachAllHookedWeights = () => {
+    hookedItems.forEach((item) =>
+      handleDetachHookedWeight(item.instanceId),
+    );
+  };
+
   return (
     <div className="bg-slate-950/92 border border-amber-400/35 rounded-2xl px-3.5 py-2.5 shadow-2xl text-white flex flex-col gap-2 max-w-[590px] w-full pointer-events-auto">
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -223,21 +317,87 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[13px] font-extrabold text-amber-300">
+          <span
+            className={`font-mono font-extrabold text-amber-300 ${
+              hasHookedWeight ? 'text-[17px]' : 'text-[13px]'
+            }`}
+            title={
+              hasHookedWeight
+                ? `Số đọc trên thang: ${scaleReadingN.toFixed(2)} N (ĐCNN ${leastCount} N)`
+                : undefined
+            }
+          >
             F = {currentForceN.toFixed(2)} N
           </span>
           <button
             type="button"
             onClick={onFocusTarget}
+            title="Đưa camera sát mặt thang chia để đọc số"
             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-[10.5px] font-semibold text-cyan-200 transition-colors cursor-pointer"
           >
-            <Eye className="w-3 h-3" />
-            Soi cận cảnh
+            <ZoomIn className="w-3 h-3" />
+            Phóng to xem số
           </button>
         </div>
       </div>
 
-      {/* Thanh kéo lực thử trực quan */}
+      {/* Vật đang móc vào móc dưới: số đọc lớn + P = m·g + nút tháo */}
+      {hasHookedWeight && (
+        <div className="rounded-xl border border-emerald-400/45 bg-emerald-500/10 px-3 py-2 flex flex-col gap-1.5">
+          <div className="flex items-baseline justify-between gap-2 flex-wrap">
+            <span className="text-[11px] font-bold text-emerald-200">
+              Vật đang móc vào lực kế ({hookedItems.length})
+            </span>
+            <span className="font-mono text-[15px] font-extrabold text-amber-300">
+              F = {currentForceN.toFixed(2)} N
+            </span>
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-200">
+            P = m·g (g = {DYNAMOMETER_GRAVITY_MPS2} m/s²) · Tổng khối lượng{' '}
+            {totalHookedMassG.toFixed(1)} g (≈{' '}
+            {weightGramForce(totalHookedMassG).toFixed(1)} gam lực, P ={' '}
+            {totalHookedForceN.toFixed(2)} N) · Số đọc trên thang:{' '}
+            <strong>{scaleReadingN.toFixed(2)} N</strong> (ĐCNN {leastCount}{' '}
+            N)
+          </p>
+          <div className="flex flex-col gap-1">
+            {hookedItems.map((item) => (
+              <div
+                key={item.instanceId}
+                className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 border border-white/10 px-2 py-1"
+              >
+                <span className="text-[11px] text-slate-200 truncate">
+                  {item.label}
+                </span>
+                <span className="font-mono text-[11px] text-slate-300 whitespace-nowrap">
+                  {item.massG !== null
+                    ? `${item.massG} g · ${(item.forceN ?? 0).toFixed(2)} N`
+                    : 'đang tính…'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleDetachHookedWeight(item.instanceId)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/15 text-[10.5px] font-semibold text-slate-200 transition-colors cursor-pointer shrink-0"
+                >
+                  <Unlink className="w-3 h-3" />
+                  Tháo vật ra
+                </button>
+              </div>
+            ))}
+          </div>
+          {hookedItems.length > 1 && (
+            <button
+              type="button"
+              onClick={handleDetachAllHookedWeights}
+              className="self-start px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/15 text-[10.5px] font-semibold text-slate-200 transition-colors cursor-pointer"
+            >
+              Tháo tất cả vật
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Thanh kéo lực thử trực quan — tắt khi đang treo vật: lực lúc đó do trọng lượng vật quyết định */}
       <div className="flex items-center gap-2.5 bg-slate-900/75 border border-white/10 rounded-xl px-2.5 py-1.5">
         <span className="text-[10.5px] font-semibold text-slate-300 whitespace-nowrap">
           Kéo lực (N):
@@ -248,6 +408,12 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
           max={spec.maxForce}
           step={leastCount}
           value={Math.min(spec.maxForce, Math.max(0, holdForce ? targetForceN : currentForceN))}
+          disabled={hasHookedWeight}
+          title={
+            hasHookedWeight
+              ? 'Đang treo vật — lực đo bằng trọng lượng vật, tháo vật ra mới kéo thử được'
+              : undefined
+          }
           onChange={(e) => {
             const val = Number(e.target.value);
             onUpdateState(instance.instanceId, {
@@ -255,7 +421,7 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
               dynStbTargetForceN: val,
             });
           }}
-          className="flex-1 accent-amber-400 cursor-pointer h-1.5"
+          className="flex-1 accent-amber-400 cursor-pointer h-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
         />
         <span className="font-mono text-[11px] font-bold text-amber-200 w-14 text-right">
           {currentForceN.toFixed(2)} N
@@ -290,6 +456,12 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
 
           <button
             type="button"
+            disabled={hasHookedWeight}
+            title={
+              hasHookedWeight
+                ? 'Đang treo vật — tháo vật ra mới kéo thử được'
+                : undefined
+            }
             onClick={() =>
               onUpdateState(instance.instanceId, {
                 dynStbHoldForce: true,
@@ -298,7 +470,7 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
                 dynStbActionType: 'pull-test',
               })
             }
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 font-semibold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Hand className="w-3 h-3" />
             Kéo thử {testForceVal} N
@@ -306,13 +478,19 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
 
           <button
             type="button"
+            disabled={hasHookedWeight}
+            title={
+              hasHookedWeight
+                ? 'Đang treo vật nên lực được giữ theo trọng lượng vật'
+                : undefined
+            }
             onClick={() =>
               onUpdateState(instance.instanceId, {
                 dynStbHoldForce: !holdForce,
                 ...(!holdForce ? {} : { dynStbTargetForceN: 0 }),
               })
             }
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
               holdForce
                 ? 'bg-amber-400/25 border-amber-300/60 text-amber-100'
                 : 'bg-slate-800/85 hover:bg-slate-700 border-white/15 text-slate-200'
@@ -326,7 +504,7 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
             Giữ lực: {holdForce ? 'Bật' : 'Tắt'}
           </button>
 
-          {currentForceN > 0.01 && (
+          {currentForceN > 0.01 && !hasHookedWeight && (
             <button
               type="button"
               onClick={() =>
@@ -345,7 +523,11 @@ export const DynamometerStbControls: React.FC<DynamometerStbControlsProps> = ({
         </div>
 
         <span className="text-[10px] text-slate-400">
-          Kéo móc dưới để đo lực • Kéo thân lên giá đỡ để treo
+          {isMounted
+            ? hasHookedWeight
+              ? 'Đang treo vật — hãy tháo vật ra trước khi tháo lực kế xuống bàn'
+              : `Kéo vật có móc (quả cân, vật mẫu) lại gần móc dưới để móc vào — chỉ móc được khi trọng lượng ≤ GHĐ ${spec.maxForce} N`
+            : 'Kéo móc dưới để đo lực • Kéo thân lên giá đỡ để treo'}
         </span>
       </div>
     </div>

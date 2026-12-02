@@ -59,14 +59,15 @@ export const BEHAVIOR_DEFINITIONS: Record<string, BehaviorDefinition> = {
   'bhv-spring-dynamometer': {
     id: 'bhv-spring-dynamometer',
     name: 'Mô-đun Lực kế lò xo (Spring Force Indicator)',
-    version: '1.0.0',
+    version: '1.1.0',
     moduleApiVersion: '1.0.0',
     supportedAssetKinds: ['equipment'],
     supportedCapabilities: ['measureForce', 'readScale'],
     safetyLevel: 'measurement',
     implementationState: 'ui-demo',
-    description: 'Biểu diễn độ giãn lò xo và vị trí kim chỉ thị lực kéo/trọng lượng P (N) theo định luật Hooke ở mức minh họa.',
-    allowedParameters: ['maxForceN', 'leastCountN', 'springConstant'],
+    description:
+      'Biểu diễn độ giãn lò xo và vị trí kim chỉ thị lực kéo/trọng lượng P (N) theo định luật Hooke ở mức minh họa. Móc vật có móc/khuyên (quả cân, vật mẫu) vào móc dưới khi lực kế treo thẳng đứng trên giá đỡ: lò xo giãn theo P = m·g (g = 9,81 m/s²), kim chỉ đúng vạch; vật nặng hơn giới hạn đo (GHĐ) không móc được.',
+    allowedParameters: ['maxForceN', 'leastCountN', 'springConstant', 'gravityMps2', 'hookSnapRadiusM'],
   },
   'bhv-vernier-caliper': {
     id: 'bhv-vernier-caliper',
