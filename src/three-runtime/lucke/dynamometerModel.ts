@@ -492,10 +492,14 @@ export function createDynamometerUnit(
   disposables.push(botHookGeo);
 
   // Zone 1: Yellow tube body hit-box (for grabbing, lifting, hanging, or unhooking)
+  // Vùng bấm rộng quanh thân lực kế (đợt sửa 3.1, việc 4): thân Acrylic thật
+  // chỉ rộng ~2,4 cm nên bấm trực tiếp rất dễ trượt — hitbox này mới là
+  // vùng bấm thiết kế, phải được pick (cờ dynamometerHitProxy để
+  // isPreciselyPickableHit cho qua dù vật liệu vô hình opacity 0).
   const bodyHitGeo = new THREE.CylinderGeometry(0.145, 0.145, 1.84, 14);
   const bodyHitBox = new THREE.Mesh(bodyHitGeo, shared.invisibleHitMat);
   bodyHitBox.position.y = 0.13;
-  bodyHitBox.userData = { dynStbAction: 'dragBody', dynamometerId: spec.id, role: 'body' };
+  bodyHitBox.userData = { dynStbAction: 'dragBody', dynamometerId: spec.id, role: 'body', dynamometerHitProxy: true };
   rootGroup.add(bodyHitBox);
   disposables.push(bodyHitGeo);
 

@@ -7749,7 +7749,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         inst.instanceState.attachmentSlot &&
         inst.instanceState.attachmentSlot !== 'bench' &&
         inst.instanceState.attachmentSlot !== 'dispenser-outlet';
-      if (isAttachedChild && !isSelected) continue;
+      // NGOẠI LỆ (đợt sửa 3.1, việc 4): lực kế lò xo STB đang treo trên giá
+      // đỡ VẪN phải hiện nhãn — nhãn của nó ("5N · F = 0,49 N") chính là
+      // chỗ đọc lực trên thiết bị; ẩn đi thì không còn chỗ nào trong khung
+      // 3D hiện số đọc F khi lực kế đang treo (lỗi đợt 3.1).
+      const isMountedDynamometer =
+        (asset.geometry.proceduralArchetype === 'spring-dynamometer-stb-1n' ||
+          asset.geometry.proceduralArchetype === 'spring-dynamometer-stb-2-5n' ||
+          asset.geometry.proceduralArchetype === 'spring-dynamometer-stb-5n') &&
+        Boolean(inst.instanceState.attachedToInstanceId);
+      if (isAttachedChild && !isSelected && !isMountedDynamometer) continue;
 
       const { readoutBadge, isDigitalScale, interactionHint } =
         computeLiveEquipmentReadout(inst, asset);
@@ -8206,8 +8215,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     rotateKnob.userData.nonPickable = true;
     rotateKnob.userData.isVisualEffect = true;
     freeRotateRingGroup.add(rotateKnob);
+    // Vành bấm vô hình quanh vòng xoay (đợt sửa 3.1, việc 2): vành đủ
+    // rộng (±38% bán kính vòng) để bấm trúng thật khi nhìn nghiêng — vành
+    // hẹp cũ (0,8–1,2) rất dễ trượt tia khi vòng phẳng nhìn xiên.
     const rotateRingHit = new THREE.Mesh(
-      new THREE.RingGeometry(0.8, 1.2, 48).rotateX(-Math.PI / 2),
+      new THREE.RingGeometry(0.62, 1.38, 48).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ visible: false }),
     );
     rotateRingHit.userData.nonPickable = true;
@@ -8552,6 +8564,35 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
         // B. Smooth Direct Object Dragging & Momentum Tilt Kinematics
         const ds = dragStateRef.current;
+        /**
+         * Bất kỳ thao tác kéo con trỏ nào đang chạy (đợt sửa 3.1, việc 1):
+         * đường kéo chung `ds` chỉ là một trong nhiều đường kéo — khối gỗ
+         * ma sát, vòng xoay, laser/quang học, giá đỡ, lực kế… đều có trạng
+         * thái kéo riêng và KHÔNG đặt `ds.isDragging`. Trước đây cổng
+         * afterDraw (chờ fence GPU + 80 ms mỗi khung ở software GL) chỉ
+         * miễn cho `ds.isDragging` nên mọi đường kéo khác đều bị bóp khung
+         * hình xuống vài khung/giây → vật nhìn như nhảy từng nấc theo
+         * chuột. Tính chung ở đây để miễn afterDraw cho mọi lần kéo.
+         */
+        const anyPointerDragActive =
+          ds.isDragging ||
+          activeFrictionDrag !== null ||
+          activeRotateRingDrag !== null ||
+          activeLaserOpticsDrag !== null ||
+          laserOpticsDraggingRef.current ||
+          activeSupportDrag !== null ||
+          pendingSupportGrab !== null ||
+          activeDynStbDrag !== null ||
+          activeMomentDrag !== null ||
+          activeRobervalDrag !== null ||
+          activeMagneticDrag !== null ||
+          activeAcousticDrag !== null ||
+          activeGizmoDrag !== null ||
+          activePascalWeightDrag !== null ||
+          activeDigitalTimerPlugDrag !== null ||
+          activeOpticalLampKnobDrag !== null ||
+          activeRheostatDrag !== null ||
+          pendingGrab !== null;
         if (ds.isDragging && ds.instanceId) {
           const draggedObj = instanceObjectsRef.current.get(ds.instanceId);
           if (draggedObj) {
@@ -10827,7 +10868,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         }
         renderer.render(scene, camera);
         updateMomentProjectedDOMRef.current();
-        if (!ds.isDragging) {
+        if (!anyPointerDragActive) {
           updateProjectedOverlays();
         }
 
@@ -10839,7 +10880,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           renderBusy = false;
           if (renderDirty) requestRender();
         };
-        if (isSoftwareGl && !ds.isDragging) afterDraw(done);
+        // Miễn afterDraw (fence GPU + 80 ms) cho MỌI lần kéo con trỏ, không
+        // chỉ đường kéo chung `ds` — đợt sửa 3.1, việc 1 (xem ghi chú ở
+        // `anyPointerDragActive`): ở software GL, chờ afterDraw mỗi khung
+        // làm khối gỗ ma sát / vòng xoay chỉ cập nhật vài lần/giây nên nhìn
+        // như nhảy từng nấc theo lưới.
+        if (isSoftwareGl && !anyPointerDragActive) afterDraw(done);
         else done();
       });
     }
@@ -11207,11 +11253,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         ancestor = ancestor.parent;
       }
 
-      // Cho phép nhấp trực tiếp vào cọc cắm điện 4mm, hitbox Laser quang học hoặc hitbox dụng cụ hỗ trợ
+      // Cho phép nhấp trực tiếp vào cọc cắm điện 4mm, hitbox Laser quang học, hitbox dụng cụ hỗ trợ
+      // hoặc hitbox thân lực kế STB (vỏ Acrylic mỏng khó bấm chính xác — hitbox
+      // vô hình rộng quanh thân mới là vùng bấm thiết kế; đợt sửa 3.1, việc 4)
       if (
         obj.userData?.isTerminal === true ||
         obj.userData?.laserOpticsHitProxy === true ||
-        obj.userData?.supportToolHitProxy === true
+        obj.userData?.supportToolHitProxy === true ||
+        obj.userData?.dynamometerHitProxy === true
       ) {
         return true;
       }
@@ -13069,20 +13118,67 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       activeRheostatDrag = null;
       // Hủy cả click chờ lên ổ điện âm sàn độc lập (đợt sửa 3, việc 3).
       pendingFloorOutletClick = null;
-      // Hủy kéo vòng xoay 360° (đợt sửa 3, việc 4): góc xoay đã áp lên vật
-      // thể vẫn giữ nguyên (chỉ hủy thao tác kéo), commit khi thả chuột
-      // bình thường; ở đây chỉ dọn trạng thái kéo.
+      // Hủy kéo vòng xoay 360° (đợt sửa 3, việc 4; sửa 3.1, việc 1+2):
+      // góc xoay đã áp lên vật thể phải được COMMIT vào state trước khi
+      // dọn trạng thái kéo — nếu không, lần `instances` đổi sau đó sẽ đồng
+      // bộ lại rotation.y từ state cũ và vật bật về góc cũ (mất thao tác
+      // xoay). Commit góc hiện tại (damp có thể chưa hội tụ hẳn tới đích,
+      // nhưng góc hiện tại mới là góc đang hiển thị).
       if (activeRotateRingDrag) {
+        const cancelledRotate = activeRotateRingDrag;
         activeRotateRingDrag = null;
+        const rotObj = instanceObjectsRef.current.get(cancelledRotate.instanceId);
+        const rotInst = instancesRef.current.find(
+          (i) => i.instanceId === cancelledRotate.instanceId,
+        );
+        if (rotObj && rotInst) {
+          const curRotY = rotObj.rotation.y;
+          const prevRotY = rotInst.transform.rotationRad[1] ?? 0;
+          if (Math.abs(curRotY - prevRotY) > 0.001) {
+            onUpdateTransformRef.current(cancelledRotate.instanceId, rotInst.transform.positionM, [
+              rotInst.transform.rotationRad[0] ?? 0,
+              curRotY,
+              rotInst.transform.rotationRad[2] ?? 0,
+            ]);
+          }
+        }
         orbit.enabled = true;
         renderer.domElement.style.cursor = 'default';
         setActiveDockHint(null);
         requestRender();
       }
+      // Hủy kéo ma sát (khối gỗ / xe mô hình — đợt sửa 3.1, việc 1): vị trí
+      // đã áp trực tiếp lên vật thể trong lúc kéo phải được COMMIT vào
+      // state trước khi dọn trạng thái — nếu không, lần kéo bị hủy giữa
+      // chừng (vd: pointermove tới với buttons=0 kích hoạt chốt bảo vệ ở
+      // handlePointerMove) sẽ mất hẳn vị trí đã kéo, và pointerup sau đó
+      // không còn gì để commit nên khối gỗ chỉ dịch được một đoạn ngắn
+      // mỗi lần kéo. Chỉ commit vị trí (không phóng trượt như thả nhanh).
       if (activeFrictionDrag) {
-        const fObj = instanceObjectsRef.current.get(activeFrictionDrag.instanceId);
-        if (fObj && activeFrictionDrag.archetype === 'rolls-royce-phantom') {
+        const cancelledFric = activeFrictionDrag;
+        const fObj = instanceObjectsRef.current.get(cancelledFric.instanceId);
+        if (fObj && cancelledFric.archetype === 'rolls-royce-phantom') {
           updateRollsRoyceWindupVisual(fObj, 0, false);
+        }
+        if (fObj && cancelledFric.hasMoved) {
+          const fInst = instancesRef.current.find(
+            (i) => i.instanceId === cancelledFric.instanceId,
+          );
+          if (fInst) {
+            onUpdateTransformRef.current(
+              cancelledFric.instanceId,
+              [
+                Number(fObj.position.x.toFixed(4)),
+                Number(Math.max(0, fObj.position.y - BENCH_SURFACE_Y).toFixed(4)),
+                Number(fObj.position.z.toFixed(4)),
+              ],
+              [
+                fInst.transform.rotationRad[0] ?? 0,
+                Number(fObj.rotation.y.toFixed(3)),
+                fInst.transform.rotationRad[2] ?? 0,
+              ],
+            );
+          }
         }
         activeFrictionDrag = null;
         orbit.enabled = true;
@@ -13397,6 +13493,77 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
             requestRender();
             return;
+          }
+        }
+      }
+
+      // Xoay 360° bằng vòng xoay (đợt sửa 3, việc 4; sửa 3.1, việc 2):
+      // bấm/kéo trực tiếp lên vòng xanh quanh dụng cụ đang chọn để xoay tự
+      // do (góc tính bằng atan2 quanh tâm vật). PHẢI kiểm tra vòng TRƯỚC
+      // mọi nhánh grab/kéo thân và TRƯỚC khối `if (hits.length > 0)` — vành
+      // bấm của vòng mang `userData.nonPickable = true` nên raycast chọn
+      // dụng cụ (`intersectEquipmentPrecisely`) không bao giờ trả nó về
+      // trong `hits`; để kiểm tra vòng bên trong nhánh hits thì bấm vòng
+      // luôn rơi vào nhánh "bấm ra ngoài" → OrbitControls xoay camera và
+      // pointerup còn bỏ chọn dụng cụ (vòng ẩn đi). Kiểm tra ở đây thì
+      // bấm vòng bắt được ngay, không chạm tới logic chọn/bỏ chọn nào.
+      {
+        const ringGroup = rotateRingGroupRef.current;
+        const ringHit = rotateRingHitRef.current;
+        const selId = selectedInstanceIdRef.current;
+        if (
+          ringGroup?.visible &&
+          ringHit &&
+          selId &&
+          (e.pointerType === 'touch' || toolModeRef.current !== 'rotate')
+        ) {
+          ringGroup.updateMatrixWorld(true);
+          const ringHits = raycaster.intersectObject(ringHit, false);
+          if (ringHits.length > 0) {
+            const selObj = instanceObjectsRef.current.get(selId);
+            const selInst = instancesRef.current.find(
+              (i) => i.instanceId === selId,
+            );
+            const selAsset = selInst
+              ? assetsMapRef.current.get(selInst.assetId)
+              : undefined;
+            if (
+              selObj &&
+              selInst &&
+              selAsset &&
+              isRotateRingEligible(
+                selAsset.geometry.proceduralArchetype,
+                selInst,
+                selObj.position.y,
+                BENCH_SURFACE_Y,
+              )
+            ) {
+              const rotatePlane = new THREE.Plane(
+                new THREE.Vector3(0, 1, 0),
+                -BENCH_SURFACE_Y,
+              );
+              if (raycaster.ray.intersectPlane(rotatePlane, _dragIntersect)) {
+                orbit.enabled = false;
+                const startPointerAngle = Math.atan2(
+                  _dragIntersect.z - selObj.position.z,
+                  _dragIntersect.x - selObj.position.x,
+                );
+                activeRotateRingDrag = {
+                  instanceId: selId,
+                  pointerId: e.pointerId,
+                  dragPlane: rotatePlane,
+                  startPointerAngle,
+                  startObjRotY: selObj.rotation.y,
+                  targetRotY: selObj.rotation.y,
+                };
+                renderer.domElement.style.cursor = 'grabbing';
+                setActiveDockHint(
+                  `🔄 Đang xoay ${selAsset.name.vi}: ${rotYToDeg360(selObj.rotation.y)}° — kéo vòng xanh để xoay 360°`,
+                );
+                requestRender();
+                return;
+              }
+            }
           }
         }
       }
@@ -14710,69 +14877,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
           }
 
-          // Xoay 360° bằng vòng xoay (đợt sửa 3, việc 4): bấm/kéo trực tiếp
-          // lên vòng xanh quanh dụng cụ đang chọn để xoay tự do (theo đúng
-          // kiểu vòng 360° của quang học — góc tính bằng atan2 quanh tâm vật).
-          // Kiểm tra vòng TRƯỚC khi grab thân vật, vì vòng nằm ngoài thân.
-          {
-            const ringGroup = rotateRingGroupRef.current;
-            const ringHit = rotateRingHitRef.current;
-            const selId = selectedInstanceIdRef.current;
-            if (
-              ringGroup?.visible &&
-              ringHit &&
-              selId &&
-              (e.pointerType === 'touch' || toolModeRef.current !== 'rotate')
-            ) {
-              const ringHits = raycaster.intersectObject(ringHit, false);
-              if (ringHits.length > 0) {
-                const selObj = instanceObjectsRef.current.get(selId);
-                const selInst = instancesRef.current.find(
-                  (i) => i.instanceId === selId,
-                );
-                const selAsset = selInst
-                  ? assetsMapRef.current.get(selInst.assetId)
-                  : undefined;
-                if (
-                  selObj &&
-                  selInst &&
-                  selAsset &&
-                  isRotateRingEligible(
-                    selAsset.geometry.proceduralArchetype,
-                    selInst,
-                    selObj.position.y,
-                    BENCH_SURFACE_Y,
-                  )
-                ) {
-                  const rotatePlane = new THREE.Plane(
-                    new THREE.Vector3(0, 1, 0),
-                    -BENCH_SURFACE_Y,
-                  );
-                  if (raycaster.ray.intersectPlane(rotatePlane, _dragIntersect)) {
-                    orbit.enabled = false;
-                    const startPointerAngle = Math.atan2(
-                      _dragIntersect.z - selObj.position.z,
-                      _dragIntersect.x - selObj.position.x,
-                    );
-                    activeRotateRingDrag = {
-                      instanceId: selId,
-                      pointerId: e.pointerId,
-                      dragPlane: rotatePlane,
-                      startPointerAngle,
-                      startObjRotY: selObj.rotation.y,
-                      targetRotY: selObj.rotation.y,
-                    };
-                    renderer.domElement.style.cursor = 'grabbing';
-                    setActiveDockHint(
-                      `🔄 Đang xoay ${selAsset.name.vi}: ${rotYToDeg360(selObj.rotation.y)}° — kéo vòng xanh để xoay 360°`,
-                    );
-                    requestRender();
-                    return;
-                  }
-                }
-              }
-            }
-          }
+          // (Kiểm tra vòng xoay 360° đã dời lên TRƯỚC khối `if (hits.length
+          // > 0)` ở đầu handlePointerDown — đợt sửa 3.1, việc 2: vành bấm
+          // của vòng là nonPickable nên không bao giờ có mặt trong `hits`,
+          // để kiểm tra ở đây thì bấm vòng không bao giờ tới được.)
 
           // Chuẩn bị kéo vật thể (hoặc kéo từng quả nặng trên Bình thông nhau Pascal) khi con trỏ đặt chính xác lên vật không bị khóa
           // Trên cảm ứng (iOS/Android), 1 ngón chạm & kéo vật thể LUÔN di chuyển vật một cách tự nhiên
@@ -20352,6 +20460,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   };
 
   const visibleBenchInstances = instances.filter((i) => i.visible);
+  // Tham chiếu tới từng chip trong dải "Bàn 3D" để cuộn chip đang chọn vào
+  // tầm nhìn (dải chip cuộn ngang; chip tên dài từng bị cuộn khuất).
+  const benchChipRefs = useRef(new Map<string, HTMLButtonElement>());
+  // Cuộn dải chip "Bàn 3D" để chip của dụng cụ đang chọn luôn nhìn thấy
+  // được (đợt sửa 3.1, việc 4) — chỉ cuộn khi chip đang nằm ngoài khung
+  // nhìn (`nearest`), không giật lại vị trí cuộn của người dùng.
+  useEffect(() => {
+    if (!selectedInstanceId) return;
+    benchChipRefs.current
+      .get(selectedInstanceId)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedInstanceId]);
   const activeInstance =
     instances.find((i) => i.instanceId === selectedInstanceId) ??
     (visibleBenchInstances.length > 0
@@ -23542,11 +23662,32 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         assetsMap.get(instItem.assetId) ??
                         htmlEquipmentModuleRegistry.getModule(instItem.assetId)?.asset;
                       const isSel = instItem.instanceId === activeInstance.instanceId;
+                      // Dụng cụ đang gắn/treo (vd: lực kế treo trên giá đỡ)
+                      // VẪN ở trong danh sách — hiện rõ trạng thái treo để
+                      // người dùng tìm được (đợt sửa 3.1, việc 4: chip lực
+                      // kế từng "biến mất" khỏi danh sách sau khi treo).
+                      const mountSlotIdx = parseDynStandSlotIndex(
+                        instItem.instanceState.attachmentSlot,
+                      );
+                      const mountSuffix =
+                        mountSlotIdx !== null
+                          ? ` 📌 Treo móc ${mountSlotIdx + 1}`
+                          : instItem.instanceState.attachedToInstanceId
+                            ? ' · đang gắn'
+                            : '';
+                      const chipTitle =
+                        (instItem.customLabel || itemAsset?.name.vi || instItem.assetId) +
+                        mountSuffix;
                       return (
                         <button
                           key={instItem.instanceId}
                           type="button"
+                          ref={(el) => {
+                            if (el) benchChipRefs.current.set(instItem.instanceId, el);
+                            else benchChipRefs.current.delete(instItem.instanceId);
+                          }}
                           onClick={() => onSelectInstance(instItem.instanceId)}
+                          title={chipTitle}
                           className={`px-2 py-0.5 rounded-[6px] text-[11px] font-extrabold whitespace-nowrap border transition-colors cursor-pointer shrink-0 ${
                             isSel
                               ? 'bg-[#1E6BFF] border-sky-300 text-white shadow-2xs'
@@ -23554,6 +23695,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           }`}
                         >
                           {instItem.customLabel || itemAsset?.name.vi || instItem.assetId}
+                          {mountSuffix && (
+                            <span className="text-emerald-300">{mountSuffix}</span>
+                          )}
                         </button>
                       );
                     })}
@@ -27125,7 +27269,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     ? 'text-slate-100 hover:bg-white/15'
                     : 'text-[#051630] hover:bg-white/35'
               }`}
-              title="Di chuyển thiết bị trên toàn bộ mặt bàn (Cách mép 1 ô)"
+              title="Di chuyển thiết bị tự do trên toàn bộ mặt bàn (kéo theo chuột, thả để đặt — không snap theo lưới)"
               aria-label="Di chuyển thiết bị"
             >
               <Move

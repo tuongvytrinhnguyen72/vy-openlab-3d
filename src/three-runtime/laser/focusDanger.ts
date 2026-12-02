@@ -61,20 +61,26 @@ import type {
  * 3) Thấu kính đặt quá sát cửa phát tia laser (ngưỡng riêng, không liên
  *    quan tiêu điểm — áp dụng cho mọi loại thấu kính vì đây là nguy cơ do
  *    sát nguồn, không phải do hội tụ):
- *    - Khoảng cách từ tâm thấu kính tới đầu vòi phát tia đang bật gần nhất
- *      < 4,0 cm: toàn bộ công suất dồn lên diện tích rất nhỏ của mặt kính
- *      (mỗi tia Ø ≈ 0,24 cm tại cửa phát → I ≈ 110 mW/cm², đã vượt ngưỡng
- *      an toàn mô phỏng), đồng thời dễ chạm, trầy xước và tích nhiệt khi
- *      thao tác sát đèn.
+ *    - Khoảng cách từ ĐIỂM GẦN NHẤT TRÊN MẶT KÍNH tới đầu vòi phát tia đang
+ *      bật gần nhất < 4,0 cm: toàn bộ công suất dồn lên diện tích rất nhỏ
+ *      của mặt kính (mỗi tia Ø ≈ 0,24 cm tại cửa phát → I ≈ 110 mW/cm²,
+ *      đã vượt ngưỡng an toàn mô phỏng), đồng thời dễ chạm, trầy xước và
+ *      tích nhiệt khi thao tác sát đèn.
+ *    - Đo từ mặt kính (không phải tâm thấu kính): mặt kính rộng ±4,4 cm
+ *      quanh tâm nên một thấu kính dí sát góc trước–bên của đèn, xoay chéo,
+ *      có thể có tâm lùi sau mặt phẳng cửa phát hơn 1 cm trong khi mép
+ *      kính vẫn cắt đường tia ngay trước cửa phát — đó chính là vị trí
+ *      nguy hiểm nhất, không được bỏ sót chỉ vì tâm “không đi qua” theo
+ *      hình học (lỗi đợt 3.1: đo từ tâm nên bỏ sót đúng trường hợp này).
  *    - Trường hợp này KHÔNG cần tia phải chiếu trúng mặt kính theo phép
  *      kiểm hình học (một thấu kính dí sát vào mặt trước của đèn, tâm hơi
  *      lùi sau mặt phẳng cửa phát, vẫn kề ngay cửa phát đang phát sáng —
  *      đó chính là vị trí nguy hiểm nhất, không được bỏ sót chỉ vì tia
  *      “không đi qua” mặt kính theo hình học).
- *    - Dung sai lùi sau mặt phẳng cửa phát: tâm thấu kính được phép lùi
- *      sau mặt phẳng cửa phát tối đa 1,0 cm (mặt kính có bề dày hữu hạn,
- *      mặt trước vẫn chạm ngay cửa phát). Lùi xa hơn thì thấu kính đã nằm
- *      hẳn sau lưng đèn, không còn kề cửa phát → không cảnh báo.
+ *    - Dung sai lùi sau mặt phẳng cửa phát: ĐIỂM GẦN NHẤT trên mặt kính
+ *      được phép lùi sau mặt phẳng cửa phát tối đa 1,0 cm (mặt kính có bề
+ *      dày hữu hạn, mặt trước vẫn chạm ngay cửa phát). Lùi xa hơn thì thấu
+ *      kính đã nằm hẳn sau lưng đèn, không còn kề cửa phát → không cảnh báo.
  *
  * 4) Điều kiện bắt buộc:
  *    - Trường hợp A (tiêu điểm): laser đang BẬT (ít nhất một tia đang
@@ -198,20 +204,36 @@ export function computeLensFocusDanger(
 
       // --- Trường hợp B: thấu kính đặt quá sát cửa phát tia laser ---
       // Đánh giá TRƯỚC và ĐỘC LẬP với phép kiểm “tia chiếu trúng mặt kính”:
-      // một thấu kính dí sát mặt trước của đèn (tâm hơi lùi sau mặt phẳng
-      // cửa phát vì mặt kính có bề dày) vẫn kề ngay cửa phát đang phát sáng
-      // và phải cảnh báo — trước đây phép kiểm tia (along <= 0 → không trúng)
-      // đã bỏ sót đúng vị trí nguy hiểm nhất này.
+      // đo từ ĐIỂM GẦN NHẤT TRÊN MẶT KÍNH tới đầu vòi (không đo từ tâm) —
+      // mặt kính rộng ±4,4 cm quanh tâm nên một thấu kính dí sát góc
+      // trước–bên của đèn, xoay chéo, có thể có tâm lùi sau mặt phẳng cửa
+      // phát hơn 1 cm trong khi mép kính vẫn cắt đường tia ngay trước cửa
+      // phát và kề sát đầu vòi đang phát sáng. Đo từ tâm sẽ bỏ sót đúng
+      // vị trí nguy hiểm nhất này (lỗi đợt 3.1).
       if (isLens(source.type)) {
+        // Hướng mặt kính: vuông góc với trục chính của thấu kính.
+        const axis: Vec2 = { x: Math.cos(source.angle), z: Math.sin(source.angle) };
+        const faceDir: Vec2 = { x: -axis.z, z: axis.x };
+        const halfSpan = opticHalfSpanCm(source.type);
         let nearest = Infinity;
         LASER_BEAM_OFFSETS.forEach((_, beamIndex) => {
           if (!laser.beams[beamIndex]) return;
           const tip = nozzleTip(laser, beamIndex);
-          const dx = source.x - tip.x;
-          const dz = source.z - tip.z;
-          // Khoảng dọc tia từ cửa phát tới tâm thấu kính: thấu kính nằm
-          // phía trước cửa phát thì along > 0; dí sát đèn thì along ≈ 0
-          // hoặc hơi âm (tâm lùi sau mặt phẳng cửa phát do bề dày kính).
+          // Điểm trên mặt kính gần đầu vòi nhất: chiếu (đầu vòi − tâm)
+          // lên hướng mặt kính, kẹp trong ±nửa bề rộng mặt kính.
+          const relX = tip.x - source.x;
+          const relZ = tip.z - source.z;
+          const t = Math.min(
+            halfSpan,
+            Math.max(-halfSpan, relX * faceDir.x + relZ * faceDir.z),
+          );
+          const px = source.x + faceDir.x * t;
+          const pz = source.z + faceDir.z * t;
+          const dx = px - tip.x;
+          const dz = pz - tip.z;
+          // Khoảng dọc tia từ cửa phát tới điểm kính gần nhất: điểm kính
+          // nằm phía trước cửa phát thì along > 0; dí sát đèn thì along
+          // ≈ 0 hoặc hơi âm (mặt kính hơi lùi sau mặt phẳng cửa phát).
           const along = dx * beamDir.x + dz * beamDir.z;
           if (along < -NEAR_LASER_BEHIND_TOLERANCE_CM) return;
           const d = Math.hypot(dx, dz);
