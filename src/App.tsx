@@ -123,6 +123,11 @@ import {
   naH2OStateFromInstance,
 } from './three-runtime/naH2O/naH2OEngine';
 import {
+  alO2InstancePatchFromState,
+  alO2Reduce,
+  alO2StateFromInstance,
+} from './three-runtime/alO2/alO2Engine';
+import {
   ASSUMED_DEFAULTS as MOMENLUC_ASSUMED_DEFAULTS,
   DEFAULT_VISUAL_LAYERS as MOMENLUC_DEFAULT_VISUAL_LAYERS,
   createInitialMomentWeights,
@@ -3552,6 +3557,76 @@ export default function App() {
           ...prev,
           sceneRevision: prev.sceneRevision + 1,
           instances: outInstances,
+        };
+      });
+      if (notifyMsg) notify(notifyMsg, 'success');
+    }, 125);
+    return () => window.clearInterval(timer);
+  }, [scene.instances, notify]);
+
+  // alO2Reduce (action 'tick'). Đốt bột nhôm: bột cháy trong đĩa với tốc
+  // độ không đổi (0,15 g/s) rồi đếm thời gian nguội (4 s) mới được chạm
+  // vào hay dọn dẹp; cháy trong bình O₂ theo tiến độ thời gian rồi nguội
+  // (4 s); lọ bột mở nắp thì tích lũy thời gian để báo vàng #10 (> 30 s).
+  // coolSec / jarOpenSec / flaskCoolSec lưu thẳng vào instanceState
+  // (trường alO2*) nên tick chỉ cần dựng state từ instanceState, không
+  // cần ref riêng như FeCl.
+  useEffect(() => {
+    const hasActiveAlO2 = scene.instances.some(
+      (inst) =>
+        inst.visible &&
+        (inst.instanceState.alO2Burning ||
+          inst.instanceState.alO2FlaskBurning ||
+          inst.instanceState.alO2JarOpen ||
+          (inst.instanceState.alO2BurnDone &&
+            !inst.instanceState.alO2Cooled) ||
+          (inst.instanceState.alO2FlaskBurnDone &&
+            !inst.instanceState.alO2FlaskCooled)),
+    );
+    if (!hasActiveAlO2) return;
+    const timer = window.setInterval(() => {
+      let notifyMsg: string | null = null;
+      setScene((prev) => {
+        let changed = false;
+        const nextInstances = prev.instances.map((inst) => {
+          const st = inst.instanceState;
+          if (!inst.visible) return inst;
+          if (
+            st.alO2Burning ||
+            st.alO2FlaskBurning ||
+            st.alO2JarOpen ||
+            (st.alO2BurnDone && !st.alO2Cooled) ||
+            (st.alO2FlaskBurnDone && !st.alO2FlaskCooled)
+          ) {
+            const beforeBurning = Boolean(st.alO2Burning);
+            const beforeFlaskBurning = Boolean(st.alO2FlaskBurning);
+            const beforeCooled = Boolean(st.alO2Cooled);
+            const beforeFlaskCooled = Boolean(st.alO2FlaskCooled);
+            const state = alO2StateFromInstance(st, false);
+            const result = alO2Reduce(state, { type: 'tick', dtSec: 0.125 });
+            if (beforeBurning && !result.state.burning) {
+              notifyMsg = `✅ Bột nhôm cháy xong trong đĩa: tạo ${result.state.al2o3MassG.toFixed(2)} g bột trắng Al₂O₃, tỏa ${result.state.heatKJ.toFixed(1)} kJ. Đợi đĩa nguội hẳn rồi mới chạm vào hay dọn dẹp.`;
+            } else if (beforeFlaskBurning && !result.state.flaskBurning) {
+              notifyMsg = `✅ Bột nhôm cháy xong trong bình O₂: tạo ${result.state.flaskAl2o3MassG.toFixed(2)} g Al₂O₃, O₂ còn ${Math.round(result.state.o2RemainingMl)} mL. Đợi bình nguội hẳn rồi mới mở nút.`;
+            } else if (!beforeCooled && result.state.cooled) {
+              notifyMsg = '❄️ Đĩa kết tinh đã nguội hẳn — có thể chạm vào và dọn dẹp.';
+            } else if (!beforeFlaskCooled && result.state.flaskCooled) {
+              notifyMsg = '❄️ Bình O₂ đã nguội hẳn — có thể mở nút bình.';
+            }
+            changed = true;
+            const patch = alO2InstancePatchFromState(result.state);
+            return {
+              ...inst,
+              instanceState: { ...st, ...patch },
+            };
+          }
+          return inst;
+        });
+        if (!changed) return prev;
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: nextInstances,
         };
       });
       if (notifyMsg) notify(notifyMsg, 'success');

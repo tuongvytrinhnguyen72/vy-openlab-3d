@@ -1602,6 +1602,77 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     glyphIcon: '💗'
   },
   {
+    id: 'al-powder-bottle',
+    assetId: 'OL3D-EQP-ALP-0001',
+    nameVi: 'Lọ bột nhôm · Al (Liberty Scientific A01060, 100 g)',
+    nameStudent: 'Lọ bột nhôm',
+    shortKeyword: 'Bột nhôm',
+    nameEn: 'Aluminum Powder Bottle (Liberty Scientific A01060)',
+    category: 'G05_CHEM_HEATING',
+    subject: 'chemistry',
+    grades: ['grade9'],
+    ports: [],
+    studentPorts: ['Nắp vặn đen', 'Nhãn FLAMMABLE SOLID'],
+    description: 'Lọ nhựa trắng đục nắp vặn đen chứa 100 g bột nhôm mịn -325 mesh, màu xám bạc (Liberty Scientific A01060). Mở nắp, dùng thìa inox múc bột đổ thành đống nhỏ lên tờ giấy trắng rồi dùng kẹp gắp rắc từng nhúm vào lửa trong đĩa kết tinh thủy tinh. Dùng cho thí nghiệm 4Al + 3O₂ → 2Al₂O₃ (SGK KHTN 9 Bài 18).',
+    studentTip: 'Mở nắp rồi đậy kín ngay sau khi lấy — bột nhôm để hở gặp ẩm sinh khí H₂. Không cầm trực tiếp bột bằng tay, không thổi bột (nguy cơ nổ bụi).',
+    mathFormula: '4\\text{Al} + 3\\text{O}_2 \\rightarrow 2\\text{Al}_2\\text{O}_3',
+    sgkFormula: 'Bột nhôm cháy trong không khí: ngọn lửa sáng chói, tỏa nhiều nhiệt',
+    glyphIcon: '🥄'
+  },
+  {
+    id: 'crystallizing-dish',
+    assetId: 'OL3D-EQP-CRD-0001',
+    nameVi: 'Đĩa kết tinh thủy tinh borosilicate 1000 mL (có mỏ rót)',
+    nameStudent: 'Đĩa kết tinh thủy tinh',
+    shortKeyword: 'Đĩa kết tinh',
+    nameEn: 'Borosilicate Glass Crystallizing Dish 1000 mL',
+    category: 'G04_VOLUMETRIC',
+    subject: 'chemistry',
+    grades: ['grade9'],
+    ports: [],
+    studentPorts: ['Mỏ rót', 'Đáy phẳng dày'],
+    description: 'Đĩa thủy tinh borosilicate trong suốt, thành cao, đáy phẳng dày, có mỏ rót, Ø ~190 mm, dung tích 1000 mL. Đĩa là nơi đốt bột nhôm: đốt lửa trong đĩa bằng đèn cồn rồi rắc từng nhúm bột vào lửa; sau khi cháy xong đĩa còn bột trắng Al₂O₃ và rất nóng — đợi nguội hẳn (4 s) mới được chạm vào hay dọn dẹp.',
+    studentTip: 'Đĩa thủy tinh nóng trông vẫn trong suốt như lúc nguội nên rất dễ chủ quan — chạm vào đĩa vừa cháy xong gây bỏng nặng. Đợi đèn báo "Đã nguội" rồi mới dọn.',
+    mathFormula: '4\\text{Al} + 3\\text{O}_2 \\rightarrow 2\\text{Al}_2\\text{O}_3',
+    sgkFormula: 'Đĩa kết tinh: nơi đốt bột nhôm, chứa sản phẩm Al₂O₃',
+    glyphIcon: '🥣'
+  },
+  {
+    id: 'white-paper',
+    assetId: 'OL3D-EQP-WHP-0001',
+    nameVi: 'Tờ giấy trắng A4',
+    nameStudent: 'Tờ giấy trắng',
+    shortKeyword: 'Giấy trắng',
+    nameEn: 'White Paper Sheet A4',
+    category: 'G04_VOLUMETRIC',
+    subject: 'chemistry',
+    grades: ['grade9'],
+    ports: [],
+    studentPorts: ['Mặt giấy trắng'],
+    description: 'Tờ giấy trắng A4 (297 × 210 mm) — mặt nền để đổ bột nhôm thành đống nhỏ rồi dùng kẹp gắp gắp từng nhúm thả vào lửa (đúng thao tác trong video: bột nhôm xám trên nền giấy trắng). Giấy trắng là vật dễ cháy — để xa ngọn lửa trong đĩa.',
+    studentTip: 'Đổ bột thành đống nhỏ trên giấy để dễ gắp từng nhúm. Bột đổ vương ra giấy/bàn không thu lại được (coi như hao hụt).',
+    sgkFormula: 'Giấy trắng: mặt nền đựng bột nhôm',
+    glyphIcon: '📄'
+  },
+  {
+    id: 'o2-flask',
+    assetId: 'OL3D-EQP-O2F-0001',
+    nameVi: 'Bình cầu chứa khí oxy O₂ 250 mL (nạp sẵn)',
+    nameStudent: 'Bình O₂',
+    shortKeyword: 'Bình O₂',
+    nameEn: 'Round-Bottom Flask of Oxygen Gas O₂ 250 mL',
+    category: 'G04_VOLUMETRIC',
+    subject: 'chemistry',
+    grades: ['grade9'],
+    ports: [],
+    studentPorts: ['Nhãn O₂', 'Nút thủy tinh mài', 'Kẹp Keck đỏ'],
+    description: 'Bình cầu thủy tinh borosilicate 250 mL nạp sẵn khí O₂ tinh khiết, ngoại hình giống hệt bình khí Cl₂ (nhãn trắng nhỏ dán ôm cổ bình, nút thủy tinh mài hình giọt nước, vạch chia 100–250 mL) — chỉ khác khí bên trong là O₂ KHÔNG MÀU. Dùng chung cho đốt bột nhôm và đốt phosphor đỏ trong O₂ tinh khiết. Trên cổ bình có kẹp Keck nhựa màu đỏ kẹp chặt nút bình — bấm để tháo/lắp (kẹp dùng được như thật).',
+    studentTip: 'Mở nút bình phải tháo kẹp Keck ra trước. Trong O₂ tinh khiết, bột nhôm cháy sáng chói hơn hẳn trong không khí — tự làm tự quan sát.',
+    mathFormula: '4\\text{Al} + 3\\text{O}_2 \\rightarrow 2\\text{Al}_2\\text{O}_3',
+    sgkFormula: 'Bình O₂: đốt chất trong oxi tinh khiết để so sánh với không khí',
+    glyphIcon: '🎈'
+  },
+  {
     id: 'gas-syringe',
     assetId: 'OL3D-EQP-GSY-0001',
     nameVi: 'Xi-lanh thu khí 100 mL',
@@ -3729,6 +3800,94 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
     experimentContext: 'Natri tác dụng với nước trong đĩa Petri'
   },
   {
+    id: 'SYN-ALP-WHP',
+    source: 'al-powder-bottle',
+    target: 'white-paper',
+    type: 'mechanical_support',
+    weight: 0.93,
+    signalSpeed: 1.2,
+    causalRule: 'Mở nắp lọ bột nhôm, dùng thìa inox múc bột đổ thành đống nhỏ lên tờ giấy trắng để dễ gắp từng nhúm bằng kẹp gắp',
+    studentCausal: 'Múc bột nhôm từ lọ đổ lên giấy trắng → Đống bột xám trên nền trắng, dễ gắp từng nhúm!',
+    experimentContext: 'Đốt bột nhôm trong không khí'
+  },
+  {
+    id: 'SYN-ALP-CRD',
+    source: 'al-powder-bottle',
+    target: 'crystallizing-dish',
+    type: 'mechanical_support',
+    weight: 0.9,
+    signalSpeed: 1.2,
+    causalRule: 'Đổ bột nhôm trực tiếp từ lọ vào đĩa kết tinh thủy tinh (không qua giấy trắng) rồi châm lửa trong đĩa để đốt',
+    studentCausal: 'Đổ bột nhôm thẳng vào đĩa → Châm lửa trong đĩa thì bột cháy ngay!',
+    experimentContext: 'Đốt bột nhôm trong không khí'
+  },
+  {
+    id: 'SYN-WHP-CRD',
+    source: 'white-paper',
+    target: 'crystallizing-dish',
+    type: 'mechanical_support',
+    weight: 0.95,
+    signalSpeed: 1.3,
+    causalRule: 'Dùng kẹp gắp kim loại dài gắp từng nhúm bột nhôm (0,1 g) trên giấy trắng thả vào lửa đang cháy trong đĩa kết tinh — bột cháy bùng lên, tia lửa trắng bắn tung',
+    studentCausal: 'Rắc từng nhúm bột từ giấy vào lửa trong đĩa → Bột cháy bùng, tia lửa trắng bắn ra!',
+    experimentContext: 'Đốt bột nhôm trong không khí'
+  },
+  {
+    id: 'SYN-TNG-CRD',
+    source: 'metal-tongs',
+    target: 'crystallizing-dish',
+    type: 'mechanical_clamp',
+    weight: 0.93,
+    signalSpeed: 1.2,
+    causalRule: 'Kẹp gắp kim loại dài giữ bột nhôm ở khoảng cách an toàn khi rắc vào lửa trong đĩa, tránh để tay gần ngọn lửa và tia lửa bắn',
+    studentCausal: 'Dùng kẹp gắp dài rắc bột vào lửa → Giữ tay xa ngọn lửa và tia lửa bắn!',
+    experimentContext: 'Đốt bột nhôm trong không khí'
+  },
+  {
+    id: 'SYN-ALC-CRD',
+    source: 'alcohol-lamp',
+    target: 'crystallizing-dish',
+    type: 'thermal_exchange',
+    weight: 0.94,
+    signalSpeed: 1.4,
+    causalRule: 'Đèn cồn đốt lửa trong đĩa kết tinh thủy tinh — ngọn lửa mồi để bột nhôm rắc vào cháy ngay; đĩa chưa có lửa thì bột nằm yên không cháy',
+    studentCausal: 'Đốt lửa trong đĩa bằng đèn cồn → Rắc bột vào lửa thì bột mới cháy!',
+    experimentContext: 'Đốt bột nhôm trong không khí'
+  },
+  {
+    id: 'SYN-ALP-O2F',
+    source: 'al-powder-bottle',
+    target: 'o2-flask',
+    type: 'mechanical_support',
+    weight: 0.92,
+    signalSpeed: 1.2,
+    causalRule: 'Xúc một nhúm bột nhôm lên muỗng đốt, châm lửa trên đèn cồn rồi đưa nhanh muỗng vào bình O₂ tinh khiết — bột cháy sáng chói hơn hẳn trong không khí',
+    studentCausal: 'Xúc bột lên muỗng, châm lửa rồi đưa vào bình O₂ → Cháy sáng chói hơn trong không khí!',
+    experimentContext: 'Đốt bột nhôm trong oxi tinh khiết'
+  },
+  {
+    id: 'SYN-SPN-O2F',
+    source: 'combustion-spoon',
+    target: 'o2-flask',
+    type: 'mechanical_support',
+    weight: 0.93,
+    signalSpeed: 1.3,
+    causalRule: 'Muỗng đốt đựng bột nhôm đang cháy đưa vào bình O₂, đậy nút lại ngay — O₂ là chất hết (bình 250 mL cháy tối đa ~0,36 g Al)',
+    studentCausal: 'Đưa muỗng bột đang cháy vào bình O₂ → Cháy sáng chói, O₂ hết trước nên Al còn dư trên muỗng!',
+    experimentContext: 'Đốt bột nhôm trong oxi tinh khiết'
+  },
+  {
+    id: 'SYN-CRD-O2F',
+    source: 'crystallizing-dish',
+    target: 'o2-flask',
+    type: 'thermal_exchange',
+    weight: 0.91,
+    signalSpeed: 1.3,
+    causalRule: 'Đốt bột nhôm trong đĩa (không khí mở) rồi đốt tiếp trong bình O₂ tinh khiết để tự so sánh: trong O₂ cháy sáng chói và mạnh hơn hẳn vì nồng độ O₂ cao hơn không khí',
+    studentCausal: 'Đốt trong đĩa rồi đốt trong bình O₂ → Trong O₂ cháy sáng và mạnh hơn hẳn!',
+    experimentContext: 'So sánh đốt nhôm trong không khí và trong oxi tinh khiết'
+  },
+  {
     id: 'SYN-FUSE-HLD',
     source: 'dc-fuse-1a',
     target: 'dc-battery-holder',
@@ -4801,6 +4960,76 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
         activeDeviceIds: ['glass-basin', 'petri-dish', 'chemical-bottle-na-metal'],
         activeSynapseIds: [],
         focusNote: 'Dung dịch NaOH có tính ăn mòn — xử lý theo hướng dẫn của giáo viên, không đổ bừa bãi.'
+      }
+    ]
+  },
+  {
+    id: 'EXP-AL-O2',
+    title: 'Đốt bột nhôm trong không khí — KHTN 9, Bài 18',
+    subject: 'Hóa học',
+    grade: 'KHTN 9',
+    gradeCode: 'grade9',
+    deviceIds: ['al-powder-bottle', 'crystallizing-dish', 'white-paper', 'o2-flask', 'metal-tongs', 'combustion-spoon', 'alcohol-lamp'],
+    description: 'Múc bột nhôm từ lọ Liberty A01060 đổ thành đống nhỏ lên tờ giấy trắng, đốt lửa trong đĩa kết tinh thủy tinh bằng đèn cồn rồi dùng kẹp gắp rắc từng nhúm bột vào lửa: bột cháy với ngọn lửa vàng cam sáng chói, gốc hơi xanh, tia lửa trắng bắn tung, còn lại bột trắng Al₂O₃. Xúc bột lên muỗng đốt, châm lửa rồi đưa vào bình O₂ tinh khiết để tự so sánh — trong O₂ cháy sáng chói hơn hẳn. Bài này KHÔNG có danh sách bước khóa: học sinh tự do làm, sai thứ tự cũng được, engine dự trù kết quả theo từng thao tác.',
+    studentGoal: 'Vì sao bột nhôm cháy sáng chói mà khối nhôm đặc lại không cháy, và vì sao trong oxi tinh khiết cháy mạnh hơn trong không khí?',
+    coreEquation: '4\\text{Al} + 3\\text{O}_2 \\rightarrow 2\\text{Al}_2\\text{O}_3',
+    sgkFormula: 'SGK KHTN 9 Bài 18: bột nhôm cháy trong không khí với ngọn lửa sáng chói, tỏa nhiều nhiệt',
+    steps: [
+      {
+        stepNumber: 1,
+        title: 'Gợi ý 1: Chuẩn bị an toàn (tự do làm)',
+        instruction: 'Bật kính bảo hộ + găng tay và tủ hút trước khi làm. Thí nghiệm này chỉ giáo viên được làm demo với đầy đủ bảo hộ — học sinh tuyệt đối không tự làm ở nhà.',
+        activeDeviceIds: ['al-powder-bottle'],
+        activeSynapseIds: [],
+        focusNote: 'Ánh sáng khi nhôm cháy rất chói, hại mắt — phải đeo kính bảo hộ khi quan sát ngọn lửa.'
+      },
+      {
+        stepNumber: 2,
+        title: 'Gợi ý 2: Chọn lượng bột (ô nhập tự do)',
+        instruction: 'Nhập số gam bột muốn lấy rồi nhấn OK (mặc định 0,5 g — lượng nhỏ; nút chọn nhanh 2 g — lượng lớn). Từ 5 g trở lên thì bị chặn đỏ.',
+        activeDeviceIds: ['al-powder-bottle'],
+        activeSynapseIds: [],
+        focusNote: 'Càng nhiều bột thì lửa càng cao, càng sáng, càng nhiều tia lửa — đúng tỉ lệ lượng bột.'
+      },
+      {
+        stepNumber: 3,
+        title: 'Gợi ý 3: Múc bột ra giấy trắng',
+        instruction: 'Mở nắp lọ bột nhôm, dùng thìa inox múc bột đổ thành đống nhỏ lên tờ giấy trắng, đậy kín nắp ngay sau khi lấy. Không cầm trực tiếp bột bằng tay, không thổi bột.',
+        activeDeviceIds: ['al-powder-bottle', 'white-paper'],
+        activeSynapseIds: ['SYN-ALP-WHP'],
+        focusNote: 'Bột nhôm mịn phân tán trong không khí tạo hỗn hợp nổ — thổi bột vào lửa có thể gây nổ bụi.'
+      },
+      {
+        stepNumber: 4,
+        title: 'Gợi ý 4: Đốt lửa trong đĩa',
+        instruction: 'Đặt đĩa kết tinh thủy tinh lên bàn, dùng đèn cồn đốt lửa trong đĩa. Bột rắc vào đĩa chưa có lửa thì nằm yên không cháy — châm lửa sau thì bột cháy sau.',
+        activeDeviceIds: ['crystallizing-dish', 'alcohol-lamp'],
+        activeSynapseIds: ['SYN-ALC-CRD'],
+        focusNote: 'Bột nhôm ở nhiệt độ thường có màng Al₂O₃ bảo vệ nên nằm yên trong đĩa, không cháy.'
+      },
+      {
+        stepNumber: 5,
+        title: 'Gợi ý 5: Rắc từng nhúm bột vào lửa',
+        instruction: 'Dùng kẹp gắp kim loại dài gắp từng nhúm bột (0,1 g) trên giấy trắng thả vào lửa trong đĩa, hoặc đổ cả đống bột vào lửa một lần để thấy lửa bùng cao hơn. Quan sát ngọn lửa vàng cam, tia lửa trắng và bột trắng Al₂O₃ còn lại.',
+        activeDeviceIds: ['white-paper', 'crystallizing-dish', 'metal-tongs'],
+        activeSynapseIds: ['SYN-WHP-CRD', 'SYN-TNG-CRD'],
+        focusNote: 'Khối nhôm đặc không cháy (màng Al₂O₃ bảo vệ) — chỉ bột nhôm mịn mới cháy được. Một ít nhôm cháy với nitơ tạo AlN, cũng là bột trắng lẫn trong Al₂O₃.'
+      },
+      {
+        stepNumber: 6,
+        title: 'Gợi ý 6: Đốt trong bình O₂ tinh khiết (tự so sánh)',
+        instruction: 'Xúc một nhúm bột lên muỗng đốt, châm lửa trên đèn cồn, tháo kẹp Keck rồi mở nút bình O₂, đưa nhanh muỗng vào bình và đậy nút lại ngay. Tự quan sát so sánh với đốt trong không khí — không có nút chế độ.',
+        activeDeviceIds: ['combustion-spoon', 'o2-flask', 'alcohol-lamp'],
+        activeSynapseIds: ['SYN-ALP-O2F', 'SYN-SPN-O2F', 'SYN-CRD-O2F'],
+        focusNote: 'Trong bình O₂ 250 mL, O₂ là chất hết — điểm vừa đủ 0,36 g Al; Al dư còn lại trên muỗng.'
+      },
+      {
+        stepNumber: 7,
+        title: 'Gợi ý 7: Để nguội rồi dọn dẹp',
+        instruction: 'Sau khi cháy xong, đợi đĩa nguội hẳn (đèn báo "Đã nguội", 4 s) rồi mới chạm vào hay dọn dẹp. Đĩa thủy tinh nóng trông vẫn trong suốt như lúc nguội nên rất dễ chủ quan.',
+        activeDeviceIds: ['crystallizing-dish'],
+        activeSynapseIds: [],
+        focusNote: 'Không đổ nước lên đĩa đang nóng (sốc nhiệt nứt vỡ) và tuyệt đối không dùng nước dập lửa nhôm — dùng cát khô.'
       }
     ]
   }

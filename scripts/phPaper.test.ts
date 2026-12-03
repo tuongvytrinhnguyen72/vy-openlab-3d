@@ -273,7 +273,7 @@ function testIntegration(): void {
   );
   check('B1. Catalog có tập giấy pH (OL3D-EQP-PHP-0001, archetype ph-paper-booklet)', bookletAsset?.geometry.proceduralArchetype === 'ph-paper-booklet', `arch=${bookletAsset?.geometry.proceduralArchetype}`);
   check('B2. Catalog có mẩu giấy pH rời (OL3D-EQP-PHP-0002, archetype ph-paper-strip)', stripAsset?.geometry.proceduralArchetype === 'ph-paper-strip', `arch=${stripAsset?.geometry.proceduralArchetype}`);
-  check('B3. Catalog có đúng 125 mục (112 thiết bị + 13 mẫu vật)', MOCK_EQUIPMENT_ASSETS.length === 125 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 112, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
+  check('B3. Catalog có đúng 129 mục (116 thiết bị + 13 mẫu vật)', MOCK_EQUIPMENT_ASSETS.length === 129 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 116, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
   check('B4. Lọ NaOH rắn và lọ H₂SO₄ cũ vẫn còn trong catalog (không bị thay thế)', MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-CHM-NAOH') && MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-CHM-H2SO4'));
 
   // Tập giấy: đủ 6 mẩu, có bảng màu + ghim bạc + khung khoanh sáng (ẩn).

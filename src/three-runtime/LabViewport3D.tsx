@@ -298,6 +298,29 @@ import {
 } from '../components/viewport/NaH2OControls';
 import { NaH2ODangerBanner } from '../components/viewport/NaH2ODangerBanner';
 import {
+  animateAlO2Dish,
+  animateAlO2Flask,
+  updateAlO2BottleVisuals,
+  updateAlO2DishVisuals,
+  updateAlO2FlaskVisuals,
+  updateAlO2PaperVisuals,
+} from './AlO2-3D';
+import {
+  activeAlO2AmberWarning,
+  activeAlO2RedDanger,
+  alO2InstancePatchFromState,
+  alO2Reduce,
+  alO2StateFromInstance,
+  initialAlO2State,
+  type AlO2Action,
+} from './alO2/alO2Engine';
+import {
+  setAlO2Alerts,
+  subscribeAlO2Danger,
+} from './alO2/alO2DangerStore';
+import { AlO2Controls } from '../components/viewport/AlO2Controls';
+import { AlO2DangerBanner } from '../components/viewport/AlO2DangerBanner';
+import {
   computeOpticalLampKnobDragOffset,
   dragOpticalLampKnobAtWorldPoint,
   getOpticalBeamLampRuntime,
@@ -6428,6 +6451,282 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   );
 
   // ===========================================================================
+  // THÍ NGHIỆM ĐỐT BỘT NHÔM TRONG KHÔNG KHÍ (4Al + 3O₂ → 2Al₂O₃)
+  // ===========================================================================
+  // MÔ HÌNH TỰ DO (Tran chốt 22:51 +07): panel KHÔNG hiện danh sách các
+  // bước, KHÔNG khóa bước — học sinh tự do làm, engine tính kết quả từ
+  // trạng thái (ma trận M1–M16, AL-O2-SPEC.md mục 2b). Hệ cảnh báo 2 mức
+  // + TẤT CẢ các mức chặn đỏ GIỮ NGUYÊN. Trạng thái thí nghiệm sống trên
+  // instanceState của ĐĨA KẾT TINH THỦY TINH (trường alO2*), như NaH2O
+  // sống trên đĩa Petri. Dùng chung đèn cồn + kẹp gắp + muỗng đốt + tủ
+  // hút với các thí nghiệm Natri + Clo / Sắt + Clo / Natri + Nước. Bình
+  // O₂ dùng chung với bài P + O₂ (R18). Kẹp Keck đỏ là node trên bình O₂
+  // (trường keckClampOn trên instanceState của bình O₂, mặc định đang kẹp).
+
+  /** Đĩa kết tinh thủy tinh đang làm thí nghiệm (instance đầu tiên trên bàn). */
+  const findAlO2Dish = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'crystallizing-dish',
+    ) ?? null;
+
+  /** Lọ bột nhôm trên bàn (nếu có). */
+  const findAlO2Bottle = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'al-powder-bottle',
+    ) ?? null;
+
+  /** Tờ giấy trắng trên bàn (nếu có). */
+  const findAlO2Paper = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'white-paper',
+    ) ?? null;
+
+  /** Bình O₂ trên bàn (nếu có). */
+  const findAlO2O2Flask = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'o2-flask',
+    ) ?? null;
+
+  /** Khối nhôm đặc trên bàn (nếu có) — để thử đốt (M16: không cháy). */
+  const findAlO2SolidBlock = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'solid-cylinder',
+    ) ?? null;
+
+  /** Phản ứng đốt bột nhôm có đang cháy không (đĩa hoặc bình O₂). */
+  const isAlO2ReactionRunning = () => {
+    const dish = findAlO2Dish();
+    return Boolean(
+      dish?.instanceState.alO2Burning || dish?.instanceState.alO2FlaskBurning,
+    );
+  };
+
+  /** Kẹp Keck trên bình O₂ đang kẹp chặt nút bình (mặc định đang kẹp). */
+  const alO2KeckClampOn = () => {
+    const flask = findAlO2O2Flask();
+    return flask ? (flask.instanceState.keckClampOn ?? true) : true;
+  };
+
+  /** Bấm vào kẹp Keck để tháo/lắp (kẹp DÙNG ĐƯỢC như thật — Q6 bài P + O₂). */
+  const toggleAlO2KeckClamp = () => {
+    const flask = findAlO2O2Flask();
+    if (!flask) {
+      onNotifyRef.current(
+        '⚗️ Chưa có bình O₂ trên bàn — đặt bình O₂ (OL3D-EQP-O2F-0001) lên bàn trước.',
+        'warning',
+      );
+      return;
+    }
+    const nextOn = !(flask.instanceState.keckClampOn ?? true);
+    onUpdateInstanceStateRef.current?.(flask.instanceId, {
+      keckClampOn: nextOn,
+    });
+    labSoundEngine.play('ui-toggle', 0.85);
+    onNotifyRef.current(
+      nextOn
+        ? '🔴 Đã lắp kẹp Keck vào cổ bình O₂ — kẹp giữ chặt nút bình, không mở được nút khi còn kẹp.'
+        : '🔴 Đã tháo kẹp Keck ra khỏi bình O₂ — giờ mở được nút bình.',
+      'info',
+    );
+    requestRenderRef.current();
+  };
+
+  /** Tính lại cảnh báo 2 mức của Đốt bột nhôm từ trạng thái đĩa và ghi
+   *  vào store riêng (store tự chống trùng theo id nên gọi mỗi frame
+   *  cũng an toàn). */
+  const refreshAlO2DangerStore = () => {
+    const dish = findAlO2Dish();
+    if (!dish) {
+      setAlO2Alerts(null, null);
+      return;
+    }
+    const state = alO2StateFromInstance(
+      dish.instanceState,
+      effectiveNaClHoodOn(),
+    );
+    setAlO2Alerts(activeAlO2RedDanger(state), activeAlO2AmberWarning(state));
+  };
+
+  /**
+   * Điều phối trung tâm thí nghiệm Đốt bột nhôm: dựng AlO2State từ
+   * instanceState của đĩa kết tinh (+ tủ hút hiệu dụng), chạy máy trạng
+   * thái alO2Reduce, ghi patch trở lại instanceState, đồng bộ nắp lọ
+   * bột nhôm, cập nhật banner cảnh báo 2 mức + thông báo + âm thanh.
+   * Chặn thao tác khi phản ứng Natri + Clo / Sắt + Clo đang cháy (dùng
+   * chung đèn cồn + kẹp gắp + tủ hút).
+   */
+  const dispatchAlO2Action = (action: AlO2Action) => {
+    const dish = findAlO2Dish();
+    if (!dish) {
+      onNotifyRef.current(
+        '⚗️ Chưa có đĩa kết tinh thủy tinh trên bàn — đặt đĩa kết tinh (OL3D-EQP-CRD-0001) lên bàn trước để bắt đầu thí nghiệm Đốt bột nhôm.',
+        'warning',
+      );
+      return;
+    }
+    if (
+      action.type !== 'reset' &&
+      (isNaClReactionRunning() || isFeClReactionRunning())
+    ) {
+      onNotifyRef.current(
+        '⚠️ Phản ứng Natri + Clo / Sắt + Clo đang chạy — đợi phản ứng xong rồi mới làm thí nghiệm Đốt bột nhôm (dùng chung đèn cồn + kẹp gắp).',
+        'warning',
+      );
+      return;
+    }
+    const state = alO2StateFromInstance(
+      dish.instanceState,
+      effectiveNaClHoodOn(),
+    );
+    const result = alO2Reduce(state, action);
+    const patch = alO2InstancePatchFromState(result.state);
+    onUpdateInstanceStateRef.current?.(dish.instanceId, patch);
+    // Đồng bộ nắp lọ bột nhôm (hoạt hình nắp trượt đọc flag trên lọ).
+    const bottle = findAlO2Bottle();
+    if (
+      bottle &&
+      (action.type === 'open-jar' ||
+        action.type === 'close-jar' ||
+        action.type === 'reset')
+    ) {
+      onUpdateInstanceStateRef.current?.(bottle.instanceId, {
+        alO2JarOpen: result.state.jarOpen,
+      });
+    }
+    // Cảnh báo 2 mức (banner đỏ / bảng vàng) + âm thanh.
+    const danger = activeAlO2RedDanger(result.state);
+    const warning = activeAlO2AmberWarning(result.state);
+    setAlO2Alerts(danger, warning);
+    if (danger) {
+      labSoundEngine.play('danger-alarm', 1);
+    } else if (warning) {
+      labSoundEngine.play('warning-beep', 0.9);
+    } else if (result.ok) {
+      labSoundEngine.play('step-complete', 0.9);
+    }
+    onNotifyRef.current(
+      result.hint ??
+        (result.ok
+          ? '✅ Đã thực hiện thao tác đốt bột nhôm.'
+          : '⚠️ Chưa thực hiện được — xem gợi ý trong bảng điều khiển thí nghiệm.'),
+      danger ? 'error' : warning ? 'warning' : result.ok ? 'success' : 'info',
+    );
+    requestRenderRef.current();
+  };
+
+  /** Có kẹp gắp + muỗng đốt trên bàn để làm thí nghiệm không. */
+  const alO2ToolsReady = () => {
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    return {
+      tongs: archs.has('metal-tongs'),
+      spoon: archs.has('combustion-spoon'),
+    };
+  };
+
+  /** Đặt các dụng cụ còn thiếu (lọ bột + đĩa + giấy + kẹp gắp + muỗng
+   *  đốt + đèn cồn) cạnh đĩa kết tinh. */
+  const ensureAlO2Tools = () => {
+    const dish = findAlO2Dish();
+    // Mốc đặt dụng cụ: đĩa kết tinh / lọ bột / bất kỳ dụng cụ nào đang
+    // có trên bàn (spawn cần một instance mốc để tính vị trí).
+    const anchor =
+      dish ??
+      findAlO2Bottle() ??
+      findAlO2Paper() ??
+      instancesRef.current.find((i) => i.visible) ??
+      null;
+    const nearId = anchor?.instanceId;
+    if (!nearId) {
+      onNotifyRef.current(
+        '⚗️ Bàn thí nghiệm đang trống — mở tủ thiết bị và đặt đĩa kết tinh thủy tinh (OL3D-EQP-CRD-0001) lên bàn để bắt đầu thí nghiệm Đốt bột nhôm.',
+        'warning',
+      );
+      return;
+    }
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    const missing: { assetId: string; label: string }[] = [];
+    if (!archs.has('al-powder-bottle')) {
+      missing.push({ assetId: 'OL3D-EQP-ALP-0001', label: 'lọ bột nhôm' });
+    }
+    if (!archs.has('crystallizing-dish')) {
+      missing.push({
+        assetId: 'OL3D-EQP-CRD-0001',
+        label: 'đĩa kết tinh thủy tinh',
+      });
+    }
+    if (!archs.has('white-paper')) {
+      missing.push({ assetId: 'OL3D-EQP-WHP-0001', label: 'tờ giấy trắng' });
+    }
+    if (!archs.has('metal-tongs')) {
+      missing.push({
+        assetId: 'OL3D-EQP-TON-0001',
+        label: 'kẹp gắp kim loại dài',
+      });
+    }
+    if (!archs.has('combustion-spoon')) {
+      missing.push({ assetId: 'OL3D-EQP-SPOON-0001', label: 'muỗng đốt' });
+    }
+    if (!archs.has('alcohol-burner')) {
+      missing.push({ assetId: 'OL3D-EQP-ALC-0001', label: 'đèn cồn' });
+    }
+    if (missing.length === 0) {
+      onNotifyRef.current(
+        '✅ Đã đủ dụng cụ cho thí nghiệm Đốt bột nhôm trên bàn.',
+        'success',
+      );
+      return;
+    }
+    for (const m of missing) {
+      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId);
+    }
+    onNotifyRef.current(
+      `🧰 Đã đặt thêm ${missing.map((m) => m.label).join(', ')} lên bàn — giờ bật kính + găng rồi tự do làm thí nghiệm (không có danh sách bước).`,
+      'info',
+    );
+  };
+
+  // Đăng ký theo dõi kho cảnh báo Đốt bột nhôm để panel AlO2Controls cập
+  // nhật khi cảnh báo đổi mức (store chỉ emit khi id cảnh báo đổi nên
+  // không gây render liên tục).
+  const [, setAlO2StoreVersion] = useState(0);
+  useEffect(
+    () =>
+      subscribeAlO2Danger(() => {
+        setAlO2StoreVersion((v) => v + 1);
+      }),
+    [],
+  );
+
+  // ===========================================================================
   // BỘ GIẢI MẠCH ĐIỆN 1 CHIỀU (DC CIRCUIT SOLVER ENGINE) & DÂY ĐIỆN 3D BẮP CHUỐI
   // ===========================================================================
 
@@ -8801,6 +9100,32 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           equation: '2Na + 2H₂O → 2NaOH + H₂↑',
           nameVi: 'Natri tác dụng với nước tạo sodium hydroxide và khí hydrogen',
           progress: st.naH2OReactionProgress ?? 0,
+        };
+        if (!best || cand.progress < best.progress) best = cand;
+      }
+      // Phản ứng Đốt bột nhôm (4Al + 3O₂ → 2Al₂O₃): trạng thái sống trên
+      // đĩa kết tinh (trường alO2*) — cháy trong đĩa (không khí mở)
+      // hoặc cháy trong bình O₂ tinh khiết.
+      if (st.alO2Burning && (st.alO2BurnProgress ?? 0) < 0.999) {
+        const cand: ActiveReactionInfo = {
+          key: `${inst.instanceId}::al-o2`,
+          vesselName,
+          equation: '4Al + 3O₂ → 2Al₂O₃',
+          nameVi: 'Bột nhôm cháy trong không khí tạo nhôm oxit',
+          progress: st.alO2BurnProgress ?? 0,
+        };
+        if (!best || cand.progress < best.progress) best = cand;
+      }
+      if (
+        st.alO2FlaskBurning &&
+        (st.alO2FlaskBurnProgress ?? 0) < 0.999
+      ) {
+        const cand: ActiveReactionInfo = {
+          key: `${inst.instanceId}::al-o2-flask`,
+          vesselName,
+          equation: '4Al + 3O₂ → 2Al₂O₃',
+          nameVi: 'Bột nhôm cháy trong oxi tinh khiết tạo nhôm oxit',
+          progress: st.alO2FlaskBurnProgress ?? 0,
         };
         if (!best || cand.progress < best.progress) best = cand;
       }
@@ -11829,6 +12154,49 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 }
               } else if (arch === 'phenolphthalein-bottle') {
                 applyNaH2OPhenolphthaleinState(obj);
+              } else if (arch === 'crystallizing-dish') {
+                // Thí nghiệm Đốt bột nhôm (4Al + 3O₂ → 2Al₂O₃): trạng thái
+                // sống trên chính đĩa này — lửa mồi, đống bột, lửa cháy
+                // + tia lửa trắng, bột trắng Al₂O₃ sau khi cháy.
+                const st = alO2StateFromInstance(
+                  inst.instanceState,
+                  effectiveNaClHoodOn(),
+                );
+                updateAlO2DishVisuals(obj, st);
+                animateAlO2Dish(obj, nowChemSec, st);
+                if (st.burning || st.dishFireLit) needsMoreFrames = true;
+              } else if (arch === 'al-powder-bottle') {
+                // Lọ bột nhôm: nắp trượt sang bên khi mở, thấy bột xám.
+                updateAlO2BottleVisuals(
+                  obj,
+                  Boolean(inst.instanceState.alO2JarOpen),
+                );
+              } else if (arch === 'white-paper') {
+                // Tờ giấy trắng: đống bột nhôm xám theo lượng trên giấy
+                // (trạng thái sống trên đĩa kết tinh).
+                const dish = findAlO2Dish();
+                updateAlO2PaperVisuals(
+                  obj,
+                  dish ? (dish.instanceState.alO2PowderOnPaperG ?? 0) : 0,
+                );
+              } else if (arch === 'o2-flask') {
+                // Bình O₂: nút + kẹp Keck + lửa trong bình + khói trắng
+                // theo trạng thái trên đĩa kết tinh; kẹp Keck sống trên
+                // chính bình này (mặc định đang kẹp).
+                const dish = findAlO2Dish();
+                const st = dish
+                  ? alO2StateFromInstance(
+                      dish.instanceState,
+                      effectiveNaClHoodOn(),
+                    )
+                  : initialAlO2State();
+                updateAlO2FlaskVisuals(
+                  obj,
+                  st,
+                  inst.instanceState.keckClampOn ?? true,
+                );
+                animateAlO2Flask(obj, nowChemSec, st);
+                if (st.flaskBurning) needsMoreFrames = true;
               } else if (arch === 'fume-hood') {
                 if (
                   stepFumeHoodAnimation(
@@ -11844,6 +12212,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             refreshNaClDangerStore();
             refreshFeClDangerStore();
             refreshNaH2ODangerStore();
+            refreshAlO2DangerStore();
           }
 
           // Smooth 60FPS kinematics for Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
@@ -15325,6 +15694,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         | 'chem-cap'
         | 'na-sodium-cap'
         | 'na-flask-stopper'
+        | 'al-jar-cap'
+        | 'o2-flask-stopper'
+        | 'keck-clamp'
         | 'fume-hood-toggle'
         | 'ph-booklet-toggle'
         | 'ph-strip-tear'
@@ -16494,6 +16866,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           | 'chem-cap'
           | 'na-sodium-cap'
           | 'na-flask-stopper'
+          | 'al-jar-cap'
+          | 'o2-flask-stopper'
+          | 'keck-clamp'
           | 'fume-hood-toggle'
           | 'ph-booklet-toggle'
           | 'ph-strip-tear'
@@ -16635,6 +17010,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
           if (curr.userData?.isNaClFlaskStopper) {
             detectedSubAction = 'na-flask-stopper';
+          }
+          // Đốt bột nhôm: bấm nắp lọ bột nhôm để mở/đậy nắp; bấm nút bình
+          // O₂ để mở/đậy bình; bấm kẹp Keck để tháo/lắp kẹp (kẹp dùng
+          // được như thật — Q6 bài P + O₂).
+          if (curr.userData?.isAlO2JarCap) {
+            detectedSubAction = 'al-jar-cap';
+          }
+          if (curr.userData?.isO2FlaskStopper) {
+            detectedSubAction = 'o2-flask-stopper';
+          }
+          if (curr.userData?.isKeckClamp) {
+            detectedSubAction = 'keck-clamp';
           }
           if (curr.userData?.isFumeHoodToggle) {
             detectedSubAction = 'fume-hood-toggle';
@@ -22042,6 +22429,59 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               ? 'close-flask'
               : 'open-flask',
           });
+        } else if (tappedInst && tappedGrab.hitSubAction === 'al-jar-cap') {
+          // Đốt bột nhôm: bấm nắp lọ bột nhôm để mở/đậy nắp — chạy qua
+          // máy trạng thái để cảnh báo "lọ bột mở nắp quá 30 s" bắt đầu
+          // tính từ lúc mở nắp; nếu chưa đặt đĩa kết tinh thì chỉ mở/đậy
+          // nắp như lọ hóa chất thường (không có thí nghiệm nào đang chạy).
+          const dish = findAlO2Dish();
+          if (dish) {
+            dispatchAlO2Action({
+              type: tappedInst.instanceState.alO2JarOpen
+                ? 'close-jar'
+                : 'open-jar',
+              jarOnBench: true,
+            });
+          } else {
+            const nextOpen = !Boolean(tappedInst.instanceState.alO2JarOpen);
+            onUpdateInstanceStateRef.current?.(tappedInst.instanceId, {
+              alO2JarOpen: nextOpen,
+            });
+            labSoundEngine.play('ui-toggle', 0.85);
+            onNotifyRef.current(
+              nextOpen
+                ? '🔓 Đã mở nắp lọ bột nhôm — đậy kín nắp ngay sau khi lấy để bột không gặp ẩm sinh khí H₂.'
+                : '🔒 Đã đậy kín nắp lọ bột nhôm.',
+              'info',
+            );
+            requestRender();
+          }
+        } else if (tappedInst && tappedGrab.hitSubAction === 'o2-flask-stopper') {
+          // Đốt bột nhôm / phosphor đỏ trong O₂: bấm nút bình O₂ để
+          // mở/đậy bình — chạy qua máy trạng thái nên mở khi kẹp Keck
+          // còn kẹp sẽ bị chặn (phải tháo kẹp trước), mở khi đang cháy
+          // trong bình sẽ báo đỏ.
+          const dish = findAlO2Dish();
+          if (dish) {
+            const st = alO2StateFromInstance(
+              dish.instanceState,
+              effectiveNaClHoodOn(),
+            );
+            dispatchAlO2Action({
+              type: st.o2FlaskOpen ? 'close-o2-flask' : 'open-o2-flask',
+              flaskOnBench: true,
+              keckClampOn: alO2KeckClampOn(),
+            });
+          } else {
+            onNotifyRef.current(
+              '⚗️ Đặt đĩa kết tinh thủy tinh lên bàn trước để mở thí nghiệm Đốt bột nhôm trong O₂.',
+              'warning',
+            );
+          }
+        } else if (tappedInst && tappedGrab.hitSubAction === 'keck-clamp') {
+          // Kẹp Keck trên bình O₂: bấm để tháo/lắp — kẹp DÙNG ĐƯỢC như
+          // thật (Q6 bài P + O₂), không phải đồ trang trí.
+          toggleAlO2KeckClamp();
         } else if (tappedInst && tappedGrab.hitSubAction === 'fume-hood-toggle') {
           // Tủ hút thêm từ catalog: bật/tắt quạt + đèn của chính tủ này.
           const nextOn = !Boolean(tappedInst.instanceState.fumeHoodOn);
@@ -25134,6 +25574,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           che nhau.
         */}
         <NaH2ODangerBanner />
+
+        {/*
+          Bảng cảnh báo 2 mức của thí nghiệm Đốt bột nhôm trong không khí
+          (4Al + 3O₂ → 2Al₂O₃): mount không điều kiện ở tầng viewport —
+          hiện bất cứ khi nào có nguy hiểm, không phụ thuộc panel nào
+          đang mở. Đặt lệch khỏi banner Natri + Clo, Sắt + Clo và Natri
+          + Nước để các banner không che nhau.
+        */}
+        <AlO2DangerBanner />
 
         {/*
           Thẻ gợi ý chế độ tự do (§2b.4): thả natri vào nước khi chưa mở
@@ -31300,6 +31749,97 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           }
                           onReset={() =>
                             dispatchNaH2OAction({ type: 'reset' })
+                          }
+                        />
+                      );
+                    })()}
+
+                  {/* Thí nghiệm Đốt bột nhôm trong không khí
+                      (4Al + 3O₂ → 2Al₂O₃): panel TỰ DO — KHÔNG hiện danh
+                      sách bước, KHÔNG khóa bước (Tran chốt 22:51 +07).
+                      Trạng thái sống trên đĩa kết tinh thủy tinh. */}
+                  {(
+                    [
+                      'crystallizing-dish',
+                      'al-powder-bottle',
+                      'white-paper',
+                      'o2-flask',
+                    ] as const
+                  ).includes(
+                    activeAsset.geometry.proceduralArchetype as
+                      | 'crystallizing-dish'
+                      | 'al-powder-bottle'
+                      | 'white-paper'
+                      | 'o2-flask',
+                  ) &&
+                    (() => {
+                      const arch = activeAsset.geometry.proceduralArchetype;
+                      const kind =
+                        arch === 'crystallizing-dish'
+                          ? ('dish' as const)
+                          : arch === 'al-powder-bottle'
+                            ? ('al-bottle' as const)
+                            : arch === 'white-paper'
+                              ? ('paper' as const)
+                              : ('o2-flask' as const);
+                      const tools = alO2ToolsReady();
+                      const dishInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'crystallizing-dish',
+                        ) ?? null;
+                      const bottleInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'al-powder-bottle',
+                        ) ?? null;
+                      const paperInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'white-paper',
+                        ) ?? null;
+                      const o2FlaskInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'o2-flask',
+                        ) ?? null;
+                      const solidBlockInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'solid-cylinder',
+                        ) ?? null;
+                      return (
+                        <AlO2Controls
+                          instance={activeInstance}
+                          kind={kind}
+                          toolTitle={activeAsset.name.vi}
+                          dishInstance={dishInstance}
+                          bottleInstance={bottleInstance}
+                          paperInstance={paperInstance}
+                          o2FlaskInstance={o2FlaskInstance}
+                          hoodOn={effectiveNaClHoodOn()}
+                          litLampOnBench={hasLitAlcoholLamp()}
+                          tongsReady={tools.tongs}
+                          spoonReady={tools.spoon}
+                          solidBlockOnBench={solidBlockInstance !== null}
+                          keckClampOn={alO2KeckClampOn()}
+                          onAction={dispatchAlO2Action}
+                          onToggleHood={toggleNaClDefaultHood}
+                          onToggleKeckClamp={toggleAlO2KeckClamp}
+                          onEnsureTools={ensureAlO2Tools}
+                          onSpawnEquipment={(assetId) =>
+                            onNaClSpawnEquipmentRef.current?.(
+                              assetId,
+                              activeInstance.instanceId,
+                            )
+                          }
+                          onReset={() =>
+                            dispatchAlO2Action({ type: 'reset' })
                           }
                         />
                       );

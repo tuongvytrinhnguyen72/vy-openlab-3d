@@ -11389,6 +11389,338 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "license": "CC BY-NC-SA 4.0",
       "redistributionAllowed": true
     }
+  },
+  {
+    "assetId": "OL3D-EQP-ALP-0001",
+    "slug": "lo-bot-nhom-liberty-a01060",
+    "name": {
+      "vi": "Lọ bột nhôm · Al (Liberty Scientific A01060, 100 g)",
+      "en": "Aluminum Powder Bottle · Al (Liberty Scientific A01060, 100 g)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "plastic",
+    "tags": ["bot-nhom", "aluminum-powder", "al", "kim-loai", "chat-ran", "hoa-chat", "dot-chay"],
+    "summary": "Lọ nhựa trắng đục nắp vặn đen chứa 100 g bột nhôm mịn -325 mesh, màu xám bạc (nhãn trắng \"Aluminum — Powder, -325 mesh, Silver Bright, A.W. 26.98\", dải đỏ \"FLAMMABLE SOLID\") — làm theo mẫu Liberty Scientific A01060 (Tran chốt 18:08 +07 03/12/2026). Nhấp nắp để mở, dùng thìa inox múc bột đổ thành đống nhỏ lên tờ giấy trắng rồi dùng kẹp gắp kim loại dài rắc từng nhúm vào lửa trong đĩa kết tinh thủy tinh. Dùng cho thí nghiệm 4Al + 3O₂ → 2Al₂O₃ (SGK Hóa 9 Bài 18 + Hóa 12 Bài 27).",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Bài 18: Tính chất chung của kim loại — Bột nhôm cháy trong không khí (SGK Hóa 9 Bài 18 + Hóa 12 Bài 27: ngọn lửa sáng chói, tỏa nhiều nhiệt)",
+      "standardFunction": "Cung cấp bột nhôm mịn để đốt cháy trong không khí (ngọn lửa vàng cam sáng chói, gốc hơi xanh, tia lửa trắng bắn tung) và trong bình O₂ tinh khiết (cháy sáng chói hơn hẳn). Lượng dùng: ô nhập số tự do, mặc định 0,5 g, nút chọn nhanh 2 g, chặn đỏ ≥ 5 g.",
+      "usageGuidelines": "Bật kính bảo hộ + găng tay và tủ hút trước. Mở nắp lọ, dùng thìa inox múc bột đổ lên tờ giấy trắng, đậy kín nắp ngay sau khi lấy. Dùng kẹp gắp kim loại dài rắc từng nhúm bột (0,1 g) vào lửa trong đĩa. Không cầm trực tiếp bột bằng tay, không thổi bột.",
+      "safetyNote": "Bột nhôm mịn DỄ CHÁY (FLAMMABLE SOLID), phân tán trong không khí tạo hỗn hợp nổ — không thổi bột, không để gần lửa khi lọ đang mở; để hở gặp ẩm sinh khí H₂. Đậy kín lọ ngay sau khi dùng. Thí nghiệm thật CHỈ giáo viên được làm demo; chữa cháy bột nhôm thật dùng cát khô / bột chữa cháy Class D, TUYỆT ĐỐI không dùng nước, CO₂ hay bọt."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/al-powder-bottle@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "al-powder-bottle",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.07, "height": 0.13, "depth": 0.07 },
+      "dimensions": {
+        "height": { "value": 130, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 70, "unit": "mm", "status": "verified" },
+        "depth": { "value": 70, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 900,
+      "materialCount": 4,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Lọ nhựa trắng đục chứa 100 g bột nhôm mịn" },
+        { "nodeName": "cap", "role": "handle", "description": "Nắp vặn đen (nhấp để mở/đậy)" },
+        { "nodeName": "label", "role": "body", "description": "Nhãn Aluminum — Powder, -325 mesh + dải đỏ FLAMMABLE SOLID" },
+        { "nodeName": "powder_surface", "role": "body", "description": "Bề mặt bột nhôm xám bạc trong lọ" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Bột nhôm -325 mesh (Al ≥ 99%, xám bạc)", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Liberty Scientific A01060 Aluminum Powder, 100 g"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-04",
+      "updatedAt": "2026-12-04",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-CRD-0001",
+    "slug": "dia-ket-tinh-thuy-tinh-1000ml",
+    "name": {
+      "vi": "Đĩa kết tinh thủy tinh borosilicate 1000 mL (có mỏ rót)",
+      "en": "Borosilicate Glass Crystallizing Dish 1000 mL (with Spout)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "borosilicate-glass",
+    "tags": ["dia-ket-tinh", "crystallizing-dish", "dia-thuy-tinh", "hoa-chat", "dot-chay", "bot-nhom"],
+    "summary": "Đĩa thủy tinh borosilicate trong suốt, thành cao, đáy phẳng dày, có mỏ rót, Ø ~190 mm × cao ~100 mm, dung tích 1000 mL — làm theo mẫu đĩa kết tinh thủy tinh borosilicate trên eBay 318039796937 (Tran chốt 18:08 +07 03/12/2026). Đĩa là nơi đốt bột nhôm: đốt lửa trong đĩa bằng đèn cồn rồi dùng kẹp gắp rắc từng nhúm bột vào lửa; sau khi cháy xong đĩa còn bột trắng Al₂O₃, đĩa rất nóng — đợi nguội hẳn (4 s) mới được chạm vào hay dọn dẹp.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Bài 18: Tính chất chung của kim loại — Bột nhôm cháy trong không khí (đĩa là dụng cụ chứa lửa và sản phẩm Al₂O₃)",
+      "standardFunction": "Chứa ngọn lửa mồi (đốt bằng đèn cồn) và bột nhôm đang cháy; giữ sản phẩm bột trắng Al₂O₃ sau khi cháy. Thủy tinh borosilicate chịu nhiệt, chịu sốc nhiệt tốt hơn thủy tinh thường.",
+      "usageGuidelines": "Đặt đĩa lên mặt bàn, đốt lửa trong đĩa bằng đèn cồn rồi rắc từng nhúm bột nhôm vào lửa. Sau khi cháy xong, đĩa còn nóng — đợi đèn báo \"Đã nguội\" (4 s) rồi mới chạm vào hay dọn dẹp. Không đổ nước lên đĩa đang nóng (sốc nhiệt nứt vỡ).",
+      "safetyNote": "Đĩa thủy tinh nóng trông vẫn trong suốt như lúc nguội nên rất dễ chủ quan — chạm vào đĩa vừa cháy xong gây bỏng nặng. Lượng bột ≥ 5 g bị chặn đỏ (lửa bùng mạnh, đĩa có thể nứt vỡ do sốc nhiệt)."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/crystallizing-dish@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "crystallizing-dish",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.19, "height": 0.1, "depth": 0.19 },
+      "dimensions": {
+        "height": { "value": 100, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 190, "unit": "mm", "status": "verified" },
+        "depth": { "value": 190, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 1100,
+      "materialCount": 3,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Đĩa kết tinh thủy tinh borosilicate 1000 mL" },
+        { "nodeName": "spout", "role": "body", "description": "Mỏ rót trên vành đĩa" },
+        { "nodeName": "dish_fire", "role": "body", "description": "Ngọn lửa trong đĩa (đốt bằng đèn cồn)" },
+        { "nodeName": "powder_pile", "role": "body", "description": "Bột nhôm đã rắc vào đĩa (chưa cháy)" },
+        { "nodeName": "al2o3_powder", "role": "body", "description": "Bột trắng Al₂O₃ còn lại sau khi cháy" },
+        { "nodeName": "burn_flame", "role": "body", "description": "Ngọn lửa vàng cam + tia lửa trắng khi bột nhôm đang cháy" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Thủy tinh borosilicate 3.3 (chịu nhiệt)", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Đĩa kết tinh thủy tinh borosilicate 1000 mL (eBay 318039796937)"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-04",
+      "updatedAt": "2026-12-04",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-WHP-0001",
+    "slug": "to-giay-trang-a4",
+    "name": {
+      "vi": "Tờ giấy trắng A4",
+      "en": "White Paper Sheet A4"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L2",
+    "materialCategory": "paper",
+    "tags": ["giay-trang", "white-paper", "a4", "hoa-chat", "dot-chay", "bot-nhom"],
+    "summary": "Tờ giấy trắng A4 (297 × 210 mm) — món RIÊNG trong danh mục (Tran chốt 22:51 +07 03/12/2026, ngược đề xuất gộp vào lọ bột nhôm). Dùng làm mặt nền để đổ bột nhôm thành đống nhỏ rồi dùng kẹp gắp gắp từng nhúm thả vào lửa (đúng thao tác trong video: bột nhôm xám trên nền giấy trắng). Giấy trắng cũng dùng lại cho mọi thao tác cần mặt nền sạch (đựng bột, hứng mẫu rơi, ghi chú).",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Bài 18: Tính chất chung của kim loại — Bột nhôm cháy trong không khí (bột nhôm trên tờ giấy trắng trong video)",
+      "standardFunction": "Mặt nền trắng để đổ bột nhôm thành đống nhỏ, dễ nhìn lượng bột xám và gắp từng nhúm bằng kẹp gắp.",
+      "usageGuidelines": "Đặt tờ giấy trắng lên mặt bàn rồi múc bột nhôm từ lọ đổ thành đống nhỏ lên giấy. Giấy trắng là vật dễ cháy — để xa ngọn lửa trong đĩa, không đặt giấy sát đĩa đang cháy.",
+      "safetyNote": "Giấy trắng dễ cháy — không để giấy sát đĩa lửa đang cháy. Bột đổ vương ra giấy/bàn không thu lại được (coi như hao hụt)."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/white-paper@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "white-paper",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.297, "height": 0.002, "depth": 0.21 },
+      "dimensions": {
+        "height": { "value": 0.1, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 297, "unit": "mm", "status": "verified" },
+        "depth": { "value": 210, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 50,
+      "materialCount": 1,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Tờ giấy trắng A4 nằm trên mặt bàn" },
+        { "nodeName": "powder_pile", "role": "body", "description": "Đống bột nhôm xám trên giấy trắng" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Giấy trắng A4 80 gsm", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Giấy A4 297 × 210 mm"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-04",
+      "updatedAt": "2026-12-04",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-O2F-0001",
+    "slug": "binh-cau-khi-oxy-250ml",
+    "name": {
+      "vi": "Bình cầu chứa khí oxy O₂ 250 mL (nạp sẵn)",
+      "en": "Round-Bottom Flask of Oxygen Gas O₂ 250 mL (Pre-filled)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "borosilicate-glass",
+    "tags": ["binh-oxy", "oxygen-flask", "o2", "khi-oxy", "hoa-chat", "dot-chay", "phosphor", "bot-nhom"],
+    "summary": "Bình cầu thủy tinh borosilicate 250 mL nạp sẵn khí O₂ tinh khiết, ngoại hình GIỐNG HỆT bình khí Cl₂ Tran gửi (nhãn trắng nhỏ dán ôm sát cổ bình ghi \"O₂\", nút thủy tinh mài hình giọt nước, vạch chia 100–250 mL ôm sát thân) — chỉ khác khí bên trong là O₂ KHÔNG MÀU thay vì Cl₂ vàng lục (Tran chốt Q1 bài P 06:05 +07 04/12/2026). Dùng chung cho 2 thí nghiệm: đốt bột nhôm trong O₂ tinh khiết và đốt phosphor đỏ trong O₂ tinh khiết. Trên cổ bình có kẹp Keck màu đỏ (node trên bình, không phải món riêng — Tran chốt Q6 bài P) kẹp chặt nút bình; bấm vào kẹp để tháo/lắp (kẹp phải DÙNG ĐƯỢC như thật, không phải đồ trang trí).",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Bài 18: Tính chất chung của kim loại — Đốt bột nhôm / phosphor đỏ trong oxi tinh khiết (so sánh với đốt trong không khí)",
+      "standardFunction": "Chứa 250 mL khí O₂ tinh khiết để đốt bột nhôm (điểm vừa đủ 0,36 g Al; O₂ là chất hết) và phosphor đỏ (điểm vừa đủ 0,25 g P). Trong O₂ tinh khiết, bột nhôm cháy sáng chói hơn hẳn trong không khí.",
+      "usageGuidelines": "Đặt bình O₂ lên bàn, mở nút bình (bấm kẹp Keck để tháo kẹp trước), châm lửa cho bột trên muỗng đốt rồi đưa NHANH muỗng vào bình, đậy nút lại ngay. Sau khi cháy xong đợi bình nguội hẳn rồi mới mở nút. Nạp lại khí bằng nút \"Nạp lại khí\" khi bình đã hết O₂.",
+      "safetyNote": "O₂ tinh khiết làm vật liệu cháy mạnh hơn nhiều so với không khí — không đưa vật dễ cháy vào bình O₂. Đốt phosphor đỏ trong O₂ cho khói trắng P₂O₅ dày đặc, kích ứng đường hô hấp — bật tủ hút trước khi đốt."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/o2-flask@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "o2-flask",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.085, "height": 0.16, "depth": 0.085 },
+      "dimensions": {
+        "height": { "value": 160, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 85, "unit": "mm", "status": "verified" },
+        "depth": { "value": 85, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 1400,
+      "materialCount": 5,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Bình cầu thủy tinh 250 mL chứa khí O₂ không màu" },
+        { "nodeName": "label", "role": "body", "description": "Nhãn trắng nhỏ dán ôm sát cổ bình, ghi O₂" },
+        { "nodeName": "stopper", "role": "handle", "description": "Nút thủy tinh mài hình giọt nước (mặc định đậy kín)" },
+        { "nodeName": "keck_clamp", "role": "connector", "description": "Kẹp Keck nhựa màu đỏ kẹp chặt nút bình (bấm để tháo/lắp — dùng được như thật)" },
+        { "nodeName": "graduations", "role": "body", "description": "Vạch chia 100–250 mL ôm sát thân bình" },
+        { "nodeName": "o2_gas", "role": "body", "description": "Khí O₂ không màu trong bình (250 mL)" },
+        { "nodeName": "burn_flame", "role": "body", "description": "Ngọn lửa sáng chói khi bột nhôm / phosphor đỏ cháy trong bình O₂" },
+        { "nodeName": "smoke", "role": "body", "description": "Khói trắng P₂O₅ / bột trắng Al₂O₃ sau khi cháy trong bình" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Thủy tinh borosilicate 3.3 + khí O₂ tinh khiết (250 mL, ~1 atm)", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Bình cầu 250 mL nạp sẵn O₂ (theo mẫu bình Cl₂ Tran gửi)"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-04",
+      "updatedAt": "2026-12-04",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
   }
 ];
 

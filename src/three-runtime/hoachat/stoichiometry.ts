@@ -489,6 +489,25 @@ export const STOICH_REACTIONS: Record<string, StoichReactionDef> = {
     noteVi:
       'pH tính từ nồng độ NaOH tạo thành (base mạnh, pH = 14 + log[OH⁻]) — không dùng phAtEquivalence cố định vì pH phụ thuộc lượng Na và thể tích nước. OH⁻ đến từ sản phẩm NaOH (qua baseProduct), KHÔNG phải từ chất dư. Nước nhập bằng mL, đổi ra mol bằng nồng độ nước tinh khiết 55,56 M (1000/18). Trong chậu 500 mL, nước LUÔN dư, Na LUÔN hết — điểm vừa đủ 0,39 mL nước / 0,5 g Na chỉ đạt được trên giấy lọc thấm nước (SGK).',
   },
+  'al-o2': {
+    id: 'al-o2',
+    equation: '4Al + 3O₂ → 2Al₂O₃',
+    nameVi: 'Bột nhôm cháy trong không khí tạo nhôm oxit',
+    reactants: [
+      S('al', 'Al', 27, 4, 'solid', {
+        inputLabel: 'Bột nhôm (lọ Liberty Scientific A01060, nhập số gam rồi nhấn OK)',
+      }),
+      S('o2', 'O₂', 32, 3, 'gas', {
+        inputLabel: 'Khí oxi (không khí mở hoặc bình cầu O₂ 250 mL)',
+      }),
+    ],
+    products: [S('al2o3', 'Al₂O₃', 102, 2, 'solid')],
+    kind: 'reaction',
+    phMode: 'none-dry',
+    phAtEquivalence: null,
+    noteVi:
+      'Bột nhôm cháy với ngọn lửa vàng cam sáng chói, gốc hơi xanh, tia lửa trắng bắn tung (SGK Hóa 9 Bài 18 + Hóa 12 Bài 27, CHỈ định tính — không quy định số gam). Khối nhôm đặc không cháy (màng Al₂O₃ bảo vệ) — chỉ bột nhôm mịn mới cháy. ΔH = −3351,4 kJ/phản ứng (2 mol Al₂O₃; ΔH_f Al₂O₃ = −1675,7 kJ/mol) → 0,5 g Al cháy hết cho 0,94 g Al₂O₃ và tỏa 15,5 kJ; 2 g → 3,78 g Al₂O₃, 62,1 kJ. Trong không khí mở O₂ dư vô hạn nên Al luôn là chất hết; trong bình O₂ 250 mL, O₂ là chất hết — điểm vừa đủ 0,36 g Al. R17 (đợt đốt cháy Al + P, AL-O2-SPEC.md).',
+  },
 };
 
 /** pH ước tính (PTN) của dung dịch sau khi hòa tan sản phẩm phản ứng khí. */

@@ -220,7 +220,12 @@ export type ProceduralArchetype =
   // Thí nghiệm Natri + Nước (2Na + 2H₂O → 2NaOH + H₂↑).
   | 'glass-basin'
   | 'petri-dish'
-  | 'phenolphthalein-bottle';
+  | 'phenolphthalein-bottle'
+  | 'al-powder-bottle'
+  | 'crystallizing-dish'
+  | 'white-paper'
+  | 'o2-flask'
+  | 'red-phosphorus-bottle';
 
 export interface QuantityValue {
   value: number;
@@ -879,6 +884,51 @@ export interface SceneInstance {
     naH2OOxideNotRemovedAttempt?: boolean;
     /** Nhật ký sự kiện (học tập / xem lại sau). */
     naH2OEventLog?: string[];
+    /* --- Đốt bột nhôm trong không khí (R17) — alO2Engine.ts --- */
+    alO2PpeOn?: boolean;
+    alO2JarOpen?: boolean;
+    alO2JarOpenSec?: number;
+    alO2AmountInputG?: number;
+    alO2PowderOnPaperG?: number;
+    alO2PowderInDishG?: number;
+    alO2PowderOnSpoonG?: number;
+    alO2SpilledG?: number;
+    alO2DishFireLit?: boolean;
+    alO2DishHot?: boolean;
+    alO2DishTempC?: number;
+    alO2Burning?: boolean;
+    alO2BurnRemainingG?: number;
+    alO2BurnEpisodeTotalG?: number;
+    alO2BurnProgress?: number;
+    alO2BurnDone?: boolean;
+    alO2CoolSec?: number;
+    alO2Cooled?: boolean;
+    alO2TotalBurnedG?: number;
+    alO2Al2o3MassG?: number;
+    alO2HeatKJ?: number;
+    alO2LastLimitingId?: string | null;
+    alO2O2FlaskOnBench?: boolean;
+    alO2O2FlaskOpen?: boolean;
+    alO2O2RemainingMl?: number;
+    alO2SpoonIgnited?: boolean;
+    alO2FlaskBurning?: boolean;
+    alO2FlaskBurnProgress?: number;
+    alO2FlaskBurnDone?: boolean;
+    alO2FlaskCoolSec?: number;
+    alO2FlaskCooled?: boolean;
+    alO2FlaskAl2o3MassG?: number;
+    alO2FlaskHeatKJ?: number;
+    alO2SpoonAlRemainingG?: number;
+    alO2DustBlown?: boolean;
+    alO2WaterOnFire?: boolean;
+    alO2TouchedHot?: boolean;
+    alO2AmountBlocked?: boolean;
+    alO2FlammablesNear?: boolean;
+    alO2BareHandScoop?: boolean;
+    alO2SolidBlockAttempt?: boolean;
+    alO2CleanedUp?: boolean;
+    /** Kẹp Keck trên bình O₂ (đỏ) đang kẹp chặt nút bình — node trên bình O₂, không phải món riêng (Q6 bài P + O₂). */
+    keckClampOn?: boolean;
     // Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
     filterColor?: 'none' | 'red' | 'green' | 'blue' | 'yellow' | 'cyan' | 'magenta';
     filterPosition?: 'after-prism' | 'before-prism';

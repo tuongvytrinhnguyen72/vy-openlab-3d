@@ -93,6 +93,12 @@ import {
   buildWashBottleModel,
 } from './FeCl3D';
 import {
+  buildAlPowderBottleModel,
+  buildCrystallizingDishModel,
+  buildO2FlaskModel,
+  buildWhitePaperModel,
+} from './AlO2-3D';
+import {
   buildGlassBasinModel,
   buildPetriDishModel,
   buildPhenolphthaleinBottleModel,
@@ -4241,6 +4247,33 @@ export function buildProceduralEquipmentGroup(
     case 'wash-bottle': {
       addContactShadow(root, 0.035, 0.09);
       root.add(buildWashBottleModel());
+      break;
+    }
+
+    // Thí nghiệm Đốt bột nhôm trong không khí (4Al + 3O₂ → 2Al₂O₃):
+    // lọ bột nhôm Liberty A01060, đĩa kết tinh thủy tinh 1000 mL,
+    // tờ giấy trắng A4, bình cầu O₂ 250 mL (dùng chung với bài P + O₂).
+    // Kẹp Keck đỏ là node trên bình O₂ (không phải món riêng).
+    case 'al-powder-bottle': {
+      addContactShadow(root, 0.04, 0.04);
+      root.add(buildAlPowderBottleModel());
+      break;
+    }
+
+    case 'crystallizing-dish': {
+      addContactShadow(root, 0.1, 0.05);
+      root.add(buildCrystallizingDishModel());
+      break;
+    }
+
+    case 'white-paper': {
+      root.add(buildWhitePaperModel());
+      break;
+    }
+
+    case 'o2-flask': {
+      addContactShadow(root, 0.05, 0.05);
+      root.add(buildO2FlaskModel());
       break;
     }
 
