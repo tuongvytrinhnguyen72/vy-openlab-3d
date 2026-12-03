@@ -1,5 +1,20 @@
 import * as THREE from 'three';
 import { SceneInstance } from '../domain/types';
+import {
+  FilingMagnetPose,
+  MagnetSettleTracker,
+  applyTapJitter311,
+  computeFilingField,
+  createMagnetSettleTracker,
+  randomFilingParams,
+  resetMagnetSettleTracker,
+  stepFiling311,
+  updateMagnetSettleTracker,
+  F311_SHEET_DEPTH,
+  F311_SHEET_MARGIN,
+  F311_SHEET_TOP_Y,
+  F311_SHEET_WIDTH,
+} from './magneticFilings311/filings311Engine';
 
 /**
  * OPENLAB 3D — BỘ DỤNG CỤ TỪ PHỔ & NAM CHÂM THẲNG 3D (TÁCH RIÊNG 2 THIẾT BỊ)
@@ -238,18 +253,12 @@ export const magneticFoleyAudio = new MagneticFoleyAudio();
 // 2. MAGNETIC DIPOLE & IRON FILING PHYSICS ENGINE (Exact math + 360° yaw support)
 // ============================================================================
 
-const POLE_GRID_OFFSETS: Array<[number, number]> = [
-  [-0.36, -0.48],
-  [-0.36, 0.0],
-  [-0.36, 0.48],
-  [0.0, -0.48],
-  [0.0, 0.0],
-  [0.0, 0.48],
-  [0.36, -0.48],
-  [0.36, 0.0],
-  [0.36, 0.48],
-];
-
+/**
+ * Đợt 3.11 — Mô hình từ trường lưỡng cực NGUỒN CHÂN LÝ DUY NHẤT nằm trong
+ * filings311Engine.ts (computeFilingField). Hai hàm dưới đây chỉ là wrapper
+ * THREE giữ nguyên chữ ký cũ cho đường sức từ + kim nam châm thử.
+ * northAngle: S-N → N ở +X (0 rad); N-S → N ở −X (π rad).
+ */
 export function computeBField3DAtMagnetPos(
   x: number,
   y: number,
@@ -261,51 +270,22 @@ export function computeBField3DAtMagnetPos(
   strengthMultiplier: number,
   out: THREE.Vector3,
 ): THREE.Vector3 {
-  const sign = polarity === 'S-N' ? 1 : -1;
-  const poleX = MAGNET_LENGTH * 0.44;
-  const northX = magX + sign * poleX;
-  const southX = magX - sign * poleX;
-
-  let bx = 0;
-  let by = 0;
-  let bz = 0;
-
-  const softeningSq = 0.36;
-
-  for (let i = 0; i < POLE_GRID_OFFSETS.length; i++) {
-    const [oy, oz] = POLE_GRID_OFFSETS[i];
-    const py = magCenterY + oy;
-    const pz = magZ + oz;
-
-    const dxN = x - northX;
-    const dyN = y - py;
-    const dzN = z - pz;
-    const rSqN = dxN * dxN + dyN * dyN + dzN * dzN + softeningSq;
-    const invR3N = 1.0 / (rSqN * Math.sqrt(rSqN));
-
-    bx += dxN * invR3N;
-    by += dyN * invR3N;
-    bz += dzN * invR3N;
-
-    const dxS = x - southX;
-    const dyS = y - py;
-    const dzS = z - pz;
-    const rSqS = dxS * dxS + dyS * dyS + dzS * dzS + softeningSq;
-    const invR3S = 1.0 / (rSqS * Math.sqrt(rSqS));
-
-    bx -= dxS * invR3S;
-    by -= dyS * invR3S;
-    bz -= dzS * invR3S;
-  }
-
-  const scale = 18.0 * strengthMultiplier;
-  out.set(bx * scale, by * scale, bz * scale);
+  const pose: FilingMagnetPose = {
+    cx: magX,
+    cz: magZ,
+    centerY: magCenterY,
+    northAngle: polarity === 'S-N' ? 0 : Math.PI,
+    strength: strengthMultiplier,
+  };
+  const f = computeFilingField(x, y, z, pose);
+  out.set(f.bx, f.by, f.bz);
   return out;
 }
 
 /**
  * Computes B(x,y,z) for a bar magnet centered at (magX, magCenterY, magZ)
  * oriented at Three.js Y-rotation `magRotY` (where +X points toward N pole).
+ * Local +X maps to world (cos rotY, −sin rotY) → northAngle = −rotY.
  */
 function computeBField3DRotated(
   x: number,
@@ -319,29 +299,15 @@ function computeBField3DRotated(
   strengthMultiplier: number,
   out: THREE.Vector3,
 ): THREE.Vector3 {
-  const dx = x - magX;
-  const dz = z - magZ;
-  // Transform query point into magnet-local frame (rotate by -rotY)
-  const lx = dx * cosRotY - dz * sinRotY;
-  const lz = dx * sinRotY + dz * cosRotY;
-
-  computeBField3DAtMagnetPos(
-    lx,
-    y,
-    lz,
-    0,
-    magCenterY,
-    0,
-    'S-N',
-    strengthMultiplier,
-    out,
-  );
-
-  // Rotate B vector back to sheet-local frame (rotate by +rotY)
-  const bxLocal = out.x;
-  const bzLocal = out.z;
-  out.x = bxLocal * cosRotY + bzLocal * sinRotY;
-  out.z = -bxLocal * sinRotY + bzLocal * cosRotY;
+  const pose: FilingMagnetPose = {
+    cx: magX,
+    cz: magZ,
+    centerY: magCenterY,
+    northAngle: Math.atan2(-sinRotY, cosRotY),
+    strength: strengthMultiplier,
+  };
+  const f = computeFilingField(x, y, z, pose);
+  out.set(f.bx, f.by, f.bz);
   return out;
 }
 
@@ -366,16 +332,24 @@ export function computeBField3D(
   );
 }
 
+/**
+ * Đợt 3.11 — Dataset mạt sắt KHÔNG còn điểm đích sắp xếp sẵn.
+ * Mỗi hạt chỉ có: vị trí rắc ngẫu nhiên ban đầu (init), vị trí/góc hiện tại
+ * (curr), và tham số riêng (tốc độ xoay, rung, lệch góc cuối, bán kính bám,
+ * tốc độ trượt). Hình từ phổ hình thành ĐỘNG từ trường tại vị trí từng hạt
+ * (xem filings311Engine.stepFiling311), không phải từ điểm đích vẽ sẵn.
+ */
 interface FilingDataset {
   count: number;
   initX: Float32Array;
   initZ: Float32Array;
   initAngle: Float32Array;
-  relTargetX: Float32Array;
-  relTargetY: Float32Array;
-  relTargetZ: Float32Array;
-  clingFactor: Float32Array;
-  moveSpeed: Float32Array;
+  rotRateNorm: Float32Array;
+  wobblePhase: Float32Array;
+  wobbleAmp: Float32Array;
+  alignJitter: Float32Array;
+  captureRadius: Float32Array;
+  slideSpeed: Float32Array;
   currX: Float32Array;
   currY: Float32Array;
   currZ: Float32Array;
@@ -384,7 +358,6 @@ interface FilingDataset {
   scaleLength: Float32Array;
   scaleThickness: Float32Array;
   colorShade: Float32Array;
-  fieldStrengthNorm: Float32Array;
 }
 
 function mulberry32(seed: number) {
@@ -396,10 +369,19 @@ function mulberry32(seed: number) {
   };
 }
 
+/**
+ * Đợt 3.11 — Tạo dataset mạt sắt CHỈ bằng rắc ngẫu nhiên đều trên tấm.
+ * ĐÃ XÓA: mọi điểm bám cực sắp sẵn + mọi đường sức (streamline) truy vết
+ * sẵn + lấy mẫu có trọng số theo đường cong. Hình từ phổ KHÔNG còn được
+ * "vẽ sẵn" ở đây — nó tự hình thành khi nam châm đặt yên (engine tính
+ * trường tại từng hạt rồi cho hạt trượt/xoay theo).
+ * polarity/strengthMultiplier giữ lại trong chữ ký để khỏi đổi call-site,
+ * nhưng không còn ảnh hưởng tới vị trí rắc ban đầu.
+ */
 function createFilingDataset(
   count: number,
-  polarity: MagnetPolarity,
-  strengthMultiplier: number,
+  _polarity: MagnetPolarity,
+  _strengthMultiplier: number,
   seed = 1902,
 ): FilingDataset {
   const rand = mulberry32(seed);
@@ -408,11 +390,12 @@ function createFilingDataset(
   const initZ = new Float32Array(count);
   const initAngle = new Float32Array(count);
 
-  const relTargetX = new Float32Array(count);
-  const relTargetY = new Float32Array(count);
-  const relTargetZ = new Float32Array(count);
-  const clingFactor = new Float32Array(count);
-  const moveSpeed = new Float32Array(count);
+  const rotRateNorm = new Float32Array(count);
+  const wobblePhase = new Float32Array(count);
+  const wobbleAmp = new Float32Array(count);
+  const alignJitter = new Float32Array(count);
+  const captureRadius = new Float32Array(count);
+  const slideSpeed = new Float32Array(count);
 
   const currX = new Float32Array(count);
   const currY = new Float32Array(count);
@@ -423,170 +406,13 @@ function createFilingDataset(
   const scaleLength = new Float32Array(count);
   const scaleThickness = new Float32Array(count);
   const colorShade = new Float32Array(count);
-  const fieldStrengthNorm = new Float32Array(count);
 
   const halfW = SHEET_WIDTH * 0.46;
   const halfD = SHEET_DEPTH * 0.45;
 
-  const streamlinePoints: Array<{
-    x: number;
-    y: number;
-    z: number;
-    bMag: number;
-    clingsToPole: number;
-  }> = [];
-
-  const poleX = MAGNET_LENGTH * 0.45;
-  const vec = new THREE.Vector3();
-
-  // A. Filings that cling directly onto the 3D S and N pole ends & bottom edges of the magnet
-  for (const poleSign of [-1, 1]) {
-    const px = poleSign * poleX;
-    for (let k = 0; k < 420; k++) {
-      const angle = rand() * Math.PI * 2;
-      const r = 0.15 + Math.pow(rand(), 1.5) * 1.45;
-      const cx = px + Math.cos(angle) * r * 1.15;
-      const cz = Math.sin(angle) * r * 0.95;
-
-      const distToPoleFace = Math.max(0, r - 0.35);
-      const climbY =
-        distToPoleFace < 0.75
-          ? SHEET_TOP_Y +
-            0.02 +
-            Math.pow(1 - distToPoleFace / 0.75, 1.4) *
-              (MAGNET_HEIGHT * 0.72) *
-              rand()
-          : SHEET_TOP_Y + 0.018;
-
-      computeBField3D(cx, climbY, cz, polarity, strengthMultiplier, vec);
-      streamlinePoints.push({
-        x: cx,
-        y: climbY,
-        z: cz,
-        bMag: vec.length(),
-        clingsToPole: distToPoleFace < 0.85 ? 1.0 : 0.75,
-      });
-    }
-  }
-
-  // B. Curved magnetic field streamlines connecting N and S poles around the magnet on the sheet
-  const numLoopAngles = 56;
-  for (let aIdx = 0; aIdx < numLoopAngles; aIdx++) {
-    const frac = (aIdx + 0.5) / numLoopAngles;
-    const theta = frac * Math.PI * 2;
-    const startX = poleX + Math.cos(theta) * 0.62;
-    const startZ = Math.sin(theta) * 0.62;
-
-    for (const dir of [1, -1]) {
-      let cx = dir === 1 ? startX : -startX;
-      let cz = startZ;
-      const stepSize = 0.14;
-      const maxSteps = 175;
-
-      for (let s = 0; s < maxSteps; s++) {
-        if (Math.abs(cx) > halfW || Math.abs(cz) > halfD) break;
-
-        const insideMagnetBox =
-          Math.abs(cx) < MAGNET_LENGTH * 0.42 &&
-          Math.abs(cz) < MAGNET_WIDTH * 0.48;
-
-        computeBField3D(cx, SHEET_TOP_Y, cz, polarity, strengthMultiplier, vec);
-        const bHoriz = Math.hypot(vec.x, vec.z);
-        if (bHoriz < 1e-4) break;
-
-        if (!insideMagnetBox) {
-          const distPole = Math.min(
-            Math.hypot(cx - poleX, cz),
-            Math.hypot(cx + poleX, cz),
-          );
-          const cling = THREE.MathUtils.clamp(1.0 - distPole / 3.5, 0.25, 0.95);
-          const climb =
-            distPole < 0.85
-              ? SHEET_TOP_Y + 0.02 + (1 - distPole / 0.85) * 0.45 * rand()
-              : SHEET_TOP_Y + 0.018;
-
-          streamlinePoints.push({
-            x: cx,
-            y: climb,
-            z: cz,
-            bMag: vec.length(),
-            clingsToPole: cling,
-          });
-        }
-
-        const nx = (vec.x / bHoriz) * dir;
-        const nz = (vec.z / bHoriz) * dir;
-        cx += nx * stepSize;
-        cz += nz * stepSize;
-
-        const distOtherPole = Math.hypot(cx - -dir * poleX, cz);
-        if (distOtherPole < 0.52 && s > 6) break;
-      }
-    }
-  }
-
-  const weights = new Float32Array(streamlinePoints.length);
-  let totalWeight = 0;
-  for (let i = 0; i < streamlinePoints.length; i++) {
-    const pt = streamlinePoints[i];
-    const w = 0.4 + Math.min(5.2, Math.pow(pt.bMag * 0.14, 0.78));
-    totalWeight += w;
-    weights[i] = totalWeight;
-  }
-
   for (let i = 0; i < count; i++) {
-    let tx: number;
-    let ty: number;
-    let tz: number;
-    let cling: number;
-
-    if (i < count * 0.92 && streamlinePoints.length > 0) {
-      const rVal = rand() * totalWeight;
-      let lo = 0;
-      let hi = weights.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        if (weights[mid] < rVal) lo = mid + 1;
-        else hi = mid;
-      }
-      const pt = streamlinePoints[lo];
-      computeBField3D(pt.x, pt.y, pt.z, polarity, strengthMultiplier, vec);
-      const angle = Math.atan2(vec.z, vec.x);
-      const jitterAlong = (rand() - 0.5) * 0.2;
-      const jitterPerp = (rand() - 0.5) * 0.075;
-      const cosA = Math.cos(angle);
-      const sinA = Math.sin(angle);
-
-      tx = THREE.MathUtils.clamp(
-        pt.x + cosA * jitterAlong - sinA * jitterPerp,
-        -halfW,
-        halfW,
-      );
-      tz = THREE.MathUtils.clamp(
-        pt.z + sinA * jitterAlong + cosA * jitterPerp,
-        -halfD,
-        halfD,
-      );
-      ty = pt.y;
-      cling = pt.clingsToPole;
-    } else {
-      tx = (rand() * 2 - 1) * halfW;
-      tz = (rand() * 2 - 1) * halfD;
-      if (
-        Math.abs(tx) < MAGNET_LENGTH * 0.48 &&
-        Math.abs(tz) < MAGNET_WIDTH * 0.52
-      ) {
-        tz = (tz >= 0 ? 1 : -1) * (MAGNET_WIDTH * 0.55 + rand() * 2.0);
-      }
-      ty = SHEET_TOP_Y + 0.018;
-      cling = 0.2;
-    }
-
-    computeBField3D(tx, ty, tz, polarity, strengthMultiplier, vec);
-    const bMag = vec.length();
-    const normB = THREE.MathUtils.clamp(bMag / 28.0, 0, 1);
-
-    // Evenly sprinkled initial scattered distribution across the plastic sheet
+    // Rắc đều ngẫu nhiên trên toàn tấm (không né nam châm, không theo
+    // đường cong nào) — đúng như rắc mạt thật lên tấm nhựa.
     const ix = (rand() * 2 - 1) * halfW * 0.96;
     const iz = (rand() * 2 - 1) * halfD * 0.96;
     const iAngle = rand() * Math.PI * 2;
@@ -595,11 +421,13 @@ function createFilingDataset(
     initZ[i] = iz;
     initAngle[i] = iAngle;
 
-    relTargetX[i] = tx;
-    relTargetY[i] = ty;
-    relTargetZ[i] = tz;
-    clingFactor[i] = cling;
-    moveSpeed[i] = 0.95 + normB * 1.15 + rand() * 0.45;
+    const params = randomFilingParams(rand);
+    rotRateNorm[i] = params.rotRateNorm;
+    wobblePhase[i] = params.wobblePhase;
+    wobbleAmp[i] = params.wobbleAmp;
+    alignJitter[i] = params.alignJitter;
+    captureRadius[i] = params.captureRadius;
+    slideSpeed[i] = params.slideSpeed;
 
     currX[i] = ix;
     currY[i] = SHEET_TOP_Y + 0.018;
@@ -610,7 +438,6 @@ function createFilingDataset(
     scaleLength[i] = 0.88 + rand() * 0.44;
     scaleThickness[i] = 0.92 + rand() * 0.36;
     colorShade[i] = 0.045 + rand() * 0.075;
-    fieldStrengthNorm[i] = normB;
   }
 
   return {
@@ -618,11 +445,12 @@ function createFilingDataset(
     initX,
     initZ,
     initAngle,
-    relTargetX,
-    relTargetY,
-    relTargetZ,
-    clingFactor,
-    moveSpeed,
+    rotRateNorm,
+    wobblePhase,
+    wobbleAmp,
+    alignJitter,
+    captureRadius,
+    slideSpeed,
     currX,
     currY,
     currZ,
@@ -631,7 +459,6 @@ function createFilingDataset(
     scaleLength,
     scaleThickness,
     colorShade,
-    fieldStrengthNorm,
   };
 }
 
@@ -1723,6 +1550,10 @@ export interface MagneticSpectrumRuntime {
   wasMagnetOnSheet: boolean;
   hadMagnetBefore: boolean;
 
+  // Đợt 3.11 — Bộ theo dõi "nam châm đã đặt yên" (Quy tắc 3): chỉ khi
+  // nam châm đặt xuống và dừng hẳn thì mạt mới được tính toán.
+  magnetSettle: MagnetSettleTracker;
+
   // Shake & Tap effects
   isScatteredMode: boolean;
   shakeEnergy: number;
@@ -1896,6 +1727,8 @@ export function buildMagneticSpectrumModel(
     wasMagnetOnSheet: false,
     hadMagnetBefore: false,
 
+    magnetSettle: createMagnetSettleTracker(),
+
     isScatteredMode: false,
     shakeEnergy: 0,
     shakeTime: 0,
@@ -1949,6 +1782,20 @@ export function triggerMagneticTap(
     -SHEET_DEPTH * 0.45,
     SHEET_DEPTH * 0.45,
   );
+  // Đợt 3.11 — Gõ nhẹ THẬT SỰ xáo trộn mạt (Quy tắc 4): rung nhẹ các hạt
+  // quanh điểm gõ; sau đó nếu nam châm đang đặt yên, mạt tự sắp lại theo
+  // từ trường trong cửa sổ phản ứng mới (reset bộ theo dõi đặt yên).
+  const rand = mulberry32((rt.seedCounter += 17));
+  applyTapJitter311(
+    rt.dataset.currX,
+    rt.dataset.currZ,
+    rt.dataset.currAngle,
+    Math.min(MAX_MAGNETIC_FILINGS, rt.filingCount),
+    rt.tapImpactX,
+    rt.tapImpactZ,
+    rand,
+  );
+  resetMagnetSettleTracker(rt.magnetSettle);
   magneticFoleyAudio.playAcrylicTap(1.0);
 }
 
@@ -1958,6 +1805,8 @@ export function triggerMagneticShakeSheet(rt: MagneticSpectrumRuntime): void {
   rt.shakeEnergy = 1.0;
   rt.shakeTime = 0;
   scatterFilingsOnShake(rt.dataset, rt.seedCounter);
+  // Đợt 3.11 — Lắc xong, mạt được tính lại từ đầu khi nam châm đặt yên.
+  resetMagnetSettleTracker(rt.magnetSettle);
   magneticFoleyAudio.playShakeSheet();
 }
 
@@ -1980,6 +1829,8 @@ export function triggerMagneticSprinkleFilings(
   );
   rt.dataset = ds;
   applyFilingColors(rt.instancedFilings, ds);
+  // Đợt 3.11 — Rắc lại: mạt mới được tính lại từ đầu khi nam châm đặt yên.
+  resetMagnetSettleTracker(rt.magnetSettle);
   magneticFoleyAudio.playSprinkleFilings();
 }
 
@@ -2068,6 +1919,7 @@ export function stepMagneticSpectrumAnimation(
     cosRotY: number;
     sinRotY: number;
     strength: number;
+    polarity: MagnetPolarity;
     proximity: number;
     isOverSheet: boolean;
   } | null = null;
@@ -2112,6 +1964,7 @@ export function stepMagneticSpectrumAnimation(
         cosRotY: Math.cos(rotY),
         sinRotY: Math.sin(rotY),
         strength: ext.strength,
+        polarity: ext.polarity,
         proximity,
         isOverSheet,
       };
@@ -2219,7 +2072,12 @@ export function stepMagneticSpectrumAnimation(
     rt.sprinkleAnimProgress = Math.min(1.0, rt.sprinkleAnimProgress + dt * 1.4);
   }
 
-  // E. Iron Filings Physics (Exact principles + full 360° standalone magnet rotation)
+  // E. Đợt 3.11 — Iron Filings Physics: KHÔNG còn điểm đích sắp xếp sẵn.
+  // Mỗi hạt được tính TRỰC TIẾP từ vector từ trường thật tại vị trí của nó
+  // (filings311Engine.stepFiling311): gần cực thì trượt về cực gần nhất,
+  // gần vừa thì xoay tại chỗ, xa thì đứng yên. Chỉ tính khi nam châm đã
+  // đặt xuống và DỪNG (MagnetSettleTracker); đang kéo trên không, đang
+  // di chuyển, nhấc cao, hoặc lấy đi thì mạt đóng băng giữ nguyên từ phổ.
   const ds = rt.dataset;
   rt.instancedFilings.visible = rt.filingsSprinkled;
   const activeCount = Math.min(MAX_MAGNETIC_FILINGS, rt.filingCount);
@@ -2228,9 +2086,39 @@ export function stepMagneticSpectrumAnimation(
   if (ds && rt.instancedFilings.visible) {
     const halfW = SHEET_WIDTH * 0.46;
     const halfD = SHEET_DEPTH * 0.45;
-    const pullActive = Boolean(
-      bestMag && magnetOnSheet && (!rt.isScatteredMode || !activeShake),
+
+    // Cổng "đặt yên" (Quy tắc 3): tư thế nam châm phải đứng yên liên tục
+    // đủ lâu, đáy chạm mặt đặt, và nằm trong/lân cận mép tấm.
+    const settlePose =
+      bestMag === null
+        ? null
+        : {
+            x: bestMag.localX,
+            z: bestMag.localZ,
+            lift: bestMag.localLift,
+            rotY: bestMag.rotY,
+            strength: bestMag.strength,
+            polarity: bestMag.polarity,
+            inRange:
+              Math.abs(bestMag.localX) <= SHEET_WIDTH * 0.5 + F311_SHEET_MARGIN &&
+              Math.abs(bestMag.localZ) <= SHEET_DEPTH * 0.5 + F311_SHEET_MARGIN,
+          };
+    const settle = updateMagnetSettleTracker(
+      rt.magnetSettle,
+      settlePose,
+      dt,
     );
+    const engineMagnet: FilingMagnetPose | null =
+      settle.active && bestMag
+        ? {
+            cx: bestMag.localX,
+            cz: bestMag.localZ,
+            centerY: bestMag.magCenterY,
+            northAngle: -bestMag.rotY,
+            strength: bestMag.strength,
+          }
+        : null;
+
     // Once shake finishes while a magnet is still resting on the plate, clear scattered mode smoothly
     if (bestMag && magnetOnSheet && rt.isScatteredMode && !activeShake) {
       rt.isScatteredMode = false;
@@ -2255,83 +2143,36 @@ export function stepMagneticSpectrumAnimation(
           dt,
         );
         cPitch = THREE.MathUtils.damp(cPitch, 0, 8.0, dt);
-      } else if (pullActive && bestMag) {
-        const prox = bestMag.proximity;
-        const cosR = bestMag.cosRotY;
-        const sinR = bestMag.sinRotY;
-
-        // Rotate filing target offset by standalone magnet's yaw angle
-        const rx = ds.relTargetX[i] * cosR + ds.relTargetZ[i] * sinR;
-        const rz = -ds.relTargetX[i] * sinR + ds.relTargetZ[i] * cosR;
-
-        const clungWorldX = THREE.MathUtils.clamp(
-          rx + bestMag.localX,
-          -halfW,
-          halfW,
+      } else if (engineMagnet) {
+        const next = stepFiling311(
+          { x: cx, z: cz, angle: cAngle, pitch: cPitch },
+          {
+            rotRateNorm: ds.rotRateNorm[i],
+            wobblePhase: ds.wobblePhase[i],
+            wobbleAmp: ds.wobbleAmp[i],
+            alignJitter: ds.alignJitter[i],
+            captureRadius: ds.captureRadius[i],
+            slideSpeed: ds.slideSpeed[i],
+          },
+          engineMagnet,
+          settle.activeTime,
+          dt,
         );
-        const clungWorldZ = THREE.MathUtils.clamp(
-          rz + bestMag.localZ,
-          -halfD,
-          halfD,
-        );
-        const clungWorldY = THREE.MathUtils.lerp(
-          SHEET_TOP_Y + 0.018,
-          ds.relTargetY[i],
-          prox,
-        );
-
-        const lambda = ds.moveSpeed[i] * (0.75 + 0.55 * ds.clingFactor[i]);
-        const dx = clungWorldX - cx;
-        const dz = clungWorldZ - cz;
-        const distXZ = Math.hypot(dx, dz);
-
-        if (distXZ > 1e-4) {
-          const desiredStep = distXZ * (1 - Math.exp(-lambda * dt)) * prox;
-          const maxStep = (1.35 + 1.65 * ds.fieldStrengthNorm[i]) * dt * prox;
-          const step = Math.min(desiredStep, maxStep);
-          cx += (dx / distXZ) * step;
-          cz += (dz / distXZ) * step;
-        }
-
-        cy = THREE.MathUtils.damp(cy, clungWorldY, lambda * 1.3, dt);
-
-        computeBField3DRotated(
-          cx,
-          cy,
-          cz,
-          bestMag.localX,
-          bestMag.magCenterY,
-          bestMag.localZ,
-          cosR,
-          sinR,
-          bestMag.strength,
-          _bVec,
-        );
-
-        const fieldAngle = Math.atan2(_bVec.z, _bVec.x);
-        let diff = (((fieldAngle - cAngle) % Math.PI) + Math.PI) % Math.PI;
-        if (diff > Math.PI * 0.5) diff -= Math.PI;
-
-        const angLambda = 1.8 + 1.8 * ds.fieldStrengthNorm[i];
-        const desiredAngStep = diff * (1 - Math.exp(-angLambda * dt)) * prox;
-        const maxAngStep = 2.6 * dt;
-        const clampedAngStep = THREE.MathUtils.clamp(
-          desiredAngStep,
-          -maxAngStep,
-          maxAngStep,
-        );
-        cAngle += clampedAngStep;
-
-        const bHoriz = Math.hypot(_bVec.x, _bVec.z);
-        const naturalPitch =
-          Math.atan2(_bVec.y, bHoriz + 1e-4) * 0.55 * prox;
-        cPitch = THREE.MathUtils.damp(cPitch, naturalPitch, 4.5, dt);
+        cx = next.x;
+        cz = next.z;
+        cAngle = next.angle;
+        cPitch = next.pitch;
+        cy = THREE.MathUtils.damp(cy, SHEET_TOP_Y + 0.018, 8.0, dt);
       } else {
-        // No magnet on the plate (or magnet was lifted/removed) -> filings STAY right where they are
-        // horizontally, preserving the magnetic spectrum, settling flat on Y!
+        // Nam châm chưa đặt yên / đang kéo / đã nhấc / đã lấy đi — mạt GIỮ
+        // NGUYÊN vị trí và hướng (Quy tắc 3, 4), chỉ hạ phẳng xuống mặt tấm.
         cy = THREE.MathUtils.damp(cy, SHEET_TOP_Y + 0.018, 6.5, dt);
         cPitch = THREE.MathUtils.damp(cPitch, 0, 6.5, dt);
       }
+
+      // An toàn: hạt không bao giờ rời khỏi mặt tấm.
+      cx = THREE.MathUtils.clamp(cx, -halfW, halfW);
+      cz = THREE.MathUtils.clamp(cz, -halfD, halfD);
 
       ds.currX[i] = cx;
       ds.currY[i] = cy;
