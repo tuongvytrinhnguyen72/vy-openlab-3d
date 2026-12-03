@@ -136,16 +136,6 @@ const plasticWhiteMat = new THREE.MeshStandardMaterial({
   roughness: 0.5,
 });
 
-const labelWhiteMat = new THREE.MeshStandardMaterial({
-  color: 0xffffff,
-  roughness: 0.6,
-});
-
-const flammableOrangeMat = new THREE.MeshStandardMaterial({
-  color: 0xea580c,
-  roughness: 0.6,
-});
-
 function tagRuntime(group: THREE.Group, kind: string): void {
   group.userData.__naH2ORuntime = { kind };
 }
@@ -360,6 +350,121 @@ export function buildPetriDishModel(): THREE.Group {
 /* 3. Lọ phenolphthalein Home Science Tools 30 mL (có ống nhỏ giọt)    */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Vẽ chữ căn giữa theo chiều ngang, tự thu nhỏ cỡ chữ khi vượt maxWidth
+ * (cùng cách với drawChemTextCentered trong HoachatBottles3D.ts — nhãn
+ * phenolphthalein không có công thức cần chỉ số dưới nên dùng bản đơn giản).
+ * Chỉ thu 2 lần, không dùng vòng while để an toàn với shim DOM trong test.
+ */
+function drawPpLabelTextCentered(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  baselineY: number,
+  preferredFontSize: number,
+  weight: string,
+  fontFamily: string,
+  color: string,
+  maxWidth?: number,
+): void {
+  let fontSize = preferredFontSize;
+  ctx.font = `${weight} ${fontSize}px ${fontFamily}`;
+  if (maxWidth) {
+    let measured = ctx.measureText(text).width;
+    if (measured > maxWidth) {
+      fontSize = Math.max(28, Math.floor(fontSize * (maxWidth / measured)));
+      ctx.font = `${weight} ${fontSize}px ${fontFamily}`;
+      measured = ctx.measureText(text).width;
+      if (measured > maxWidth) {
+        fontSize = Math.max(24, Math.floor(fontSize * (maxWidth / measured)));
+      }
+    }
+  }
+  ctx.font = `${weight} ${fontSize}px ${fontFamily}`;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(text, centerX, baselineY);
+}
+
+/**
+ * Nhãn trắng quấn quanh thân lọ phenolphthalein (2048×640, tỉ lệ ~3,2:1
+ * khớp chu vi lọ Ø 4 cm / cao nhãn 4 cm), theo nhãn thật Home Science
+ * Tools "Phenolphthalein Solution, 30 mL" (NA-H2O-SPEC.md mục 1c/2).
+ * Mặt trước (giữa texture, u = 0,5 → hướng +Z sau khi xoay mesh π):
+ * mã sản phẩm + tên + nồng độ + khoảng pH + cảnh báo. Hai mép texture
+ * gặp nhau ở mặt sau lọ: số UN + khoảng pH đầy đủ.
+ * Lưu ý: 15% dưới cùng của canvas (y 544–640) bị dải cam che khuất
+ * (dải cao 8 mm chồng lên 6 mm dưới của nhãn 40 mm) nên không vẽ chữ ở đó.
+ */
+function createPhenolphthaleinLabelTexture(): THREE.CanvasTexture {
+  const width = 2048;
+  const height = 640;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  const fontSans = '"Plus Jakarta Sans", "Segoe UI", Arial, sans-serif';
+  const inkBlack = '#000000';
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, width, height);
+
+  // Mặt trước.
+  drawPpLabelTextCentered(ctx, 'UN-PHENOLS · 30 mL', 1024, 96, 46, '700', fontSans, '#475569');
+  drawPpLabelTextCentered(ctx, 'Phenolphthalein', 1024, 252, 108, '800', fontSans, inkBlack, 700);
+  ctx.strokeStyle = '#64748B';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(724, 292);
+  ctx.lineTo(1324, 292);
+  ctx.stroke();
+  drawPpLabelTextCentered(ctx, '1% in isopropyl alcohol', 1024, 392, 54, '700', fontSans, inkBlack, 800);
+  drawPpLabelTextCentered(ctx, 'pH indicator 8–10', 1024, 466, 54, '700', fontSans, inkBlack, 800);
+  drawPpLabelTextCentered(ctx, 'WARNING! FLAMMABLE!', 1024, 530, 58, '800', fontSans, '#DC2626', 800);
+
+  // Mặt sau — mép trái: số UN; mép phải: khoảng pH đầy đủ.
+  drawPpLabelTextCentered(ctx, 'UN1219', 256, 340, 44, '700', fontSans, '#475569');
+  drawPpLabelTextCentered(ctx, 'pH 8.2–10.0', 1792, 340, 44, '700', fontSans, '#475569');
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 16;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * Dải cam FLAMMABLE (2048×128, tỉ lệ ~16:1 khớp chu vi lọ / cao dải 8 mm).
+ * Chữ FLAMMABLE trắng lặp 3 lần quanh dải (u = 1/6, 1/2, 5/6) để đọc được
+ * từ nhiều góc; mặt trước ở giữa texture (u = 0,5).
+ */
+function createPhenolphthaleinBandTexture(): THREE.CanvasTexture {
+  const width = 2048;
+  const height = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  const fontSans = '"Plus Jakarta Sans", "Segoe UI", Arial, sans-serif';
+
+  ctx.fillStyle = '#EA580C';
+  ctx.fillRect(0, 0, width, height);
+  for (const cx of [width / 6, width / 2, (5 * width) / 6]) {
+    drawPpLabelTextCentered(ctx, 'FLAMMABLE', cx, 88, 76, '800', fontSans, '#FFFFFF');
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 16;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 export function buildPhenolphthaleinBottleModel(): THREE.Group {
   const root = new THREE.Group();
   root.name = 'phenolphthalein-bottle';
@@ -388,16 +493,29 @@ export function buildPhenolphthaleinBottleModel(): THREE.Group {
   dropper.name = 'dropper';
   dropper.position.y = 0.06;
   root.add(dropper);
-  // Nhãn trắng + dải cam FLAMMABLE.
+  // Nhãn trắng có chữ + dải cam FLAMMABLE (CanvasTexture quấn quanh thân lọ,
+  // cùng cách vẽ với createChemicalLabelTexture / createNaohWrapLabelTexture
+  // trong HoachatBottles3D.ts). Hình trụ đầy 360° có u = 0,5 ở mặt sau (-Z)
+  // nên xoay mesh π để mặt trước của nhãn hướng +Z (hướng camera mặc định).
+  const labelTex = createPhenolphthaleinLabelTexture();
   const labelGeo = new THREE.CylinderGeometry(0.0205, 0.0205, 0.04, 32, 1, true);
-  const label = new THREE.Mesh(labelGeo, labelWhiteMat);
+  const label = new THREE.Mesh(
+    labelGeo,
+    new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.6, metalness: 0 }),
+  );
   label.name = 'label';
   label.position.y = 0.05;
+  label.rotation.y = Math.PI;
   root.add(label);
+  const bandTex = createPhenolphthaleinBandTexture();
   const bandGeo = new THREE.CylinderGeometry(0.0206, 0.0206, 0.008, 32, 1, true);
-  const band = new THREE.Mesh(bandGeo, flammableOrangeMat);
+  const band = new THREE.Mesh(
+    bandGeo,
+    new THREE.MeshStandardMaterial({ map: bandTex, roughness: 0.6, metalness: 0 }),
+  );
   band.name = 'flammable_band';
   band.position.y = 0.032;
+  band.rotation.y = Math.PI;
   root.add(band);
 
   return root;

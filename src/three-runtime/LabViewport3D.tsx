@@ -376,6 +376,7 @@ import { equipmentImagePreviewController } from './EquipmentImagePreviewControll
 import { EquipmentThumbnailSvg } from '../components/common/EquipmentThumbnailSvg';
 import { ReactionResultCard } from '../components/panels/ReactionResultCard';
 import { labSoundEngine } from './LabSoundEngine';
+import { readDroppedAssetId } from './benchDropUtils';
 import { neuralConnectionEngine } from '../domain/neuralConnectionEngine';
 import {
   CIRCUIT_TERMINAL_DEFINITIONS,
@@ -9699,11 +9700,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     // Tủ hút mặc định trong phòng thí nghiệm (thí nghiệm Natri + Clo):
     // đặt sẵn như ổ điện âm sàn (không cần lấy từ catalog), TẮT sẵn;
     // học sinh bấm nút trên tủ để BẬT khi cần làm thí nghiệm sinh khí
-    // độc. Đặt sau bàn, lệch trái; mặt trước (cửa kính, nút bấm) của
-    // model hướng +Z sẵn nên nhìn thấy từ góc camera mặc định.
+    // độc. Đặt SÁT TƯỜNG SAU, phía góc trái: mặt sau tủ (z cục bộ -0,35)
+    // chạm mặt trong tường sau (Z = -3,75) nên tâm tủ ở Z = -3,39 (chừa
+    // 1 cm chống z-fighting); tâm X = -2,30 — tủ trải X -2,75..-1,85,
+    // cách mép trái bảng đen (X = -1,30) 0,55 m nên không che bảng, cách
+    // ổ điện âm tường (1,05, -3,75) và ổ âm sàn (0,30, 0,28) rất xa, không
+    // chắn bàn thí nghiệm (X -1..+1, Z -0,5..+0,5) hay kệ gỗ 2 bên.
+    // Không xoay (rotation.y = 0): mặt trước (cửa kính, nút bấm) hướng
+    // +Z thẳng vào phòng; từ góc camera mặc định (0, 2,05, 2,30) tủ lệch
+    // trục nhìn ~25° (nửa góc nhìn ngang ~42°) nên vẫn thấy rõ mặt trước.
     {
       const hood = buildFumeHoodModel();
-      hood.group.position.set(-1.05, 0, -1.15);
+      hood.group.position.set(-2.3, 0, -3.39);
+      hood.group.rotation.y = 0;
       scene.add(hood.group);
       fumeHoodBuildRef.current = hood;
     }
@@ -23926,14 +23935,27 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     if (!isDragOver) setIsDragOver(true);
   };
 
-  const handleDragLeave = () => {
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    // dragleave cũng bắn khi rê qua phần tử con bên trong viewport —
+    // chỉ tắt overlay khi chuột thực sự rời khỏi khung viewport, nếu
+    // không overlay nhấp nháy và viewport re-render liên tục trong lúc
+    // kéo (trước đây setIsDragOver(false) vô điều kiện).
+    if (
+      e.relatedTarget &&
+      e.currentTarget.contains(e.relatedTarget as Node)
+    ) {
+      return;
+    }
     setIsDragOver(false);
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragOver(false);
-    const assetId = e.dataTransfer.getData('application/openlab-asset-id');
+    // Đọc cả 2 kênh MIME (chính + text/plain dự phòng) — xem
+    // readDroppedAssetId (benchDropUtils.ts). Trước đây chỉ đọc MIME
+    // chính nên drag không mang dữ liệu sẽ im lặng thất bại.
+    const assetId = readDroppedAssetId((type) => e.dataTransfer.getData(type));
     if (!assetId) return;
 
     const camera = cameraRef.current;

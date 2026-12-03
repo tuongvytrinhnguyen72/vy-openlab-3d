@@ -266,39 +266,40 @@ export const FeClControls: React.FC<FeClControlsProps> = ({
             </p>
           ) : (
             <>
-              {/* Danh sách 9 bước */}
-              <ol className="space-y-1">
-                {FE_CL_STEPS.map((s, i) => {
-                  const done = i < step;
-                  const current = i === step;
-                  return (
-                    <li
-                      key={s.id}
-                      className={`flex items-start gap-2 rounded-lg px-2 py-1.5 text-xs leading-relaxed ${
-                        current
-                          ? 'border border-amber-400/60 bg-amber-500/10 text-amber-100'
-                          : done
-                            ? 'text-emerald-200'
-                            : 'text-slate-400'
-                      }`}
-                    >
-                      {done ? (
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                      ) : (
-                        <Circle
-                          className={`mt-0.5 h-4 w-4 shrink-0 ${current ? 'text-amber-300' : 'text-slate-500'}`}
-                        />
-                      )}
-                      <span>
-                        <b>{s.title}</b>
-                        {current && (
-                          <span className="block text-amber-200/90">{s.hint}</span>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
+              {/* Chỉ bước đang làm + chỉ báo tiến độ (Tran: ẩn các bước còn lại) */}
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <span className="shrink-0 font-semibold text-slate-100">
+                  Bước {Math.min(step + 1, 9)} / 9
+                </span>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-700/60">
+                  <div
+                    className="h-full rounded-full bg-emerald-400"
+                    style={{ width: `${(Math.min(step, 9) / 9) * 100}%` }}
+                  />
+                </div>
+              </div>
+              {step >= 9 ? (
+                <div className="flex items-start gap-2 rounded-lg border border-emerald-400/60 bg-emerald-500/10 px-2 py-1.5 text-xs leading-relaxed text-emerald-100">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                  <span>
+                    <b>✅ Đã hoàn thành thí nghiệm — 9/9 bước</b>
+                    <span className="block text-emerald-200/90">
+                      Đã dọn dẹp, đậy kín các lọ. Bấm “Làm lại” để chạy lại
+                      từ đầu.
+                    </span>
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-400/60 bg-amber-500/10 px-2 py-1.5 text-xs leading-relaxed text-amber-100">
+                  <Circle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                  <span>
+                    <b>{FE_CL_STEPS[step].title}</b>
+                    <span className="block text-amber-200/90">
+                      {FE_CL_STEPS[step].hint}
+                    </span>
+                  </span>
+                </div>
+              )}
 
               {/* Nút hành động theo bước hiện tại */}
               <StepActionArea

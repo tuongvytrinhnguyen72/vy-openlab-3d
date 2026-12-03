@@ -403,6 +403,14 @@ export interface AssetDefinition {
   subject: ScienceSubject;
   category: EquipmentCategoryId;
   categoryIds: EquipmentCategoryId[];
+  /**
+   * Ẩn khỏi danh sách dụng cụ cho người dùng chọn (thanh dụng cụ, tìm
+   * kiếm, AssetExplorer) nhưng entry vẫn tồn tại trong catalog để code
+   * sinh instance nội bộ được — VD: mẩu giấy pH chỉ lấy bằng cách xé
+   * từ tập giấy, không cho lấy riêng từ tủ thiết bị (trùng với tập
+   * giấy + quỳ tím). Xem `isListableCatalogAsset` (benchDropUtils.ts).
+   */
+  hiddenFromCatalog?: boolean;
   equipmentGroupG?: EquipmentGroupGId;
   physicsFidelityLevel?: PhysicsFidelityLevel;
   materialCategory?: string;

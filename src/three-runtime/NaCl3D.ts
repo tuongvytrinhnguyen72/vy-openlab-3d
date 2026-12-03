@@ -6,9 +6,11 @@
  * khoa Hóa ĐH Sài Gòn; Kết nối tri thức) + 2 video TikTok:
  *  - Lọ natri: lọ thủy tinh miệng rộng, natri ngâm trong dầu (chỉ ghi
  *    "ngâm trong dầu" — video không nêu tên dầu), nhãn "Na".
- *  - Bình khí clo: bình nón Erlenmeyer 250 ml, khí clo vàng lục, nhãn
- *    "Cl₂"; lúc chưa làm đậy nút bần, khi đưa natri vào đậy ngay bằng
- *    nút cao su có thìa sắt xuyên qua.
+ *  - Bình khí clo: bình nón Erlenmeyer 250 ml, khí clo vàng lục đậm
+ *    dần xuống đáy, nhãn "Cl₂" dán sát cổ bình, vạch chia 100–250 mL;
+ *    lúc chưa làm đậy nút thủy tinh mài hình giọt nước, khi đưa natri
+ *    vào đậy ngay bằng nút cao su có thìa sắt xuyên qua, khi đưa dây
+ *    sắt vào đậy lại bằng nút bần gốc.
  *  - Muỗng đốt / thìa sắt: lòng thìa đựng mẩu natri, cán dài đưa vào bình.
  *  - Kẹp gắp kim loại dài: kẹp giữ vật nóng ở khoảng cách an toàn.
  *  - Dao cắt natri: natri mềm, cắt được bằng dao.
@@ -318,6 +320,101 @@ export function stepNaClSodiumBottleAnimation(
 /* 2. Bình khí clo — bình nón Erlenmeyer 250 ml, khí vàng lục         */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Miếng dán trắng nhỏ "Cl₂" dán sát cổ bình (ảnh mẫu: nhãn trắng chữ
+ * Cl₂ dán trên cổ thủy tinh mờ, chỉ vừa đủ chữ, không che thân bình).
+ */
+function createCl2NeckLabelTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 288;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Không tạo được context 2D cho nhãn cổ bình Cl₂');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, 288, 192);
+  // Viền xám nhạt như miếng dán trong ảnh.
+  ctx.strokeStyle = '#94A3B8';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(6, 6, 276, 180);
+  ctx.fillStyle = '#1E293B';
+  ctx.font = 'bold 96px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Cl₂', 144, 100);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Vạch chia thể tích 100–250 mL trên thân nón (ảnh mẫu: vạch ngang mờ
+ * + số 100/150/200/250). Tính theo thể tích thật của hình nón cụt
+ * (R đáy 42 mm → r cổ 17 mm, cao 95 mm; tổng ~275 mL):
+ * 100 mL → y 25,6 mm; 125 → 31,8; 150 → 38,7; 175 → 46,4;
+ * 200 → 55,3; 225 → 65,9; 250 → 79,4 mm (tính từ đáy bình).
+ * Dải vạch phủ y 20–85 mm, canvas cao 1024 nên vị trí vạch:
+ * 100→936, 125→838, 150→730, 175→608, 200→469, 225→302, 250→88.
+ */
+function createCl2GraduationTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Không tạo được context 2D cho vạch chia bình Cl₂');
+  ctx.clearRect(0, 0, 512, 1024);
+  ctx.strokeStyle = '#475569';
+  ctx.fillStyle = '#475569';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const marks: Array<{ y: number; label: string | null }> = [
+    { y: 936, label: '100' },
+    { y: 838, label: null },
+    { y: 730, label: '150' },
+    { y: 608, label: null },
+    { y: 469, label: '200' },
+    { y: 302, label: null },
+    { y: 88, label: '250' },
+  ];
+  for (const m of marks) {
+    const major = m.label !== null;
+    ctx.lineWidth = major ? 6 : 4;
+    ctx.beginPath();
+    ctx.moveTo(150, m.y);
+    ctx.lineTo(major ? 330 : 270, m.y);
+    ctx.stroke();
+    if (major) {
+      ctx.font = 'bold 52px Arial, sans-serif';
+      ctx.fillText(m.label as string, 345, m.y);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Khí clo đậm dần xuống đáy như ảnh mẫu (vàng lục nhạt trên → đậm dưới). */
+function createCl2GasGradientTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 16;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Không tạo được context 2D cho gradient khí Cl₂');
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#CBD645');
+  grad.addColorStop(0.55, '#B7C82E');
+  grad.addColorStop(1, '#7A8A1C');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 16, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function coneRadiusAt(y: number): number {
   // Thân nón: y 0,005 → 0,10; bán kính 0,042 (đáy) → 0,017 (cổ).
   const t = THREE.MathUtils.clamp((y - 0.005) / 0.095, 0, 1);
@@ -358,10 +455,11 @@ export function buildChlorineFlaskModel(): THREE.Group {
   bottom.position.y = 0.005;
   root.add(bottom);
 
-  // Khí clo vàng lục lấp đầy bình (hơi nhỏ hơn thân).
+  // Khí clo vàng lục lấp đầy bình (hơi nhỏ hơn thân), đậm dần xuống đáy.
   const gasGeo = new THREE.CylinderGeometry(0.0155, 0.0395, 0.088, 32);
   const gasMat = new THREE.MeshPhysicalMaterial({
-    color: 0xb7c82e,
+    map: createCl2GasGradientTexture(),
+    color: 0xffffff,
     transparent: true,
     opacity: 0.5,
     roughness: 0.35,
@@ -375,24 +473,56 @@ export function buildChlorineFlaskModel(): THREE.Group {
   gas.position.y = 0.052;
   root.add(gas);
 
-  // Nhãn "Cl₂ — Khí độc" dán trên thân nón.
-  const labelTex = createNaClLabelTexture({
-    title: 'Chlorine',
-    formula: 'Cl₂',
-    lines: ['Khí độc', 'Chỉ dùng trong tủ hút'],
-    accent: '#65A30D',
-  });
-  const labelGeo = new THREE.PlaneGeometry(0.045, 0.028);
-  const label = new THREE.Mesh(
-    labelGeo,
-    new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.5 }),
+  // Miếng dán trắng nhỏ "Cl₂" DÁN SÁT cổ bình (ảnh mẫu) — hình trụ mở
+  // mỏng ôm sát cổ (r 17,6 mm, cao 16 mm, cung ~74° quanh mặt trước),
+  // không còn nhãn to lơ lửng trước thân nón. Các cảnh báo "Khí độc /
+  // Chỉ dùng trong tủ hút" đã có trong thẻ thông tin/panel nên không
+  // in lên bình nữa.
+  const neckLabelTex = createCl2NeckLabelTexture();
+  const neckLabelGeo = new THREE.CylinderGeometry(0.0176, 0.0176, 0.016, 24, 1, true, -0.65, 1.3);
+  const neckLabel = new THREE.Mesh(
+    neckLabelGeo,
+    new THREE.MeshStandardMaterial({ map: neckLabelTex, roughness: 0.5 }),
   );
-  label.name = 'cl2_flask_label';
-  label.position.set(0, 0.055, 0.0415);
-  label.rotation.x = -0.12;
-  root.add(label);
+  neckLabel.name = 'cl2_flask_label';
+  neckLabel.position.y = 0.122;
+  neckLabel.renderOrder = 5;
+  root.add(neckLabel);
+  // Vòng cổ thủy tinh mài (mờ trắng) ở đỉnh cổ — khớp nối mài nơi nút
+  // thủy tinh cắm vào, như ảnh mẫu.
+  const jointGeo = new THREE.CylinderGeometry(0.0182, 0.0182, 0.01, 28, 1, true);
+  const joint = new THREE.Mesh(
+    jointGeo,
+    new THREE.MeshPhysicalMaterial({
+      color: 0xf1f5f9,
+      transparent: true,
+      opacity: 0.55,
+      roughness: 0.9,
+    }),
+  );
+  joint.name = 'cl2_flask_ground_joint';
+  joint.position.y = 0.137;
+  joint.renderOrder = 5;
+  root.add(joint);
+  // Vạch chia 100–250 mL dán sát thân nón (mặt trước) — hình nón cụt
+  // mở ôm sát thân (r theo đúng bán kính thân tại y 20–85 mm).
+  const gradTex = createCl2GraduationTexture();
+  const gradGeo = new THREE.CylinderGeometry(0.0218, 0.0389, 0.065, 32, 1, true, -0.95, 1.9);
+  const grad = new THREE.Mesh(
+    gradGeo,
+    new THREE.MeshBasicMaterial({
+      map: gradTex,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  grad.name = 'cl2_flask_graduations';
+  grad.position.y = 0.0525;
+  grad.renderOrder = 5;
+  root.add(grad);
 
-  // Nút bần đậy bình lúc chưa làm (video 1 YouTube).
+  // Nút bần gốc — đậy lại sau khi đưa dây sắt vào (video 1 YouTube;
+  // nút mặc định lúc chưa làm là nút thủy tinh mài, xem dưới).
   const corkGroup = new THREE.Group();
   corkGroup.name = 'cl2_cork_stopper';
   const corkGeo = new THREE.CylinderGeometry(0.014, 0.018, 0.032, 24);
@@ -402,6 +532,49 @@ export function buildChlorineFlaskModel(): THREE.Group {
   corkGroup.position.set(0, 0.138, 0);
   corkGroup.userData.isNaClFlaskStopper = true;
   root.add(corkGroup);
+
+  // Nút thủy tinh mài hình giọt nước trong suốt (ảnh mẫu) — nút đậy
+  // MẶC ĐỊNH lúc chưa làm thí nghiệm: thân nút cắm vào cổ bình, bầu
+  // tròn phình như giọt nước nhô lên trên miệng bình.
+  const glassGroup = new THREE.Group();
+  glassGroup.name = 'cl2_glass_stopper';
+  const stopperProfile: Array<[number, number]> = [
+    [0.0, 0.0],
+    [0.01, 0.0],
+    [0.0125, 0.006],
+    [0.0125, 0.028],
+    [0.011, 0.036],
+    [0.013, 0.042],
+    [0.0165, 0.048],
+    [0.018, 0.056],
+    [0.0165, 0.064],
+    [0.012, 0.072],
+    [0.006, 0.078],
+    [0.0, 0.08],
+  ];
+  const stopperGeo = new THREE.LatheGeometry(
+    stopperProfile.map(([x, y]) => new THREE.Vector2(x, y)),
+    32,
+  );
+  const stopperMat = new THREE.MeshPhysicalMaterial({
+    color: 0xcbe0f5,
+    transparent: true,
+    opacity: 0.35,
+    roughness: 0.03,
+    metalness: 0.02,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    envMapIntensity: 1.8,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const stopper = new THREE.Mesh(stopperGeo, stopperMat);
+  stopper.name = 'cl2_glass_stopper_bulb';
+  stopper.renderOrder = 5;
+  glassGroup.add(stopper);
+  glassGroup.position.set(0, 0.1, 0);
+  glassGroup.userData.isNaClFlaskStopper = true;
+  root.add(glassGroup);
 
   // Nút cao su có thìa sắt xuyên qua (video 2 YouTube) — đậy kín ngay
   // khi đưa natri vào; thìa sắt giữ mẩu natri trong bình khi cháy.
@@ -550,9 +723,9 @@ export function buildChlorineFlaskModel(): THREE.Group {
 
 /**
  * Hoạt hình bình clo theo trạng thái thí nghiệm (đọc instanceState):
- * nút bần / nút cao su, ngọn lửa cam, ánh sáng vàng-trắng, khói trắng,
- * tinh thể NaCl bám thành bình, vết nứt. Trả về true khi còn hiệu ứng
- * đang chạy (để vòng lặp render tiếp tục).
+ * nút thủy tinh mài / nút bần / nút cao su, ngọn lửa cam, ánh sáng
+ * vàng-trắng, khói trắng, tinh thể NaCl bám thành bình, vết nứt.
+ * Trả về true khi còn hiệu ứng đang chạy (để vòng lặp render tiếp tục).
  */
 export function stepNaClFlaskAnimation(
   obj: THREE.Group,
@@ -571,12 +744,15 @@ export function stepNaClFlaskAnimation(
   const feClFlaskOpen = Boolean(st.feClFlaskOpen);
   const anyFlaskOpen = flaskOpen || feClFlaskOpen;
 
+  const glass = obj.getObjectByName('cl2_glass_stopper');
   const cork = obj.getObjectByName('cl2_cork_stopper');
   const rubber = obj.getObjectByName('cl2_rubber_stopper_spoon');
-  // Chưa làm: đậy nút bần. Đã mở (cả hai thí nghiệm): không nút nào.
-  // Đã đưa natri vào (đang cháy / đã xong, chưa mở lại): đậy nút cao su
-  // có thìa sắt. Đã đưa dây sắt vào: đậy lại bằng nút bần gốc.
-  if (cork) cork.visible = !inserted && !anyFlaskOpen;
+  // Chưa làm: đậy nút thủy tinh mài hình giọt nước (ảnh mẫu). Đã mở
+  // (cả hai thí nghiệm): không nút nào. Đã đưa natri vào (đang cháy /
+  // đã xong, chưa mở lại): đậy nút cao su có thìa sắt. Đã đưa dây sắt
+  // vào: đậy lại bằng nút bần gốc.
+  if (glass) glass.visible = !inserted && !anyFlaskOpen && !feClInserted;
+  if (cork) cork.visible = feClInserted && !feClFlaskOpen;
   if (rubber) rubber.visible = inserted && !flaskOpen && !feClInserted;
 
   const flame = obj.getObjectByName('cl2_flame');
@@ -684,10 +860,11 @@ export function buildFumeHoodModel(): FumeHoodBuild {
   root.name = 'fume-hood';
   tagRuntime(root, 'fume-hood');
 
+  // Trắng sáng như tủ ESCO Frontier trong ảnh mẫu (thân trắng, cửa kính lớn).
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: 0xdbe4ec,
-    roughness: 0.5,
-    metalness: 0.25,
+    color: 0xf1f5f9,
+    roughness: 0.45,
+    metalness: 0.15,
   });
   const darkMat = new THREE.MeshStandardMaterial({
     color: 0x475569,
@@ -700,16 +877,25 @@ export function buildFumeHoodModel(): FumeHoodBuild {
   base.name = 'hood_base';
   base.position.y = 0.375;
   root.add(base);
-  // Cánh tủ dưới.
-  const door = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.02), darkMat);
-  door.name = 'hood_base_door';
-  door.position.set(0, 0.38, 0.355);
-  root.add(door);
+  // Hai cánh tủ dưới (như tủ ESCO Frontier: 2 cánh trắng, tay nắm ngang).
+  [-0.205, 0.205].forEach((x, idx) => {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.6, 0.02), bodyMat);
+    door.name = idx === 0 ? 'hood_base_door_left' : 'hood_base_door_right';
+    door.position.set(x, 0.38, 0.355);
+    root.add(door);
+    const handle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.018, 0.018),
+      steelMat,
+    );
+    handle.name = idx === 0 ? 'hood_door_handle_left' : 'hood_door_handle_right';
+    handle.position.set(x, 0.55, 0.375);
+    root.add(handle);
+  });
 
-  // Mặt bàn làm việc trong khoang (0,9 × 0,04 × 0,68).
+  // Mặt bàn làm việc trong khoang (0,9 × 0,04 × 0,68) — xám sáng như ảnh mẫu.
   const worktop = new THREE.Mesh(
     new THREE.BoxGeometry(0.9, 0.04, 0.68),
-    new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.4 }),
+    new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.4 }),
   );
   worktop.name = 'hood_worktop';
   worktop.position.y = 0.77;
@@ -725,9 +911,9 @@ export function buildFumeHoodModel(): FumeHoodBuild {
   const back = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.85, 0.02), bodyMat);
   back.position.set(0, 1.21, -0.33);
   root.add(back);
-  // Kính chắn trước (trong suốt, trượt lên xuống).
+  // Kính chắn trước lớn hơn (trong suốt, trượt lên xuống).
   const sash = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.84, 0.55),
+    new THREE.PlaneGeometry(0.84, 0.64),
     new THREE.MeshPhysicalMaterial({
       color: 0xcbe0f5,
       transparent: true,
@@ -738,12 +924,32 @@ export function buildFumeHoodModel(): FumeHoodBuild {
     }),
   );
   sash.name = 'hood_sash';
-  sash.position.set(0, 1.32, 0.335);
+  sash.position.set(0, 1.29, 0.335);
   root.add(sash);
-  // Khung kính.
+  // Khung kính (thanh dưới cửa kính).
   const sashFrame = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.03, 0.02), darkMat);
-  sashFrame.position.set(0, 1.06, 0.335);
+  sashFrame.position.set(0, 0.98, 0.335);
   root.add(sashFrame);
+
+  // Bảng núm vặn bên hông trái (như tủ ESCO Frontier: núm tròn xanh/vàng).
+  const sidePanel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.015, 0.3, 0.16),
+    darkMat,
+  );
+  sidePanel.name = 'hood_side_panel';
+  sidePanel.position.set(-0.458, 1.25, 0.12);
+  root.add(sidePanel);
+  const knobColors = [0x16a34a, 0xeab308, 0x16a34a];
+  knobColors.forEach((color, i) => {
+    const knob = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.02, 16),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.2 }),
+    );
+    knob.name = `hood_knob_${i + 1}`;
+    knob.rotation.z = Math.PI / 2;
+    knob.position.set(-0.472, 1.16 + i * 0.09, 0.12);
+    root.add(knob);
+  });
 
   // Hộp nóc chứa quạt + đèn.
   const topBox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.28, 0.7), bodyMat);
@@ -809,7 +1015,7 @@ export function buildFumeHoodModel(): FumeHoodBuild {
   );
   switchButton.name = 'hood_switch';
   switchButton.rotation.x = Math.PI / 2;
-  switchButton.position.set(0.32, 0.62, 0.36);
+  switchButton.position.set(0.32, 0.62, 0.375);
   switchButton.userData.isFumeHoodToggle = true;
   root.add(switchButton);
   const indicator = new THREE.Mesh(
@@ -821,7 +1027,7 @@ export function buildFumeHoodModel(): FumeHoodBuild {
     }),
   );
   indicator.name = 'hood_indicator';
-  indicator.position.set(0.32, 0.68, 0.36);
+  indicator.position.set(0.32, 0.68, 0.375);
   root.add(indicator);
 
   // Nhãn "TỦ HÚT — FUME HOOD" trên hộp nóc.

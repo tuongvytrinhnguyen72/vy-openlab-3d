@@ -1077,14 +1077,22 @@ function testIntegration(): void {
       (dish.getObjectByName('dish_water')?.visible ?? false),
   );
 
-  // Lọ phenolphthalein: thân lọ + dung dịch + ống nhỏ giọt + dải FLAMMABLE.
+  // Lọ phenolphthalein: thân lọ + dung dịch + ống nhỏ giọt + nhãn CÓ CHỮ
+  // (label/band đều có CanvasTexture, mặt trước hướng +Z).
   const pp = buildPhenolphthaleinBottleModel();
+  const ppLabel = pp.getObjectByName('label') as THREE.Mesh | undefined;
+  const ppBand = pp.getObjectByName('flammable_band') as THREE.Mesh | undefined;
   check(
-    'G12. Lọ phenolphthalein: pp_body + pp_liquid + dropper + flammable_band',
+    'G12. Lọ phenolphthalein: pp_body + pp_liquid + dropper + nhãn có chữ (label/band có map, mặt trước hướng +Z)',
     pp.getObjectByName('pp_body') !== undefined &&
       pp.getObjectByName('pp_liquid') !== undefined &&
       pp.getObjectByName('dropper') !== undefined &&
-      pp.getObjectByName('flammable_band') !== undefined,
+      ppLabel !== undefined &&
+      ((ppLabel.material as THREE.MeshStandardMaterial).map ?? null) !== null &&
+      ppLabel.rotation.y === Math.PI &&
+      ppBand !== undefined &&
+      ((ppBand.material as THREE.MeshStandardMaterial).map ?? null) !== null &&
+      ppBand.rotation.y === Math.PI,
   );
 
   // Hoạt hình: viên natri chạy trên mặt nước, lửa nhấp nháy, khói bốc lên.

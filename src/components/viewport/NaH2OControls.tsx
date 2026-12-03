@@ -699,35 +699,42 @@ export const NaH2OControls: React.FC<NaH2OControlsProps> = ({
                 </button>
               </div>
 
-              {/* Danh sách 8 bước */}
-              <div className="space-y-1">
-                {NA_H2O_STEPS.map((st, i) => (
+              {/* Chỉ bước đang làm + chỉ báo tiến độ (Tran: ẩn các bước còn lại) */}
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <span className="shrink-0 font-semibold text-slate-100">
+                  Bước {Math.min(step + 1, 8)} / 8
+                </span>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-700/60">
                   <div
-                    key={st.id}
-                    className={`flex items-start gap-2 rounded-lg px-2 py-1.5 text-xs ${
-                      i === step
-                        ? 'bg-sky-500/15 font-semibold text-sky-100'
-                        : i < step
-                          ? 'text-emerald-200/80'
-                          : 'text-slate-400'
-                    }`}
-                  >
-                    {i < step || (i === 7 && expState.cleanedUp) ? (
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                    ) : (
-                      <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    )}
-                    <div>
-                      <p>{st.title}</p>
-                      {i === step && (
-                        <p className="mt-0.5 font-normal leading-relaxed text-slate-300">
-                          {st.hint}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                    className="h-full rounded-full bg-emerald-400"
+                    style={{ width: `${(Math.min(step, 8) / 8) * 100}%` }}
+                  />
+                </div>
               </div>
+              {step >= 8 ? (
+                <div className="flex items-start gap-2 rounded-lg border border-emerald-400/60 bg-emerald-500/10 px-2 py-1.5 text-xs leading-relaxed text-emerald-100">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <div>
+                    <p className="font-semibold">
+                      ✅ Đã hoàn thành thí nghiệm — 8/8 bước
+                    </p>
+                    <p className="mt-0.5 font-normal leading-relaxed text-emerald-200/90">
+                      Đã dọn dẹp, đậy kín lọ natri. Bấm “Làm lại” để chạy
+                      lại từ đầu.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-start gap-2 rounded-lg bg-sky-500/15 px-2 py-1.5 text-xs font-semibold text-sky-100">
+                  <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <div>
+                    <p>{NA_H2O_STEPS[step].title}</p>
+                    <p className="mt-0.5 font-normal leading-relaxed text-slate-300">
+                      {NA_H2O_STEPS[step].hint}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* ---------- Bước 2: chuẩn bị nước ---------- */}
               {step === 1 && (

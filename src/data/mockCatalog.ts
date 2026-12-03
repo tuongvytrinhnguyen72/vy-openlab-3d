@@ -5784,6 +5784,7 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "en": "Universal Indicator Paper Strip · 5 × 0.8 cm"
     },
     "kind": "equipment",
+    "hiddenFromCatalog": true,
     "subject": "chemistry",
     "category": "chemical-apparatus",
     "categoryIds": ["chemical-apparatus"],

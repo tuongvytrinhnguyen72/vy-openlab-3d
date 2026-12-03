@@ -45,6 +45,11 @@ import {
   ViewportDisplayMode,
 } from './three-runtime/LabViewport3D';
 import { computePascalSimulationMetrics } from './three-runtime/ProceduralLabModels';
+import {
+  emptyBenchScene,
+  isListableCatalogAsset,
+  resolveSpawnPosition,
+} from './three-runtime/benchDropUtils';
 import { computeCopperReactionInfo } from './three-runtime/ChemicalLabModels3D';
 import { resolveCompletedReactionVessel } from './three-runtime/completedReactionVessel';
 import { MIC_YOKE_LOCAL_Y_M } from './three-runtime/AcousticLab3D';
@@ -1230,7 +1235,12 @@ export default function App() {
         .filter(
           (asset) =>
             !deletedCatalogAssetIdsSet.has(asset.assetId) &&
-            !isAssetInCatalogTrash(asset.assetId),
+            !isAssetInCatalogTrash(asset.assetId) &&
+            // Món chỉ sinh nội bộ (VD: mẩu giấy pH xé từ tập) không liệt
+            // kê cho người dùng chọn ở thanh dụng cụ / tìm kiếm /
+            // AssetExplorer — entry vẫn tồn tại trong catalog để logic
+            // xé giấy sinh instance được.
+            isListableCatalogAsset(asset),
         ),
     [
       searchQuery,
@@ -1347,7 +1357,14 @@ export default function App() {
         directAssetOverride ??
         assetsMap.get(assetId) ??
         htmlEquipmentModuleRegistry.getModule(assetId)?.asset;
-      if (!asset) return;
+      if (!asset) {
+        // Trước đây return im lặng: kéo/thả món không tìm thấy asset thì
+        // không có gì xảy ra, người dùng tưởng "kéo không được". Báo rõ
+        // để lỗi không bao giờ im lặng nữa.
+        console.warn('[OpenLab] Không tìm thấy dụng cụ để đặt lên bàn:', assetId);
+        notify(`Không tìm thấy dụng cụ "${assetId}" — không đặt được lên bàn.`, 'error');
+        return;
+      }
 
       const newInstanceId = `inst-${asset.slug.slice(0, 10)}-${Date.now()
         .toString(36)
@@ -1396,6 +1413,31 @@ export default function App() {
         const posX = Math.max(-1.65, Math.min(1.65, rawPosX));
         const posZ = Math.max(-0.675, Math.min(0.675, rawPosZ));
 
+        // Kéo-thả món đã có trên bàn: nếu vị trí thả trùng đúng chỗ
+        // instance cùng loại đang đứng (đặc biệt khi raycast trượt → rơi
+        // về tâm bàn giữa đám đồ) thì đẩy nhẹ sang chỗ trống gần nhất
+        // để món mới không chui hẳn dưới món cũ khiến người dùng tưởng
+        // "kéo không được". Chỉ áp dụng khi vị trí do người dùng thả
+        // (customPosM); đặt bằng nút vẫn dùng vị trí xoắn ốc tự động.
+        let finalPosX = posX;
+        let finalPosZ = posZ;
+        if (customPosM) {
+          const occupiedSameAsset = prev.instances
+            .filter((i) => i.visible && i.assetId === asset.assetId)
+            .map(
+              (i) =>
+                [
+                  i.transform.positionM[0],
+                  0,
+                  i.transform.positionM[2],
+                ] as [number, number, number],
+            );
+          [finalPosX, , finalPosZ] = resolveSpawnPosition(
+            [posX, 0, posZ],
+            occupiedSameAsset,
+          );
+        }
+
         const defaultCap = asset.scientificProperties.capacity
           ? asset.scientificProperties.capacity.value * 0.5
           : undefined;
@@ -1410,7 +1452,7 @@ export default function App() {
               : `${asset.name.vi} (#${existingCount + 1})`,
           parentZone: 'bench-main',
           transform: {
-            positionM: [posX, 0, posZ],
+            positionM: [finalPosX, 0, finalPosZ],
             rotationRad: [0, 0, 0],
             displayScale: [1, 1, 1],
           },
@@ -6654,16 +6696,21 @@ export default function App() {
     ],
   );
 
-  // Reset Scene to Initial Layout
+  // Reset Scene: bàn TRỐNG HOÀN TOÀN (quyết định của người dùng:
+  // "khi đặt lại bàn thí nghiệm mọi thứ phải trống" — không khôi phục
+  // 7 món demo của INITIAL_DEMO_SCENE). Cảnh lần đầu mở app vẫn giữ
+  // demo scene như cũ — chỉ đổi hành vi nút Đặt lại. Các vật mặc định
+  // của phòng (ổ điện âm sàn, tủ hút) dựng riêng trong LabViewport3D,
+  // không phải instance nên vẫn giữ nguyên.
   const handleResetScene = useCallback(() => {
-    const fresh = sceneRepository.cloneInitialScene();
+    const fresh = emptyBenchScene(sceneRepository.cloneInitialScene());
     setScene(fresh);
     setSelectedInstanceId(null);
     setViewMode('lab-scene');
     setStudentGuidedStep(1);
     setMeasuredMassG(null);
     setFinalVolumeCm3(null);
-    notify('Đã đặt lại bàn gỗ thí nghiệm và bảng kết quả về trạng thái ban đầu.', 'info');
+    notify('Đã đặt lại bàn thí nghiệm — bàn đang trống.', 'info');
   }, [notify]);
 
   // Switch Environment

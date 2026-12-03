@@ -8,6 +8,7 @@ import {
   PREINSTALLED_LIBRARY_REAL_PHOTOS,
 } from '../../three-runtime/EquipmentImagePreviewController';
 import { labSoundEngine } from '../../three-runtime/LabSoundEngine';
+import { isListableCatalogAsset } from '../../three-runtime/benchDropUtils';
 import {
   Search,
   Plus,
@@ -356,6 +357,9 @@ export const StudentEquipmentSidebar: React.FC<StudentEquipmentSidebarProps> = (
   });
 
   const filtered = sortedAssets.filter((asset) => {
+    // Món chỉ sinh nội bộ (VD: mẩu giấy pH xé từ tập) không liệt kê cho
+    // người dùng chọn — entry vẫn tồn tại trong catalog để xé giấy được.
+    if (!isListableCatalogAsset(asset)) return false;
     if (search.trim() !== '') {
       const q = search.trim().toLowerCase();
       const shortName = (SHORT_VI_NAMES[asset.assetId] || '').toLowerCase();
@@ -1052,12 +1056,27 @@ export const StudentEquipmentSidebar: React.FC<StudentEquipmentSidebarProps> = (
                     data-module-id={asset.assetId}
                     draggable
                     onDragStart={(e) => {
-                      labSoundEngine.play('grab-pickup', 0.8);
-                      equipmentImagePreviewController.hide('close');
+                      // Ghi dữ liệu kéo TRƯỚC mọi tác vụ khác: trước đây
+                      // setData chạy sau play()/hide() nên nếu 2 lời gọi
+                      // đó ném lỗi thì thao tác kéo không mang assetId và
+                      // drop im lặng thất bại. Ghi thêm kênh text/plain
+                      // dự phòng (xem readDroppedAssetId).
                       e.dataTransfer.setData(
                         'application/openlab-asset-id',
                         asset.assetId,
                       );
+                      e.dataTransfer.setData('text/plain', asset.assetId);
+                      e.dataTransfer.effectAllowed = 'copy';
+                      try {
+                        labSoundEngine.play('grab-pickup', 0.8);
+                      } catch {
+                        // Bỏ qua lỗi âm thanh — không được phá thao tác kéo.
+                      }
+                      try {
+                        equipmentImagePreviewController.hide('close');
+                      } catch {
+                        // Bỏ qua — không được phá thao tác kéo.
+                      }
                     }}
                     onClick={() => {
                       labSoundEngine.play('ui-toggle', 0.65);

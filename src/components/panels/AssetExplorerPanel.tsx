@@ -483,8 +483,17 @@ export const AssetExplorerPanel: React.FC<AssetExplorerPanelProps> = ({
                       data-module-id={asset.assetId}
                       draggable
                       onDragStart={(e) => {
-                        equipmentImagePreviewController.hide('close');
+                        // Ghi dữ liệu kéo TRƯỚC khi ẩn panel + thêm kênh
+                        // text/plain dự phòng (xem readDroppedAssetId) để
+                        // thao tác kéo không im lặng thất bại.
                         e.dataTransfer.setData('application/openlab-asset-id', asset.assetId);
+                        e.dataTransfer.setData('text/plain', asset.assetId);
+                        e.dataTransfer.effectAllowed = 'copy';
+                        try {
+                          equipmentImagePreviewController.hide('close');
+                        } catch {
+                          // Bỏ qua — không được phá thao tác kéo.
+                        }
                       }}
                       onClick={() => {
                         onSelectCatalogAsset(asset.assetId);
@@ -580,8 +589,17 @@ export const AssetExplorerPanel: React.FC<AssetExplorerPanelProps> = ({
                       data-module-id={asset.assetId}
                       draggable
                       onDragStart={(e) => {
-                        equipmentImagePreviewController.hide('close');
+                        // Ghi dữ liệu kéo TRƯỚC khi ẩn panel + thêm kênh
+                        // text/plain dự phòng (xem readDroppedAssetId) để
+                        // thao tác kéo không im lặng thất bại.
                         e.dataTransfer.setData('application/openlab-asset-id', asset.assetId);
+                        e.dataTransfer.setData('text/plain', asset.assetId);
+                        e.dataTransfer.effectAllowed = 'copy';
+                        try {
+                          equipmentImagePreviewController.hide('close');
+                        } catch {
+                          // Bỏ qua — không được phá thao tác kéo.
+                        }
                       }}
                       onClick={() => {
                         onSelectCatalogAsset(asset.assetId);

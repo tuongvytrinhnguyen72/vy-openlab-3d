@@ -736,6 +736,7 @@ function testIntegration(): void {
     'D13. Bình khí clo chứa sẵn nhóm hiệu ứng FeCl (fecl_visuals) — dùng chung bình với Natri + Clo',
     flask.getObjectByName('fecl_visuals') !== undefined &&
       flask.getObjectByName('cl2_gas') !== undefined &&
+      flask.getObjectByName('cl2_glass_stopper') !== undefined &&
       flask.getObjectByName('cl2_cork_stopper') !== undefined,
   );
 

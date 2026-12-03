@@ -483,11 +483,14 @@ function testIntegration(): void {
   const flask = buildChlorineFlaskModel();
   const gas = flask.getObjectByName('cl2_gas') as THREE.Mesh | undefined;
   check(
-    'D8. Bình khí clo: root + khí clo vàng lục (cl2_gas) + nút bần + nút cao su có thìa sắt + lửa + khói + tinh thể + vết nứt',
+    'D8. Bình khí clo: root + khí clo vàng lục (cl2_gas) + nút thủy tinh mài giọt nước + nút bần + nút cao su có thìa sắt + nhãn Cl₂ dán cổ + vạch chia + lửa + khói + tinh thể + vết nứt',
     flask.getObjectByName('chlorine-flask-erlenmeyer') !== undefined &&
       gas !== undefined &&
+      flask.getObjectByName('cl2_glass_stopper') !== undefined &&
       flask.getObjectByName('cl2_cork_stopper') !== undefined &&
       flask.getObjectByName('cl2_rubber_stopper_spoon') !== undefined &&
+      flask.getObjectByName('cl2_flask_label') !== undefined &&
+      flask.getObjectByName('cl2_flask_graduations') !== undefined &&
       flask.getObjectByName('cl2_flame') !== undefined &&
       flask.getObjectByName('cl2_smoke') !== undefined &&
       flask.getObjectByName('cl2_crystals') !== undefined &&
@@ -503,8 +506,9 @@ function testIntegration(): void {
   });
   stepNaClFlaskAnimation(flask, idleInst, 0.016, 1);
   check(
-    'D9. Bình chưa làm: đậy nút bần, không lửa/khói/tinh thể, khí clo đầy (opacity 0,5)',
-    flask.getObjectByName('cl2_cork_stopper')?.visible === true &&
+    'D9. Bình chưa làm: đậy nút thủy tinh mài giọt nước (nút bần ẩn), không lửa/khói/tinh thể, khí clo đầy (opacity 0,5)',
+    flask.getObjectByName('cl2_glass_stopper')?.visible === true &&
+      flask.getObjectByName('cl2_cork_stopper')?.visible === false &&
       flask.getObjectByName('cl2_rubber_stopper_spoon')?.visible === false &&
       flask.getObjectByName('cl2_flame')?.visible === false &&
       flask.getObjectByName('cl2_smoke')?.visible === false &&
@@ -522,8 +526,9 @@ function testIntegration(): void {
   });
   stepNaClFlaskAnimation(flask, openFlaskInst, 0.016, 1);
   check(
-    'D10. Mở bình clo: không còn nút nào (nút bần đã lấy ra, chưa đậy nút cao su)',
-    flask.getObjectByName('cl2_cork_stopper')?.visible === false &&
+    'D10. Mở bình clo: không còn nút nào (nút thủy tinh đã lấy ra, chưa đậy nút cao su)',
+    flask.getObjectByName('cl2_glass_stopper')?.visible === false &&
+      flask.getObjectByName('cl2_cork_stopper')?.visible === false &&
       flask.getObjectByName('cl2_rubber_stopper_spoon')?.visible === false,
   );
   const flameInst = fakeInstance({
@@ -542,7 +547,25 @@ function testIntegration(): void {
       flask.getObjectByName('cl2_smoke')?.visible === false &&
       flask.getObjectByName('cl2_crystals')?.visible === false &&
       flask.getObjectByName('cl2_rubber_stopper_spoon')?.visible === true &&
+      flask.getObjectByName('cl2_glass_stopper')?.visible === false &&
       flask.getObjectByName('cl2_cork_stopper')?.visible === false,
+  );
+  const feInsertedInst = fakeInstance({
+    naClReactionRunning: false,
+    naClReactionProgress: 0,
+    naClInserted: false,
+    naClFlaskOpen: false,
+    naClReactionDone: false,
+    naClFlaskCracked: false,
+    feClInserted: true,
+    feClFlaskOpen: false,
+  });
+  stepNaClFlaskAnimation(flask, feInsertedInst, 0.016, 1);
+  check(
+    'D11b. Đã đưa dây sắt vào: đậy lại bằng nút bần gốc, nút thủy tinh ẩn',
+    flask.getObjectByName('cl2_cork_stopper')?.visible === true &&
+      flask.getObjectByName('cl2_glass_stopper')?.visible === false &&
+      flask.getObjectByName('cl2_rubber_stopper_spoon')?.visible === false,
   );
   const glowInst = fakeInstance({
     naClReactionRunning: true,
@@ -614,6 +637,24 @@ function testIntegration(): void {
   );
   const fan = hood.group.getObjectByName('hood_fan');
   const hoodLight = hood.group.getObjectByName('hood_light') as THREE.PointLight | undefined;
+
+  // Tủ hút kiểu ESCO Frontier: 2 cánh tủ dưới có tay nắm, bảng núm vặn
+  // bên hông, cửa kính lớn 0,84 × 0,64.
+  const sashMesh = hood.group.getObjectByName('hood_sash') as THREE.Mesh | undefined;
+  const sashH = (sashMesh?.geometry as THREE.PlaneGeometry | undefined)?.parameters.height;
+  check(
+    'D16b. Tủ hút mới: 2 cánh tủ dưới + tay nắm, bảng núm vặn 3 núm bên hông, cửa kính 0,64 m',
+    hood.group.getObjectByName('hood_base_door_left') !== undefined &&
+      hood.group.getObjectByName('hood_base_door_right') !== undefined &&
+      hood.group.getObjectByName('hood_door_handle_left') !== undefined &&
+      hood.group.getObjectByName('hood_door_handle_right') !== undefined &&
+      hood.group.getObjectByName('hood_side_panel') !== undefined &&
+      hood.group.getObjectByName('hood_knob_1') !== undefined &&
+      hood.group.getObjectByName('hood_knob_2') !== undefined &&
+      hood.group.getObjectByName('hood_knob_3') !== undefined &&
+      sashH === 0.64,
+    `sashH=${sashH}`,
+  );
   const rotBefore = fan?.rotation.y ?? 0;
   for (let i = 0; i < 120; i++) {
     stepFumeHoodAnimation(hood.group, true, 0.016);
