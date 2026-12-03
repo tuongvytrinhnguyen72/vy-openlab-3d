@@ -14,7 +14,7 @@
  *    nhạt; phản ứng mãnh liệt, khói cam-nâu đỏ bốc mạnh, sắt nóng chảy
  *    bắn hạt sáng; để nguội rồi bình tia phun nước hòa tan FeCl₃ →
  *    dung dịch đỏ nâu đặc trưng.
- *  - SGK Hóa học 9, Bài 19: Sắt, Hình 2.15 (định tính, KHÔNG quy định
+ *  - SGK KHTN 9, Bài 18: Tính chất chung của kim loại, Hình 18.4 (định tính, KHÔNG quy định
  *    số gam): "Cho dây sắt quấn hình lò xo (đã được nung nóng đỏ) vào
  *    lọ đựng khí clo" — đầu dây gắn mẩu than nhỏ (than cháy trước tạo
  *    nhiệt cho sắt cháy); đáy bình có lớp cát hoặc nước mỏng để hạt nóng

@@ -166,7 +166,7 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     ports: [],
     studentPorts: ['Thân trụ kim loại', 'Quai móc treo'],
     description: 'Mẫu vật khảo sát khối lượng riêng và thể tích chiếm chỗ.',
-    studentTip: 'Khối nhôm nhẹ hơn đồng thau, chìm trong nước nhưng chịu lực đẩy Ác-si-mét nâng lên.',
+    studentTip: 'Khối nhôm nhẹ hơn đồng thau, chìm trong nước nhưng chịu lực đẩy Archimedes nâng lên.',
     mathFormula: 'D = \\frac{m}{V} \\approx 2.70\\,\\text{g/cm}^3',
     sgkFormula: 'Khối lượng riêng: D = m / V',
     glyphIcon: '🔩'
@@ -2463,7 +2463,7 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
     signalSpeed: 1.4,
     causalRule: 'Nước tràn chảy trực tiếp vào ống đong để đọc chính xác thể tích nước tràn',
     studentCausal: 'Nước tràn chảy thẳng vào ống đong → Đọc ngay thể tích chất lỏng bị chiếm chỗ',
-    experimentContext: 'Kiểm chứng định luật Ác-si-mét'
+    experimentContext: 'Kiểm chứng định luật Archimedes'
   },
 
   // Bình cấp nước
@@ -2537,8 +2537,8 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
     weight: 0.98,
     signalSpeed: 1.7,
     causalRule: 'Nhúng vật đang treo vào nước, lực đẩy F_A làm giảm số chỉ lực kế còn P_2 = P_1 - F_A',
-    studentCausal: 'Nhúng vật đang treo vào cốc nước → Lực đẩy Ác-si-mét nâng lên làm lực kế giảm số chỉ P2',
-    experimentContext: 'Bước 2: Đo độ lớn lực đẩy Ác-si-mét'
+    studentCausal: 'Nhúng vật đang treo vào cốc nước → Lực đẩy Archimedes nâng lên làm lực kế giảm số chỉ P2',
+    experimentContext: 'Bước 2: Đo độ lớn lực đẩy Archimedes'
   },
 
   // Thước cặp

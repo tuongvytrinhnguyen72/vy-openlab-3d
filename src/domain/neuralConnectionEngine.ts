@@ -146,13 +146,13 @@ const PHYSICAL_LAW_MAPPINGS: Record<SynapseKind, {
   },
   submersion: {
     actionVerb: 'Thả chìm nhẹ nhàng vào lòng chất lỏng',
-    lawName: 'Định luật chiếm chỗ Ác-si-mét',
+    lawName: 'Định luật chiếm chỗ Archimedes',
     formula: '$V_{\\text{vật}} = V_2 - V_1$',
     defaultSafety: 'Nghiêng ống đong 45 độ và cho vật trượt từ từ, không thả rơi thẳng đứng làm vỡ đáy thủy tinh.',
   },
   buoyancy_force: {
-    actionVerb: 'Chịu tác dụng của lực đẩy Ác-si-mét',
-    lawName: 'Định luật lực đẩy Ác-si-mét',
+    actionVerb: 'Chịu tác dụng của lực đẩy Archimedes',
+    lawName: 'Định luật lực đẩy Archimedes',
     formula: '$F_A = d_{\\text{lỏng}} \\cdot V = \\rho \\cdot g \\cdot V$',
     defaultSafety: 'Vật phải chìm hoàn toàn trong nước và không chạm đáy / thành bình để số đo chính xác.',
   },

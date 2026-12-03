@@ -2173,7 +2173,7 @@ function get360EquipmentPartCallouts(
           pinNum: 4,
           partTitle: 'Móc treo tải trọng bằng thép mạ crom',
           functionDetail:
-            'Móc trực tiếp vào vật mẫu hoặc quả cân chuẩn để đo trọng lượng P = m·g hoặc lực đẩy Ác-si-mét.',
+            'Móc trực tiếp vào vật mẫu hoặc quả cân chuẩn để đo trọng lượng P = m·g hoặc lực đẩy Archimedes.',
           side: 'right',
           topPercent: 68,
           pinXPercent: 50,
@@ -3268,7 +3268,7 @@ function get360EquipmentUsageGuide(
     case 'spring-dynamometer':
       return {
         standardFunction:
-          'Đo trọng lượng P của vật (P = 10·m), lực kéo cơ học F và xác định lực đẩy Ác-si-mét F_A = P - F_nước.',
+          'Đo trọng lượng P của vật (P = 10·m), lực kéo cơ học F và xác định lực đẩy Archimedes F_A = P - F_nước.',
         steps: [
           'Bước 1: Treo lực kế thẳng đứng trên giá đỡ, điều chỉnh đai ốc đỉnh sao cho vạch chỉ thị đỏ nằm đúng vạch 0.0 N khi chưa treo vật.',
           'Bước 2: Móc vật mẫu vào móc treo dưới cùng, giữ lực kế dọc theo phương lực kéo để lò xo không cọ sát vào vỏ.',
