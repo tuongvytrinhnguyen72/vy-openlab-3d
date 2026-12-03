@@ -91,6 +91,7 @@ import {
   NA_H2O_DISH_WATER_ML,
   activeAmberWarning,
   activeRedDanger,
+  computeNaH2OStepIndex,
   cutMassG,
   cutPositionForMassG,
   initialNaH2OState,
@@ -951,6 +952,68 @@ function testModesAndReset(): void {
   check(
     'F6. Sau reset chuyển sang chế độ B: đĩa Petri chưa có nước, chưa nhỏ phenolphthalein',
     afterReset.dishWaterMl === 0 && afterReset.ppDrops === 0,
+  );
+
+  // F8. Đổi chế độ A→B sau khi cắt + cân: GIỮ tiến độ (lỗi Preview
+  // 03/12 — đổi sang B thấy bước lùi về 2 mà không biết mẩu đã cắt/cân
+  // vẫn còn). Quyết định: set-mode chỉ đổi s.mode, không reset gì;
+  // chỉ nước của chế độ mới là chưa chuẩn bị — học sinh chỉ cần chuẩn
+  // bị nước đĩa, không cắt/cân lại.
+  let kept = stateWeighed(8); // chế độ A: nước chậu 500 mL + mẩu 0,5 g đã cân
+  const keptPieceId = kept.cutPieces[0]?.id ?? '';
+  kept = run(kept, { type: 'set-mode', mode: 'dish' });
+  check(
+    'F8. Đổi A→B sau khi cắt + cân: mẩu đã cắt + cân và nước chậu vẫn còn',
+    kept.mode === 'dish' &&
+      kept.sodiumWeighed &&
+      kept.cutPieces.length === 1 &&
+      kept.cutPieces[0].id === keptPieceId &&
+      kept.basinWaterMl === NA_H2O_BASIN_WATER_ML &&
+      kept.dishWaterMl === 0,
+    `pieces=${kept.cutPieces.length} basin=${kept.basinWaterMl} dish=${kept.dishWaterMl}`,
+  );
+  check(
+    'F8a. Đổi A→B: bước hiện về bước chuẩn bị nước đĩa (chỉ nước đĩa là chưa xong)',
+    computeNaH2OStepIndex(kept) === 1,
+    `step=${computeNaH2OStepIndex(kept)}`,
+  );
+  kept = run(kept, {
+    type: 'add-water-dish',
+    dishReady: true,
+    washBottleReady: true,
+  });
+  kept = run(kept, { type: 'add-phenolphthalein', ppBottleReady: true });
+  kept = run(kept, { type: 'add-phenolphthalein', ppBottleReady: true });
+  check(
+    'F8b. Chuẩn bị xong nước đĩa + phenolphthalein: tới thẳng bước thả mẩu, KHÔNG cần cắt/cân lại',
+    computeNaH2OStepIndex(kept) === 3 &&
+      kept.sodiumWeighed &&
+      kept.cutPieces[0].id === keptPieceId,
+    `step=${computeNaH2OStepIndex(kept)}`,
+  );
+  const keptDropped = run(kept, {
+    type: 'drop-sodium',
+    target: 'dish',
+    lampLit: false,
+  });
+  check(
+    'F8c. Mẩu đã cân ở chế độ A thả được ngay ở chế độ B (0,5 g)',
+    keptDropped.reactionRunning && keptDropped.droppedMassG === 0.5,
+    `mass=${keptDropped.droppedMassG}`,
+  );
+  // Chiều ngược B→A cũng giữ nguyên.
+  let keptBack = stateWeighed(8, 'dish');
+  const keptBackPieceId = keptBack.cutPieces[0]?.id ?? '';
+  keptBack = run(keptBack, { type: 'set-mode', mode: 'basin' });
+  check(
+    'F8d. Đổi B→A sau khi cắt + cân: mẩu đã cắt + cân và nước đĩa vẫn còn',
+    keptBack.mode === 'basin' &&
+      keptBack.sodiumWeighed &&
+      keptBack.cutPieces.length === 1 &&
+      keptBack.cutPieces[0].id === keptBackPieceId &&
+      keptBack.dishWaterMl === NA_H2O_DISH_WATER_ML &&
+      keptBack.basinWaterMl === 0,
+    `pieces=${keptBack.cutPieces.length} basin=${keptBack.basinWaterMl} dish=${keptBack.dishWaterMl}`,
   );
 
   // Mapping instanceState đi-về (đĩa Petri lưu/tải dự án).

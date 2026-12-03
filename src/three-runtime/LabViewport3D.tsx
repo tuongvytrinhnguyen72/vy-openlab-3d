@@ -130,6 +130,7 @@ import {
   createInitialMomentWeights,
 } from './momenluc/momenlucSpec';
 import { normalizeMomentWeights } from './momenluc/momenlucPhysics';
+import { resolveProjectedLabelCollisions } from './labelCollision';
 import {
   MomentBoxEntry,
   MomentDragOverlayState,
@@ -9069,6 +9070,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   }, [onToggleDetailedGuides]);
   const deviceSheetModeRef = useRef(deviceSheetMode);
   deviceSheetModeRef.current = deviceSheetMode;
+  // `updateProjectedOverlays` là useCallback deps rỗng nên không thấy giá
+  // trị mới của isDetailedGuideOn — giữ qua ref để ước lượng chiều cao
+  // nhãn (chế độ hướng dẫn nhãn cao hơn) luôn đúng.
+  const isDetailedGuideOnRef = useRef(isDetailedGuideOn);
+  isDetailedGuideOnRef.current = isDetailedGuideOn;
 
   // Refs cho các Popup / Dropdown để tự động đóng khi click ra ngoài (Click-Outside)
   const waterValvePopupRef = useRef<HTMLDivElement | null>(null);
@@ -9354,19 +9360,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       });
     }
 
-    // Chống đè nhãn 2D: ưu tiên dụng cụ đang chọn và dụng cụ có màn hình số giữ nguyên toạ độ, đẩy nhẹ nhãn bị trùng
+    // Chống đè nhãn 2D (xếp theo thứ tự ưu tiên, ước lượng hộp theo độ
+    // dài chữ — xem resolveProjectedLabelCollisions): nhãn đang chọn và
+    // nhãn có màn hình số giữ nguyên vị trí chiếu, nhãn còn lại dời
+    // xuống/lên từng nấc cho tới khi hết va chạm.
+    const resolvedPositions = resolveProjectedLabelCollisions(
+      nextLabels,
+      width,
+      height,
+      isDetailedGuideOnRef.current,
+    );
     for (let i = 0; i < nextLabels.length; i++) {
-      for (let j = i + 1; j < nextLabels.length; j++) {
-        const a = nextLabels[i];
-        const b = nextLabels[j];
-        if (Math.abs(a.x - b.x) < 118 && Math.abs(a.y - b.y) < 30) {
-          if (b.isSelected || (b.isDigitalScale && !a.isDigitalScale)) {
-            a.y = Math.max(24, b.y - 32);
-          } else {
-            b.y = Math.max(24, a.y - 32);
-          }
-        }
-      }
+      nextLabels[i].x = resolvedPositions[i].x;
+      nextLabels[i].y = resolvedPositions[i].y;
     }
 
     // Chỉ gọi setProjectedLabels khi vị trí hoặc trạng thái nhãn thực sự thay đổi >= 2px

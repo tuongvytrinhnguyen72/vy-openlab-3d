@@ -238,14 +238,30 @@ function CutStrip({
           </div>
         )}
       </div>
-      <p className="mt-1 text-[11px] text-slate-400">
+      {/* Chú thích cắt: tách dòng "thỏi còn lại" khỏi các mốc khối lượng
+          mẫu và xếp 4 mốc thành chip tự xuống dòng (flex-wrap) — đoạn văn
+          dài một dòng cũ bị cắt ngang ở mép phải panel ("…16 mm →" rồi
+          hết, lỗi Preview 03/12). */}
+      <p className="mt-1 break-words text-[11px] text-slate-400">
         Thỏi còn lại {blockRemainingMm.toFixed(0)} mm / {NA_H2O_BLOCK_LENGTH_MM} mm
-        (~{(blockRemainingMm * 0.0625).toFixed(2).replace('.', ',')} g). Cắt ở
-        3,2 mm → ~0,2 g · 8 mm → ~0,5 g (chuẩn, cỡ hạt đậu) · 16 mm → ~1,0 g ·
-        32 mm → 2,0 g.
+        (~{(blockRemainingMm * 0.0625).toFixed(2).replace('.', ',')} g).
       </p>
+      <div className="mt-1 flex flex-wrap gap-1">
+        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200">
+          3,2 mm → ~0,2 g
+        </span>
+        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200">
+          8 mm → ~0,5 g (chuẩn, cỡ hạt đậu)
+        </span>
+        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200">
+          16 mm → ~1,0 g
+        </span>
+        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200">
+          32 mm → 2,0 g
+        </span>
+      </div>
       {previewMass !== null && (
-        <p className="mt-1 rounded bg-sky-500/15 px-2 py-1 text-xs font-bold text-sky-200">
+        <p className="mt-1 break-words rounded bg-sky-500/15 px-2 py-1 text-xs font-bold text-sky-200">
           Đang cắt ở {previewMm !== null ? previewMm.toFixed(1).replace('.', ',') : ''} mm
           → ước tính ~{previewMass.toFixed(2).replace('.', ',')} g. Thả chuột
           để cắt xong mẩu này.
@@ -492,13 +508,16 @@ export const NaH2OControls: React.FC<NaH2OControlsProps> = ({
       <div className="flex items-center gap-2">
         <FlaskConical className="h-4 w-4 shrink-0 text-sky-300" />
         <span className="text-sm font-semibold text-slate-100">
-          {kind === 'glass-basin'
-            ? 'Thí nghiệm Natri + Nước — Chậu nước'
-            : kind === 'petri-dish'
-              ? 'Thí nghiệm Natri + Nước — Đĩa Petri'
-              : kind === 'phenolphthalein-bottle'
-                ? 'Lọ phenolphthalein (chất chỉ thị base)'
-                : (toolTitle ?? 'Dụng cụ thí nghiệm')}
+          {/* Tiêu đề theo CHẾ ĐỘ đang chọn (expState.mode), không theo panel
+              đang mở: chuyển sang đĩa Petri mà tiêu đề vẫn ghi "— Chậu
+              nước" là sai (lỗi Preview 03/12). */}
+          {kind === 'glass-basin' || kind === 'petri-dish'
+            ? expState.mode === 'dish'
+              ? 'Thí nghiệm Natri + Nước — Đĩa Petri + phenolphthalein'
+              : 'Thí nghiệm Natri + Nước — Chậu nước'
+            : kind === 'phenolphthalein-bottle'
+              ? 'Lọ phenolphthalein (chất chỉ thị base)'
+              : (toolTitle ?? 'Dụng cụ thí nghiệm')}
         </span>
         <span className="ml-auto rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-200">
           2Na + 2H₂O → 2NaOH + H₂↑
@@ -739,6 +758,36 @@ export const NaH2OControls: React.FC<NaH2OControlsProps> = ({
               {/* ---------- Bước 2: chuẩn bị nước ---------- */}
               {step === 1 && (
                 <div className="space-y-2">
+                  {/* Giữ tiến độ khi đổi chế độ A↔B (lỗi Preview 03/12: đổi
+                      sang B thấy bước lùi về 2 mà không biết mẩu đã cắt/cân
+                      vẫn còn). Engine không reset khi set-mode — chỉ nước
+                      của chế độ mới là chưa chuẩn bị — nên báo rõ cho học
+                      sinh: mẩu đã cắt + cân vẫn còn, nước chế độ kia vẫn
+                      còn, không cần làm lại. */}
+                  {expState.sodiumWeighed && weighedMass !== null && (
+                    <p className="rounded-lg bg-emerald-500/10 px-2 py-1.5 text-xs font-semibold text-emerald-200">
+                      ✓ Mẩu natri đã cắt + cân (
+                      {weighedMass.toFixed(2).replace('.', ',')} g) vẫn còn —
+                      chỉ cần chuẩn bị nước cho{' '}
+                      {expState.mode === 'basin' ? 'chậu' : 'đĩa Petri'},
+                      không cần cắt/cân lại.
+                    </p>
+                  )}
+                  {expState.mode === 'dish' &&
+                    expState.basinWaterMl >= NA_H2O_BASIN_WATER_ML && (
+                      <p className="rounded-lg bg-emerald-500/10 px-2 py-1.5 text-xs font-semibold text-emerald-200">
+                        ✓ Nước chậu 500 mL đã chuẩn bị xong từ trước — đổi
+                        lại chế độ A là dùng được ngay.
+                      </p>
+                    )}
+                  {expState.mode === 'basin' &&
+                    expState.dishWaterMl >= NA_H2O_DISH_WATER_ML &&
+                    expState.ppDrops >= NA_H2O_PP_DROPS_MIN && (
+                      <p className="rounded-lg bg-emerald-500/10 px-2 py-1.5 text-xs font-semibold text-emerald-200">
+                        ✓ Nước đĩa Petri + phenolphthalein đã chuẩn bị xong
+                        từ trước — đổi lại chế độ B là dùng được ngay.
+                      </p>
+                    )}
                   {expState.mode === 'basin' ? (
                     <button
                       type="button"

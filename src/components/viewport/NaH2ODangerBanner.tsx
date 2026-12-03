@@ -23,7 +23,9 @@ import {
  * Đặt lệch khỏi banner của Natri + Clo và Sắt + Clo (NaH2O: đỏ pt-[36vh],
  * vàng top-[34vh]; FeCl: đỏ pt-[26vh], vàng top-[24vh]; NaCl: đỏ
  * pt-[16vh], vàng top-[13vh]) để các banner không che nhau khi nhiều
- * thí nghiệm cùng báo.
+ * thí nghiệm cùng báo. Bảng VÀNG đặt ở CẠNH TRÁI (left-4) thay vì cạnh
+ * phải — panel thiết bị nằm sát phải (right-3, rộng 360 px) nên bảng
+ * vàng ở phải (right-4) sẽ đè lên mép panel (lỗi Preview 03/12).
  */
 export const NaH2ODangerBanner: React.FC = () => {
   const { danger, warning } = useSyncExternalStore(
@@ -56,7 +58,7 @@ export const NaH2ODangerBanner: React.FC = () => {
       )}
 
       {warning && !danger && (
-        <div className="pointer-events-none absolute right-4 top-[34vh] z-[70] flex max-w-[360px] items-start gap-3 rounded-xl border-2 border-amber-400 bg-amber-950/95 px-4 py-3 shadow-xl shadow-amber-900/50 backdrop-blur-sm">
+        <div className="pointer-events-none absolute left-4 top-[34vh] z-[70] flex max-w-[360px] items-start gap-3 rounded-xl border-2 border-amber-400 bg-amber-950/95 px-4 py-3 shadow-xl shadow-amber-900/50 backdrop-blur-sm">
           <TriangleAlert className="mt-0.5 h-6 w-6 shrink-0 text-amber-400" />
           <div>
             <p className="text-sm font-black text-amber-100">

@@ -3,7 +3,7 @@
  * Chạy bằng: npx tsx scripts/neuralNetwork.test.ts
  * (File này cũng phải sạch khi `npm run lint`.)
  *
- * Gồm 4 tầng:
+ * Gồm 5 tầng:
  *  A. Kiểm toán phủ catalog: mọi mục trong MOCK_EQUIPMENT_ASSETS đều có
  *     đúng 1 node (khớp theo assetId); không có node thừa (assetId không
  *     còn trong catalog); không trùng id node / assetId; mọi node đủ field
@@ -17,6 +17,9 @@
  *  D. Cụm bài: 3 cụm mới tồn tại đúng số bước (Na+Cl₂ 8, Fe+Cl₂ 9,
  *     Na+H₂O 8); mọi deviceIds / activeDeviceIds / activeSynapseIds
  *     trong mọi cụm đều trỏ tới id thật; số bước đánh số liên tục từ 1.
+ *  E. Phương trình theo ngữ cảnh bài đang chọn (sửa lỗi Preview 03/12):
+ *     lọ natri hiện đúng phương trình của bài đang chọn, không chọn bài
+ *     thì liệt kê cả hai; nút một cụm / không cụm giữ công thức riêng.
  */
 
 import { MOCK_EQUIPMENT_ASSETS } from '../src/data/mockCatalog';
@@ -24,6 +27,7 @@ import {
   EXPERIMENT_MACRO_CLUSTERS,
   NEURAL_DEVICE_NODES,
   NEURAL_SYNAPSE_EDGES,
+  resolveNodeContextFormulas,
 } from '../src/domain/neuralNetworkTopology';
 import type { SynapseKind } from '../src/domain/neuralNetworkTopology';
 
@@ -401,10 +405,55 @@ function testClusters(): void {
   );
 }
 
+// E. Phương trình theo ngữ cảnh bài đang chọn (sửa lỗi Preview 03/12:
+//    lọ natri hiện sai phương trình trong bài Na+H₂O vì nút chỉ ghi một
+//    công thức riêng của bài Na+Cl₂).
+// ---------------------------------------------------------------------------
+function testContextFormulas(): void {
+  console.log('E. Phương trình theo ngữ cảnh bài đang chọn:');
+  const naH2O = resolveNodeContextFormulas('chemical-bottle-na-metal', 'EXP-NA-H2O');
+  check(
+    'E1. Lọ natri trong bài Na+H₂O → chỉ phương trình 2Na + 2H₂O → 2NaOH + H₂↑',
+    naH2O.length === 1 && naH2O[0].formula.includes('H}_2\\text{O}') && naH2O[0].formula.includes('NaOH'),
+    naH2O.map((e) => e.formula).join(' | '),
+  );
+  const naCl = resolveNodeContextFormulas('chemical-bottle-na-metal', 'EXP-NA-CL2');
+  check(
+    'E2. Lọ natri trong bài Na+Cl₂ → chỉ phương trình 2Na + Cl₂ → 2NaCl',
+    naCl.length === 1 && naCl[0].formula.includes('Cl}_2') && naCl[0].formula.includes('NaCl'),
+    naCl.map((e) => e.formula).join(' | '),
+  );
+  const both = resolveNodeContextFormulas('chemical-bottle-na-metal', null);
+  check(
+    'E3. Không chọn bài nào: lọ natri liệt kê cả hai phương trình (Na+Cl₂ và Na+H₂O)',
+    both.length === 2 &&
+      both.some((e) => e.formula.includes('NaCl')) &&
+      both.some((e) => e.formula.includes('NaOH')),
+    both.map((e) => e.formula).join(' | '),
+  );
+  const wrongCluster = resolveNodeContextFormulas('chemical-bottle-na-metal', 'EXP-FE-CL2');
+  check(
+    'E4. Lọ natri không thuộc bài Fe+Cl₂ → [] (modal dùng công thức riêng của nút như cũ)',
+    wrongCluster.length === 0,
+  );
+  const standalone = resolveNodeContextFormulas('bohr-atomic-model', null);
+  check(
+    'E5. Nút không thuộc cụm bài nào → [] (giữ nguyên công thức riêng của nút)',
+    standalone.length === 0,
+  );
+  const single = resolveNodeContextFormulas('thermometer', null);
+  check(
+    'E6. Nút chỉ thuộc một cụm bài → [] (giữ nguyên công thức riêng của nút)',
+    single.length === 0,
+    `entries=${single.length}`,
+  );
+}
+
 testAudit();
 testEdges();
 testConnectivity();
 testClusters();
+testContextFormulas();
 
 console.log(`\n${checks - failures}/${checks} checks passed, ${failures} failed.`);
 if (failures > 0) {

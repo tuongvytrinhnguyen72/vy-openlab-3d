@@ -12,8 +12,10 @@ import {
  *
  * Mức ĐỎ: cảnh báo nguy hiểm — banner đỏ toàn màn hình ở giữa (2 lớp:
  * khung đỏ + cảnh báo đỏ trong), KHÔNG cho tiếp tục làm thí nghiệm.
- * Mức VÀNG: cảnh báo chú ý — bảng vàng góc trên bên phải, kèm tiếng bíp
- * (học sinh có thể tiếp tục sau khi chú ý).
+ * Mức VÀNG: cảnh báo chú ý — bảng vàng góc trên bên TRÁI (left-4, top-[24vh]),
+ * kèm tiếng bíp (học sinh có thể tiếp tục sau khi chú ý). Đặt ở cạnh
+ * trái vì panel thiết bị nằm sát phải (right-3, rộng 360 px) — bảng vàng
+ * ở phải (right-4) sẽ đè lên mép panel (lỗi Preview 03/12).
  *
  * Cả hai banner đều pointer-events-none để KHÔNG chặn thao tác học sinh
  * (học sinh phải tự làm đúng quy trình để cảnh báo biến mất). Mức đỏ
@@ -56,7 +58,7 @@ export const FeClDangerBanner: React.FC = () => {
       )}
 
       {warning && !danger && (
-        <div className="pointer-events-none absolute right-4 top-[24vh] z-[70] flex max-w-[360px] items-start gap-3 rounded-xl border-2 border-amber-400 bg-amber-950/95 px-4 py-3 shadow-xl shadow-amber-900/50 backdrop-blur-sm">
+        <div className="pointer-events-none absolute left-4 top-[24vh] z-[70] flex max-w-[360px] items-start gap-3 rounded-xl border-2 border-amber-400 bg-amber-950/95 px-4 py-3 shadow-xl shadow-amber-900/50 backdrop-blur-sm">
           <TriangleAlert className="mt-0.5 h-6 w-6 shrink-0 text-amber-400" />
           <div>
             <p className="text-sm font-black text-amber-100">

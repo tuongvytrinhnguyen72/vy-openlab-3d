@@ -4722,3 +4722,47 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
   }
 ];
 
+export interface NodeContextFormula {
+  /** Tên bài học của phương trình (để phân biệt khi một thiết bị dùng chung cho nhiều bài). */
+  experimentTitle: string;
+  /** Phương trình trọng tâm của bài (dạng LaTeX như coreEquation). */
+  formula: string;
+}
+
+/**
+ * Phương trình hiển thị trong bảng chi tiết của một nút nơ-ron — theo
+ * NGỮ CẢNH bài đang chọn (sửa lỗi Preview 03/12: lọ natri hiện sai
+ * phương trình trong bài Na+H₂O, vì nút `chemical-bottle-na-metal` chỉ
+ * ghi một công thức riêng `2Na + Cl₂ → 2NaCl` của bài Na+Cl₂).
+ *
+ * - Đang chọn một bài mà nút thuộc bài đó → chỉ phương trình của bài đó
+ *   (VD: lọ natri trong bài Na+H₂O hiện `2Na + 2H₂O → 2NaOH + H₂↑`).
+ * - Không chọn bài mà nút dùng chung cho nhiều bài có phương trình khác
+ *   nhau → liệt kê tất cả (mỗi phương trình kèm tên bài).
+ * - Còn lại → [] (modal dùng công thức riêng của nút như cũ — giữ nguyên
+ *   các định luật/công thức riêng của từng thiết bị, VD: thước cặp,
+ *   lực kế).
+ */
+export function resolveNodeContextFormulas(
+  nodeId: string,
+  selectedExperimentId: string | null,
+): NodeContextFormula[] {
+  const clusters = EXPERIMENT_MACRO_CLUSTERS.filter(
+    (c) => c.deviceIds.includes(nodeId) && c.coreEquation,
+  );
+  if (selectedExperimentId) {
+    const current = clusters.find((c) => c.id === selectedExperimentId);
+    if (current) return [{ experimentTitle: current.title, formula: current.coreEquation }];
+    return [];
+  }
+  const seen = new Set<string>();
+  const entries: NodeContextFormula[] = [];
+  for (const c of clusters) {
+    if (!seen.has(c.coreEquation)) {
+      seen.add(c.coreEquation);
+      entries.push({ experimentTitle: c.title, formula: c.coreEquation });
+    }
+  }
+  return entries.length > 1 ? entries : [];
+}
+

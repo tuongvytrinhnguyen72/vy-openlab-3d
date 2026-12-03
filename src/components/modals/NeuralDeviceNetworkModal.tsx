@@ -3,6 +3,7 @@ import {
   NEURAL_DEVICE_NODES,
   NEURAL_SYNAPSE_EDGES,
   EXPERIMENT_MACRO_CLUSTERS,
+  resolveNodeContextFormulas,
   NeuralDeviceNode,
   NeuralSynapseEdge,
   DeviceCategory,
@@ -1323,12 +1324,44 @@ export const NeuralDeviceNetworkModal: React.FC<NeuralDeviceNetworkModalProps> =
                   </div>
                 )}
 
-                {(selectedNode.mathFormula || selectedNode.sgkFormula) && (
-                  <div className="p-1.5 rounded-lg bg-indigo-950/40 border border-indigo-500/25 font-mono text-[10px] text-indigo-200">
-                    <span className="text-indigo-300 font-sans font-bold text-[9.5px] block mb-0.5">📐 Định luật / Công thức:</span>
-                    <span>${selectedNode.mathFormula || selectedNode.sgkFormula}$</span>
-                  </div>
-                )}
+                {/* Phương trình theo NGỮ CẢNH bài đang chọn (sửa lỗi
+                    Preview 03/12): một thiết bị dùng chung cho nhiều bài
+                    (VD: lọ natri ở cả Na+Cl₂ và Na+H₂O) thì hiện phương
+                    trình của bài đang chọn; không chọn bài nào thì liệt kê
+                    cả hai kèm tên bài; thiết bị chỉ thuộc một bài hoặc có
+                    công thức riêng (định luật, thước cặp, lực kế...) thì
+                    hiện công thức riêng như cũ. */}
+                {(() => {
+                  const contextFormulas = resolveNodeContextFormulas(
+                    selectedNode.id,
+                    selectedExperiment?.id ?? null,
+                  );
+                  if (contextFormulas.length > 0) {
+                    return (
+                      <div className="p-1.5 rounded-lg bg-indigo-950/40 border border-indigo-500/25 font-mono text-[10px] text-indigo-200">
+                        <span className="text-indigo-300 font-sans font-bold text-[9.5px] block mb-0.5">
+                          📐 Phương trình {contextFormulas.length > 1 ? 'các bài dùng thiết bị này' : 'của bài đang chọn'}:
+                        </span>
+                        {contextFormulas.map((entry) => (
+                          <div key={entry.formula} className="mt-0.5">
+                            {contextFormulas.length > 1 && (
+                              <span className="font-sans text-[9px] text-indigo-300/80 block">
+                                • {entry.experimentTitle}:
+                              </span>
+                            )}
+                            <span>${entry.formula}$</span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  }
+                  return (selectedNode.mathFormula || selectedNode.sgkFormula) ? (
+                    <div className="p-1.5 rounded-lg bg-indigo-950/40 border border-indigo-500/25 font-mono text-[10px] text-indigo-200">
+                      <span className="text-indigo-300 font-sans font-bold text-[9.5px] block mb-0.5">📐 Định luật / Công thức:</span>
+                      <span>${selectedNode.mathFormula || selectedNode.sgkFormula}$</span>
+                    </div>
+                  ) : null;
+                })()}
               </div>
 
               {/* Cổng kết nối */}
