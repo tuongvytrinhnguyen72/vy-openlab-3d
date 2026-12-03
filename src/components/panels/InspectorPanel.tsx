@@ -275,7 +275,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </p>
         <div className="mt-4 w-full max-w-xs p-2 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px] text-left">
           <div className="font-semibold text-slate-200">
-            ⚡ Chạy nhanh thí nghiệm mẫu (5 phản ứng)
+            ⚡ Chạy nhanh thí nghiệm mẫu (7 phản ứng)
           </div>
           {sampleTargetVessel ? (
             <>
@@ -1226,7 +1226,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           ? PIPETTE_LIQUID_STYLE[sub]
                           : undefined;
                       const subLabel =
-                        sub === 'hcl' ? 'HCl' : sub === 'cuso4' ? 'CuSO₄' : sub === 'br2' ? 'Br₂' : '';
+                        sub === 'hcl' ? 'HCl' : sub === 'h2so4' ? 'H₂SO₄' : sub === 'cuso4' ? 'CuSO₄' : sub === 'br2' ? 'Br₂' : '';
                       const cssColor = style
                         ? `#${style.color.toString(16).padStart(6, '0')}`
                         : '#94a3b8';
@@ -1247,6 +1247,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             {(
                               [
                                 ['hcl', 'HCl'],
+                                ['h2so4', 'H₂SO₄'],
                                 ['cuso4', 'CuSO₄'],
                                 ['br2', 'Br₂'],
                               ] as const
@@ -1306,9 +1307,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 Phản ứng: Zn + 2HCl → ZnCl₂ + H₂↑ (sủi bọt khí H₂)
                               </div>
                             )}
+                            {rx === 'zn-h2so4' && (
+                              <div className="text-[10px] text-emerald-300 font-mono">
+                                Phản ứng: Zn + H₂SO₄ → ZnSO₄ + H₂↑ (sủi bọt khí H₂)
+                              </div>
+                            )}
                             {rx === 'caco3-hcl' && (
                               <div className="text-[10px] text-emerald-300 font-mono">
                                 Phản ứng: CaCO₃ + 2HCl → CaCl₂ + CO₂↑ + H₂O (sủi bọt CO₂)
+                              </div>
+                            )}
+                            {rx === 'caco3-h2so4' && (
+                              <div className="text-[10px] text-emerald-300 font-mono">
+                                Phản ứng: CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑ (sủi bọt CO₂, vẩn đục trắng CaSO₄)
                               </div>
                             )}
                             {rx === 'zn-cuso4' && (
@@ -1498,13 +1509,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           ) : (
                             <div className="text-[10px] text-slate-400">
                               Pipette đang trống. Chọn ống hút nhỏ giọt trên bàn rồi bấm
-                              “Hút dung dịch” để hút HCl / CuSO₄ / Br₂.
+                              “Hút dung dịch” để hút HCl / H₂SO₄ / CuSO₄ / Br₂.
                             </div>
                           )}
                         </div>
                         <div className="p-2 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px]">
                           <div className="font-semibold text-slate-200">
-                            ⚡ Chạy nhanh thí nghiệm mẫu (5 phản ứng)
+                            ⚡ Chạy nhanh thí nghiệm mẫu (7 phản ứng)
                           </div>
                           <div className="grid grid-cols-1 gap-1">
                             {SAMPLE_EXPERIMENTS.map((sample) => (

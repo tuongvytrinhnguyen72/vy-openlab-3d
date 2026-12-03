@@ -26,6 +26,7 @@ export const PIPETTE_LIQUID_STYLE: Record<
   { color: number; opacity: number }
 > = {
   hcl: { color: 0xe8f4fc, opacity: 0.4 },
+  h2so4: { color: 0xe8f4fc, opacity: 0.4 },
   cuso4: { color: 0x0369a1, opacity: 0.92 },
   br2: { color: 0xd97706, opacity: 0.92 },
   naoh: { color: 0xe8f4fc, opacity: 0.4 },

@@ -1,5 +1,5 @@
 /**
- * reactionSimulator.ts — Mô phỏng 5 phản ứng trong ống nghiệm / bình chứa
+ * reactionSimulator.ts — Mô phỏng 7 phản ứng trong ống nghiệm / bình chứa
  * của OpenLab 3D (Vy OpenLab 3D).
  *
  * Module thuần logic (không import three.js): quyết định phản ứng nào xảy ra
@@ -24,7 +24,9 @@
 export type TubeReactionId =
   | 'none'
   | 'zn-hcl'
+  | 'zn-h2so4'
   | 'caco3-hcl'
+  | 'caco3-h2so4'
   | 'zn-cuso4'
   | 'zn-br2'
   | 'zn-s-heated';
@@ -33,6 +35,7 @@ export type TubeSolidId = 'zn' | 's' | 'caco3' | 'none';
 export type TubeLiquidId =
   | 'water'
   | 'hcl'
+  | 'h2so4'
   | 'cuso4'
   | 'br2'
   | 'agno3'
@@ -62,7 +65,7 @@ export interface TubeReactionSpec {
   liquidFromHex: number;
   liquidToHex: number;
   /** Chất rắn cuối cùng còn lại trong bình. */
-  solidEnd: 'zn-nho-dan' | 'tan-het' | 'dong-do-bam-day' | 'zns-trang-xam' | 'khong-doi';
+  solidEnd: 'zn-nho-dan' | 'tan-het' | 'dong-do-bam-day' | 'zns-trang-xam' | 'caso4-trang-duc' | 'khong-doi';
   /** Lớp bọt trắng mỏng trên mặt thoáng (CaCO3 + HCl). */
   foam: boolean;
   /** Bùng cháy sáng chói + pointLight lóe sáng (Zn + S khi đun). */
@@ -92,6 +95,53 @@ export const TUBE_REACTIONS: Record<Exclude<TubeReactionId, 'none'>, TubeReactio
     liquidFromHex: 0xe8f4fc,
     liquidToHex: 0xe8f4fc,
     solidEnd: 'zn-nho-dan',
+    foam: false,
+    flash: false,
+    smoke: false,
+    requiresHeating: false,
+  },
+  'zn-h2so4': {
+    id: 'zn-h2so4',
+    equation: 'Zn + H₂SO₄ → ZnSO₄ + H₂↑',
+    nameVi: 'Kẽm tác dụng với dung dịch sulfuric acid loãng',
+    observations: [
+      'Viên kẽm xám bạc nhỏ dần rồi tan hết',
+      'Sủi nhiều bọt khí không màu (H₂) liên tục từ bề mặt kẽm',
+      'Dung dịch vẫn trong suốt, không màu',
+    ],
+    thermal: 'tỏa nhiệt',
+    tempStartC: 25,
+    tempEndC: 35,
+    gas: 'h2',
+    bubbleRate: 1,
+    durationSec: 8,
+    liquidFromHex: 0xe8f4fc,
+    liquidToHex: 0xe8f4fc,
+    solidEnd: 'zn-nho-dan',
+    foam: false,
+    flash: false,
+    smoke: false,
+    requiresHeating: false,
+  },
+  'caco3-h2so4': {
+    id: 'caco3-h2so4',
+    equation: 'CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑',
+    nameVi: 'Calcium carbonate tác dụng với dung dịch sulfuric acid loãng',
+    observations: [
+      'Bột trắng tan dần',
+      'Sủi bọt khí CO₂ rất mạnh',
+      'Xuất hiện vẩn đục trắng nhẹ (CaSO₄ ít tan) lắng xuống đáy ống',
+      'Dung dịch trong suốt, không màu',
+    ],
+    thermal: 'không đổi rõ rệt',
+    tempStartC: 25,
+    tempEndC: 27,
+    gas: 'co2',
+    bubbleRate: 1.55,
+    durationSec: 6,
+    liquidFromHex: 0xe8f4fc,
+    liquidToHex: 0xe8f4fc,
+    solidEnd: 'caso4-trang-duc',
     foam: false,
     flash: false,
     smoke: false,
@@ -240,13 +290,16 @@ export function resolveTubeReaction(
 
   const solid = solids.size === 1 ? [...solids][0] : 'none';
   if (solid === 'zn' && liquid === 'hcl') return { reaction: 'zn-hcl' };
+  if (solid === 'zn' && liquid === 'h2so4') return { reaction: 'zn-h2so4' };
   if (solid === 'caco3' && liquid === 'hcl') return { reaction: 'caco3-hcl' };
+  if (solid === 'caco3' && liquid === 'h2so4') return { reaction: 'caco3-h2so4' };
   if (solid === 'zn' && liquid === 'cuso4') return { reaction: 'zn-cuso4' };
   if (solid === 'zn' && liquid === 'br2') return { reaction: 'zn-br2' };
 
   // Các cặp không phản ứng ở điều kiện thường (đã kiểm chứng hóa học).
   const notes: Record<string, string> = {
     's+hcl': 'Bột lưu huỳnh không tan trong nước và không thấm nước nên nổi lơ lửng trên mặt thoáng.',
+    's+h2so4': 'Bột lưu huỳnh không tan trong dung dịch acid và không thấm nước nên nổi lơ lửng trên mặt thoáng.',
     's+cuso4': 'Bột lưu huỳnh không tan trong dung dịch muối, nổi lơ lửng trên mặt thoáng.',
     'caco3+cuso4': 'Calcium carbonate không tan và không tác dụng với dung dịch CuSO₄ ở điều kiện thường.',
     'hcl+cuso4': 'Hai dung dịch chỉ trộn lẫn, không có phản ứng hóa học mới.',
@@ -267,14 +320,14 @@ export function resolveTubeReaction(
   return { reaction: 'none' };
 }
 
-/** 5 thí nghiệm mẫu cho menu "Chạy nhanh thí nghiệm mẫu". */
+/** 7 thí nghiệm mẫu cho menu "Chạy nhanh thí nghiệm mẫu". */
 export interface SampleExperiment {
   index: number;
   title: string;
   reaction: Exclude<TubeReactionId, 'none'>;
   solid: TubeSolidId;
   secondSolid: TubeSolidId;
-  liquid: 'hcl' | 'cuso4' | 'br2' | 'none';
+  liquid: 'hcl' | 'h2so4' | 'cuso4' | 'br2' | 'none';
   liquidMl: number;
   solidMassG: number;
   heated: boolean;
@@ -336,6 +389,28 @@ export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
     solidMassG: 5,
     heated: true,
   },
+  {
+    index: 6,
+    title: 'Zn + H₂SO₄ → H₂↑',
+    reaction: 'zn-h2so4',
+    solid: 'zn',
+    secondSolid: 'none',
+    liquid: 'h2so4',
+    liquidMl: 30,
+    solidMassG: 5,
+    heated: false,
+  },
+  {
+    index: 7,
+    title: 'CaCO₃ + H₂SO₄ → CO₂↑',
+    reaction: 'caco3-h2so4',
+    solid: 'caco3',
+    secondSolid: 'none',
+    liquid: 'h2so4',
+    liquidMl: 30,
+    solidMassG: 5,
+    heated: false,
+  },
 ];
 
 /** Nhiệt độ hiển thị theo tiến trình phản ứng (0..1), nội suy tuyến tính. */
@@ -351,7 +426,7 @@ export function reactionTemperatureAt(spec: TubeReactionSpec, progress: number):
 /* hạt kết tủa AgCl / Cu(OH)2 đã có sẵn trong companion beaker.       */
 /* ------------------------------------------------------------------ */
 
-export type LiquidReactionId = 'none' | 'agno3-hcl' | 'naoh-hcl' | 'naoh-cuso4';
+export type LiquidReactionId = 'none' | 'agno3-hcl' | 'naoh-hcl' | 'naoh-h2so4' | 'naoh-cuso4';
 
 export interface LiquidReactionSpec {
   id: Exclude<LiquidReactionId, 'none'>;
@@ -397,6 +472,21 @@ export const LIQUID_REACTIONS: Record<Exclude<LiquidReactionId, 'none'>, LiquidR
     precipitate: 'none',
     durationSec: 4,
   },
+  'naoh-h2so4': {
+    id: 'naoh-h2so4',
+    equation: '2NaOH + H₂SO₄ → Na₂SO₄ + 2H₂O',
+    nameVi: 'Phản ứng trung hòa sulfuric acid – base',
+    observations: [
+      'Không có kết tủa, không sủi bọt, không đổi màu',
+      'Dung dịch vẫn trong suốt, không màu',
+      'pH chuyển dần về ~7 (trung tính), tỏa nhiệt nhẹ',
+    ],
+    thermal: 'tỏa nhiệt',
+    tempStartC: 25,
+    tempEndC: 28,
+    precipitate: 'none',
+    durationSec: 4,
+  },
   'naoh-cuso4': {
     id: 'naoh-cuso4',
     equation: '2NaOH + CuSO₄ → Cu(OH)₂↓ + Na₂SO₄',
@@ -426,6 +516,9 @@ export function resolveLiquidReaction(
   const pair = new Set([existing, poured]);
   if (pair.has('agno3') && pair.has('hcl')) return 'agno3-hcl';
   if (pair.has('naoh') && pair.has('hcl')) return 'naoh-hcl';
+  if (pair.has('naoh') && pair.has('h2so4')) return 'naoh-h2so4';
   if (pair.has('naoh') && pair.has('cuso4')) return 'naoh-cuso4';
+  // AgNO₃ + H₂SO₄: Ag₂SO₄ ít tan nhưng ở nồng độ PTN này không có hiện
+  // tượng rõ ở điều kiện thường — KHÔNG bịa kết tủa, trả về 'none'.
   return 'none';
 }

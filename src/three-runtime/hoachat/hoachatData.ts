@@ -1,5 +1,5 @@
 export type HoachatMatterState = 'solid' | 'liquid';
-export type HoachatChemicalId = 'zn' | 's' | 'caco3' | 'cuso4' | 'br2' | 'hcl';
+export type HoachatChemicalId = 'zn' | 's' | 'caco3' | 'cuso4' | 'br2' | 'hcl' | 'h2so4';
 
 export interface HoachatReactionEquation {
   equation: string;
@@ -14,7 +14,8 @@ export interface HoachatChemicalSpec {
     | 'chemical-bottle-caco3'
     | 'chemical-bottle-cuso4'
     | 'chemical-bottle-br2'
-    | 'chemical-bottle-hcl';
+    | 'chemical-bottle-hcl'
+    | 'chemical-bottle-h2so4';
   order: number;
   nameVi: string;
   nameIupac: string;
@@ -295,8 +296,8 @@ export const HOACHAT_CHEMICALS: HoachatChemicalSpec[] = [
     liquidStreamHex: 0xf1f8ff,
     labelStyle: 'hcl-ghs',
     labelTitle: 'Hydrochloric Acid',
-    labelFormula: 'HCl 1 M  •  250 mL',
-    labelAmount: '',
+    labelFormula: 'HCl 1 M',
+    labelAmount: '250 mL',
     physicalProperties: [
       'Dung dịch trong suốt, hoàn toàn không màu như nước; ở nồng độ loãng 1 M (~3,6%) ít bốc khói, pH ≈ 0.',
       'Tan vô hạn trong nước; khối lượng riêng dung dịch 1 M ở 20 °C đạt D ≈ 1,016 g/cm³.',
@@ -326,6 +327,59 @@ export const HOACHAT_CHEMICALS: HoachatChemicalSpec[] = [
     ],
     safetyWarning:
       'CẢNH BÁO KÍCH ỨNG / ĂN MÒN NHẸ: Tránh để bắn vào mắt/da; nếu dính phải rửa ngay dưới vòi nước sạch nhiều lần; luôn đậy kín nút thủy tinh mài sau khi dùng.',
+  },
+  {
+    id: 'h2so4',
+    archetype: 'chemical-bottle-h2so4',
+    order: 7,
+    nameVi: 'Sulfuric acid loãng (H₂SO₄ 1 M)',
+    nameIupac: 'Sulfuric acid',
+    formula: 'H₂SO₄',
+    molarMass: '98 g/mol',
+    state: 'liquid',
+    stateLabelVi: 'Lỏng',
+    colorDescription: 'Trong suốt, không màu như nước',
+    swatchHex: '#E0F2FE',
+    amountLabel: '250 mL · Nồng độ an toàn PTN 1 M (~9,2% – 10%), pH ≈ 0',
+    initialCapacity: 250,
+    densityGPerCm3: 1.06,
+    liquidColorHex: 0xe8f4fc,
+    liquidStreamHex: 0xf1f8ff,
+    labelStyle: 'hcl-ghs',
+    labelTitle: 'Sulfuric Acid',
+    labelFormula: 'H₂SO₄ 1 M (Loãng)',
+    labelAmount: '250 mL',
+    physicalProperties: [
+      'Dung dịch trong suốt, hoàn toàn không màu như nước; ở nồng độ loãng 1 M (~9,2% – 10%) ít bốc khói, pH ≈ 0.',
+      'Tan vô hạn trong nước; khối lượng riêng dung dịch 1 M ở 20 °C đạt D ≈ 1,06 g/cm³.',
+      'Dẫn điện tốt do phân li hoàn toàn nấc thứ nhất thành ion H⁺ và HSO₄⁻.',
+    ],
+    chemicalProperties: [
+      'Là acid mạnh đặc trưng: làm giấy quỳ tím chuyển sang màu đỏ.',
+      'Tác dụng với kim loại đứng trước hydrogen (Zn, Fe, Mg...) giải phóng khí H₂; tác dụng với muối carbonate, base và muối barium (tạo kết tủa trắng BaSO₄ không tan trong acid).',
+      'Dây đồng Cu KHÔNG tác dụng với H₂SO₄ loãng (Cu đứng sau H) — chỉ H₂SO₄ đặc nóng mới tác dụng với Cu.',
+    ],
+    reactions: [
+      {
+        equation: 'Zn + H₂SO₄ → ZnSO₄ + H₂↑',
+        description: 'Sủi bọt khí không màu (khí hydrogen) khi cho kẽm tác dụng',
+      },
+      {
+        equation: 'CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑',
+        description: 'Sủi bọt khí CO₂ mạnh, tạo vẩn đục trắng CaSO₄ ít tan lắng đáy',
+      },
+      {
+        equation: '2NaOH + H₂SO₄ → Na₂SO₄ + 2H₂O',
+        description: 'Phản ứng trung hòa với dung dịch base tạo muối và nước',
+      },
+    ],
+    storageNotes: [
+      'Bảo quản trong lọ thủy tinh trắng cổ rộng có nút thủy tinh mài nhám dạng đầu nấm đậy kín.',
+      'Đặt ở kệ acid loãng thoáng mát, tách riêng khỏi kim loại kiềm và muối carbonate.',
+      'Ghi chú phân biệt: H₂SO₄ đặc 98% rất nguy hiểm, háo nước mạnh; khi pha loãng tuyệt đối phải rót từ từ acid vào nước, không làm ngược lại.',
+    ],
+    safetyWarning:
+      'CẢNH BÁO ĂN MÒN: Acid ăn mòn da và mắt — cần đeo kính bảo hộ và găng tay khi thao tác; nếu dính phải rửa ngay dưới vòi nước sạch nhiều lần; luôn đậy kín nút thủy tinh mài sau khi dùng.',
   },
 ];
 

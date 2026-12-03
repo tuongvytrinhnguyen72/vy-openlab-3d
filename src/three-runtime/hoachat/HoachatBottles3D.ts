@@ -228,8 +228,12 @@ function createChemicalLabelTexture(spec: HoachatChemicalSpec): THREE.CanvasText
     ctx.lineTo(lw - 64, 178);
     ctx.stroke();
 
-    drawChemTextCentered(ctx, 'HCl 1 M', lw / 2, 314, 128, '900', fontSans, inkBlack, textMaxW);
-    drawChemTextCentered(ctx, '250 mL', lw / 2, 434, 66, '800', fontSans, inkBlack, textMaxW);
+    // Công thức + thể tích lấy từ spec (có hỗ trợ chỉ số dưới, vd H₂SO₄):
+    // HCl → 'HCl 1 M' / '250 mL'; H₂SO₄ → 'H₂SO₄ 1 M (Loãng)' / '250 mL'.
+    drawChemTextCentered(ctx, spec.labelFormula, lw / 2, 314, 128, '900', fontSans, inkBlack, textMaxW);
+    if (spec.labelAmount) {
+      drawChemTextCentered(ctx, spec.labelAmount, lw / 2, 434, 66, '800', fontSans, inkBlack, textMaxW);
+    }
 
     const cx = 122;
     const cy = 406;
@@ -281,7 +285,7 @@ function createChemicalLabelTexture(spec: HoachatChemicalSpec): THREE.CanvasText
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 16;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
@@ -1109,7 +1113,9 @@ export function buildHoachatBottleModel(
         });
       }
     }
-  } else if (spec.id === 'hcl') {
+  } else if (spec.id === 'hcl' || spec.id === 'h2so4') {
+    // Lọ acid loãng 250 mL (HCl 1 M và H₂SO₄ 1 M): cùng dáng lọ thủy tinh
+    // trắng nút mài đầu nấm, dung dịch trong suốt không màu, meniscus lõm.
     const r = 0.325;
     const fillHeight = 0.72;
     liquidBaseY = 0.068;
@@ -1590,11 +1596,13 @@ export function syncVesselSolidAndReactionFx(
 
   const existing = instanceRoot.getObjectByName('chem_vessel_solid_group');
   // Nhóm chất rắn/kết tủa cũng phải hiện khi chỉ có kết tủa lỏng–lỏng
-  // (AgCl, Cu(OH)2) mà không có chất rắn nào trong bình.
+  // (AgCl, Cu(OH)2) mà không có chất rắn nào trong bình — và khi CaCO₃ đã
+  // tan hết trong H₂SO₄ nhưng vẩn đục trắng CaSO₄ ít tan vẫn lắng ở đáy.
   const hasVisibleSolids =
     (solidType !== 'none' && solidMassG > 0.05) ||
     (secondSolidType !== 'none' && secondSolidMassG > 0.05) ||
-    precipitate !== 'none';
+    precipitate !== 'none' ||
+    gasReaction === 'caco3-h2so4';
   if (!hasVisibleSolids) {
     if (existing) existing.visible = false;
   } else {
@@ -1683,6 +1691,16 @@ export function syncVesselSolidAndReactionFx(
       agclMesh.scale.set(1.0, 0.3, 1.0);
       grp.add(agclMesh);
 
+      // CaSO4 white turbidity settling at the bottom
+      // (CaCO3 + H2SO4 → CaSO4↓ + H2O + CO2↑ — CaSO4 ít tan).
+      const caso4Mesh = new THREE.Mesh(
+        moundGeo,
+        new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.95 }),
+      );
+      caso4Mesh.name = 'vessel_solid_caso4';
+      caso4Mesh.scale.set(1.0, 0.3, 1.0);
+      grp.add(caso4Mesh);
+
       // Cu(OH)2 blue gelatinous precipitate (2NaOH + CuSO4 → Cu(OH)2↓ + Na2SO4)
       const cuoh2Mesh = new THREE.Mesh(
         moundGeo,
@@ -1733,11 +1751,15 @@ export function syncVesselSolidAndReactionFx(
     const znsMesh = grp.getObjectByName('vessel_solid_zns');
     const agclMesh = grp.getObjectByName('vessel_solid_agcl');
     const cuoh2Mesh = grp.getObjectByName('vessel_solid_cuoh2');
-    // Kẽm nhỏ dần khi tan trong HCl / Br2 (theo tiến trình phản ứng).
+    const caso4Mesh = grp.getObjectByName('vessel_solid_caso4');
+    // Kẽm nhỏ dần khi tan trong HCl / H₂SO₄ / Br2 (theo tiến trình phản ứng).
     const znShrink =
-      gasReaction === 'zn-hcl' || gasReaction === 'zn-br2'
+      gasReaction === 'zn-hcl' || gasReaction === 'zn-h2so4' || gasReaction === 'zn-br2'
         ? 1 - 0.62 * progress
         : 1;
+    // Bột CaCO₃ nhỏ dần khi tan trong H₂SO₄, đồng thời vẩn đục trắng CaSO₄
+    // ít tan hiện dần và lắng ở đáy (hiện từ khi phản ứng bắt đầu rõ).
+    const caShrink = gasReaction === 'caco3-h2so4' ? 1 - 0.62 * progress : 1;
     if (znGrp) {
       znGrp.visible = solidType === 'zn' && !isCuDeposit && !znsDone;
       znGrp.scale.setScalar(Math.max(0.35, znShrink));
@@ -1745,11 +1767,21 @@ export function syncVesselSolidAndReactionFx(
     // Lưu huỳnh: hiện khi là chất rắn chính hoặc chất rắn thứ hai (Zn + S).
     // Khi Zn + S đã cháy xong thì S bị tiêu thụ, chỉ còn ZnS.
     if (sMesh) sMesh.visible = (solidType === 's' || secondSolidType === 's') && !znsDone;
-    if (caMesh) caMesh.visible = solidType === 'caco3';
+    if (caMesh) {
+      caMesh.visible = solidType === 'caco3';
+      caMesh.scale.set(Math.max(0.35, caShrink), 0.46 * Math.max(0.35, caShrink), Math.max(0.35, caShrink));
+    }
     if (cuMesh) cuMesh.visible = solidType === 'zn' && isCuDeposit;
     if (znsMesh) znsMesh.visible = znsDone;
     if (agclMesh) agclMesh.visible = precipitate === 'agcl';
     if (cuoh2Mesh) cuoh2Mesh.visible = precipitate === 'cuoh2';
+    if (caso4Mesh) {
+      caso4Mesh.visible = gasReaction === 'caco3-h2so4' && progress > 0.15;
+      if (caso4Mesh.visible) {
+        const s = 0.4 + 0.6 * progress;
+        caso4Mesh.scale.set(s, 0.3 * s, s);
+      }
+    }
 
     // Bột S không thấm nước: khi cho vào dung dịch mà không phản ứng thì
     // nổi lơ lửng trên mặt thoáng thay vì chìm xuống đáy.
@@ -1801,7 +1833,11 @@ export function syncVesselSolidAndReactionFx(
   let bubbleGrp = instanceRoot.getObjectByName('chem_vessel_bubbles');
   const reactionDone = progress >= 0.98;
   const activeGas =
-    (gasReaction === 'zn-hcl' || gasReaction === 'caco3-hcl') && !reactionDone;
+    (gasReaction === 'zn-hcl' ||
+      gasReaction === 'zn-h2so4' ||
+      gasReaction === 'caco3-hcl' ||
+      gasReaction === 'caco3-h2so4') &&
+    !reactionDone;
   if (!activeGas) {
     if (bubbleGrp) bubbleGrp.visible = false;
   } else {
@@ -1842,7 +1878,11 @@ export function stepVesselReactionBubbles(
   if (!bubbleGrp || !bubbleGrp.visible) return false;
   const liqMl = instance.instanceState.liquidLevelMl ?? 0;
   const maxRise = THREE.MathUtils.clamp(0.015 + liqMl * 0.00045, 0.018, 0.075);
-  const speedMul = instance.instanceState.vesselGasReaction === 'caco3-hcl' ? 1.55 : 1.0;
+  const speedMul =
+    instance.instanceState.vesselGasReaction === 'caco3-hcl' ||
+    instance.instanceState.vesselGasReaction === 'caco3-h2so4'
+      ? 1.55
+      : 1.0;
 
   bubbleGrp.children.forEach((ch, idx) => {
     const ud = ch.userData as { baseX: number; baseZ: number; phase: number; speed: number };

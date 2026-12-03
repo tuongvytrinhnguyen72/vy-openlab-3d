@@ -712,6 +712,7 @@ function getEquipmentSymbol(asset: AssetDefinition): string {
     case 'chemical-bottle-cuso4':
     case 'chemical-bottle-br2':
     case 'chemical-bottle-hcl':
+    case 'chemical-bottle-h2so4':
       return '🧪';
     case 'chemical-lab-spoon':
       return '🥄';
@@ -9653,8 +9654,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   const isColorlessAgNO3Pour =
                     pourSrcArch === 'reagent-bottle-agno3-400' ||
                     pourSrcArch === 'chemical-bottle-hcl' ||
+                    pourSrcArch === 'chemical-bottle-h2so4' ||
                     pourSrcInst?.instanceState.liquidSubstance === 'agno3' ||
-                    pourSrcInst?.instanceState.liquidSubstance === 'hcl';
+                    pourSrcInst?.instanceState.liquidSubstance === 'hcl' ||
+                    pourSrcInst?.instanceState.liquidSubstance === 'h2so4';
                   const pourStreamColorHex =
                     pourSrcArch === 'chemical-bottle-cuso4' ||
                     pourSrcInst?.instanceState.liquidSubstance === 'cuso4'
@@ -10433,7 +10436,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
             if (
               inst.instanceState.vesselGasReaction === 'zn-hcl' ||
-              inst.instanceState.vesselGasReaction === 'caco3-hcl'
+              inst.instanceState.vesselGasReaction === 'zn-h2so4' ||
+              inst.instanceState.vesselGasReaction === 'caco3-hcl' ||
+              inst.instanceState.vesselGasReaction === 'caco3-h2so4'
             ) {
               if (stepVesselReactionBubbles(obj, inst, dt, nowChemSec)) {
                 needsMoreFrames = true;
@@ -11410,13 +11415,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       ? 'br2'
                       : srcAsset.geometry.proceduralArchetype === 'chemical-bottle-hcl'
                         ? 'hcl'
-                        : srcInst.instanceState.liquidSubstance;
+                        : srcAsset.geometry.proceduralArchetype === 'chemical-bottle-h2so4'
+                          ? 'h2so4'
+                          : srcInst.instanceState.liquidSubstance;
                 const tiltOuterHex =
                   tiltSub === 'cuso4'
                     ? 0x0284c7
                     : tiltSub === 'br2'
                       ? 0xd97706
-                      : tiltSub === 'hcl' || tiltSub === 'agno3'
+                      : tiltSub === 'hcl' || tiltSub === 'h2so4' || tiltSub === 'agno3'
                         ? 0xf8fafc
                         : 0x38bdf8;
                 const tiltCoreHex =
@@ -11424,7 +11431,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     ? 0x7dd3fc
                     : tiltSub === 'br2'
                       ? 0xfbbf24
-                      : tiltSub === 'hcl' || tiltSub === 'agno3'
+                      : tiltSub === 'hcl' || tiltSub === 'h2so4' || tiltSub === 'agno3'
                         ? 0xffffff
                         : 0xe0f2fe;
                 if (outerM) {
@@ -11438,7 +11445,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   ) {
                     outerM.material.color.setHex(tiltOuterHex);
                     outerM.material.opacity =
-                      tiltSub === 'hcl' || tiltSub === 'agno3' ? 0.45 : 0.78;
+                      tiltSub === 'hcl' || tiltSub === 'h2so4' || tiltSub === 'agno3' ? 0.45 : 0.78;
                   }
                 }
                 if (coreM) {

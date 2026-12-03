@@ -3944,7 +3944,8 @@ export function buildProceduralEquipmentGroup(
     case 'chemical-bottle-caco3':
     case 'chemical-bottle-cuso4':
     case 'chemical-bottle-br2':
-    case 'chemical-bottle-hcl': {
+    case 'chemical-bottle-hcl':
+    case 'chemical-bottle-h2so4': {
       addContactShadow(root, 0.036, 0.036);
       root.add(buildHoachatBottleModel(arch));
       break;
@@ -4442,7 +4443,8 @@ export function applyInstanceStateToObject3D(
         } else if (
           substance === 'cuso4' ||
           substance === 'br2' ||
-          substance === 'hcl'
+          substance === 'hcl' ||
+          substance === 'h2so4'
         ) {
           // Đổi màu dung dịch mượt theo tiến trình phản ứng (reactionProgress
           // 0..1 do App cập nhật mỗi 125 ms): CuSO4 xanh lam → rất nhạt,
@@ -4519,7 +4521,7 @@ export function applyInstanceStateToObject3D(
               mat.color.copy(bodyColor);
               mat.emissive.copy(emissiveColor);
               mat.emissiveIntensity =
-                substance === 'hcl' || fadeP >= 0.99 ? 0.02 : 0.18;
+                substance === 'hcl' || substance === 'h2so4' || fadeP >= 0.99 ? 0.02 : 0.18;
               mat.opacity = bodyOpacity;
             }
           });

@@ -5521,6 +5521,91 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
+    "assetId": "OL3D-EQP-CHM-H2SO4",
+    "slug": "lo-hoa-chat-sulfuric-acid-h2so4-1m-250ml",
+    "name": {
+      "vi": "Sulfuric Acid loãng · H₂SO₄ 1 M (250 mL)",
+      "en": "Sulfuric Acid (Dilute) · H₂SO₄ 1 M (250 mL)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "borosilicate-glass",
+    "tags": ["h2so4", "sulfuric", "acid", "axit", "hoa-chat", "lo-hoa-chat", "chat-long"],
+    "summary": "Lọ thủy tinh trắng đế dày có nút mài đầu nấm nhám chứa dung dịch Sulfuric Acid loãng 1 M (H₂SO₄ 1 M · 250 mL) kèm ký hiệu cảnh báo GHS ăn mòn. Nhấp chuột trực tiếp vào nút thủy tinh đầu nấm để mở nắp và đưa lại gần cốc thí nghiệm để rót acid.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
+      "chapter": "Acid – Base – pH – Oxide – Muối",
+      "lesson": "Tính chất hóa học của Acid (H₂SO₄ loãng)",
+      "standardFunction": "Cung cấp dung dịch H₂SO₄ 1 M phản ứng với kim loại Zn tạo khí H₂↑, với CaCO₃ sủi bọt CO₂↑ kèm vẩn đục trắng CaSO₄ ít tan, và trung hòa NaOH.",
+      "usageGuidelines": "Nhấp chuột vào nút thủy tinh đầu nấm để mở nắp trước khi rót. Đưa lọ H₂SO₄ đã mở nắp gần cốc chứa Zn hoặc CaCO₃ để rót vào và quan sát bọt khí sủi lên.",
+      "safetyNote": "Acid ăn mòn da và mắt — cần đeo kính bảo hộ và găng tay; luôn đậy kín nút thủy tinh đầu nấm sau khi sử dụng. H₂SO₄ đặc 98% rất nguy hiểm, háo nước mạnh; khi pha loãng tuyệt đối rót từ từ acid vào nước, không làm ngược lại."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/chemical-bottle-h2so4@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "chemical-bottle-h2so4",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.068, "height": 0.145, "depth": 0.068 },
+      "dimensions": {
+        "height": { "value": 145, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 68, "unit": "mm", "status": "verified" },
+        "depth": { "value": 68, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 5100,
+      "materialCount": 6,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Đáy lọ thủy tinh H₂SO₄" },
+        { "nodeName": "body", "role": "body", "description": "Thân lọ thủy tinh nhãn Sulfuric Acid · H₂SO₄ 1 M (Loãng) 250 mL" },
+        { "nodeName": "liquid_surface", "role": "liquid_surface", "description": "Dung dịch acid H₂SO₄ 1 M không màu trong suốt" },
+        { "nodeName": "handle", "role": "handle", "description": "Nút thủy tinh đầu nấm mài nhám (nhấp để mở/đóng)" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Thủy tinh trắng đế dày chứa dd H₂SO₄ 1 M (pH ≈ 0)", "status": "verified" },
+      "referenceMass": { "value": 250, "unit": "g", "status": "verified" },
+      "capacity": { "value": 250, "unit": "ml", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "measuredQuantity": "volume",
+      "zeroOffsetSupported": false,
+      "referenceStandard": "KHTN 8 · Sulfuric Acid H₂SO₄ 1 M 250 mL"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
     "assetId": "OL3D-EQP-PIP-0001",
     "slug": "ong-hut-nho-giot-thuy-tinh-dau-bop-cao-su",
     "name": {
@@ -5534,14 +5619,14 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     "equipmentGroupG": "G03",
     "physicsFidelityLevel": "L2",
     "materialCategory": "borosilicate-glass",
-    "tags": ["pipette", "ong-hut-nho-giot", "dropper", "cao-su", "chat-long", "hoa-chat", "hcl", "cuso4", "br2"],
-    "summary": "Ống hút nhỏ giọt thủy tinh Borosilicate trong suốt (dung tích 5 mL, có vạch chia 1 mL) với đầu bóp cao su. Dùng để hút và nhỏ từng giọt dung dịch HCl, CuSO₄, Br₂ vào ống nghiệm/cốc chứa chất rắn (Zn, S, CaCO₃).",
+    "tags": ["pipette", "ong-hut-nho-giot", "dropper", "cao-su", "chat-long", "hoa-chat", "hcl", "h2so4", "cuso4", "br2"],
+    "summary": "Ống hút nhỏ giọt thủy tinh Borosilicate trong suốt (dung tích 5 mL, có vạch chia 1 mL) với đầu bóp cao su. Dùng để hút và nhỏ từng giọt dung dịch HCl, H₂SO₄, CuSO₄, Br₂ vào ống nghiệm/cốc chứa chất rắn (Zn, S, CaCO₃).",
     "textbookRef": {
       "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
       "chapter": "Bài 1: Giới thiệu một số dụng cụ và hóa chất",
       "lesson": "Quy tắc lấy hóa chất lỏng trong phòng thí nghiệm",
-      "standardFunction": "Hút và nhỏ từng giọt dung dịch (HCl, CuSO₄, Br₂) vào dụng cụ thí nghiệm để tiến hành phản ứng hóa học có kiểm soát.",
-      "usageGuidelines": "1. Chọn pipette trong phòng thí nghiệm rồi bấm \"Hút HCl / CuSO₄ / Br₂\" để hút tối đa 5 mL. 2. Chọn bình thí nghiệm rồi bấm \"Nhỏ ... từ pipette vào bình này\" để nhỏ dung dịch vào bình đang chọn.",
+      "standardFunction": "Hút và nhỏ từng giọt dung dịch (HCl, H₂SO₄, CuSO₄, Br₂) vào dụng cụ thí nghiệm để tiến hành phản ứng hóa học có kiểm soát.",
+      "usageGuidelines": "1. Chọn pipette trong phòng thí nghiệm rồi bấm \"Hút HCl / H₂SO₄ / CuSO₄ / Br₂\" để hút tối đa 5 mL. 2. Chọn bình thí nghiệm rồi bấm \"Nhỏ ... từ pipette vào bình này\" để nhỏ dung dịch vào bình đang chọn.",
       "safetyNote": "Không hút dung dịch bằng miệng. Rửa sạch pipette trước khi chuyển sang dung dịch khác."
     },
     "assetVersion": "1.0.0",

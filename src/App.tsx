@@ -103,6 +103,7 @@ function getSourceLiquidSubstanceForArch(
   if (arch === 'chemical-bottle-cuso4') return 'cuso4';
   if (arch === 'chemical-bottle-br2') return 'br2';
   if (arch === 'chemical-bottle-hcl') return 'hcl';
+  if (arch === 'chemical-bottle-h2so4') return 'h2so4';
   return fallback ?? 'water';
 }
 import { GovernanceOverviewModal } from './components/modals/GovernanceOverviewModal';
@@ -1416,7 +1417,7 @@ export default function App() {
               liquidLevelMl: initialLiquidMl,
               baseLiquidLevelMl: initialLiquidMl,
               ...(hoachatSpec?.state === 'liquid'
-                ? { liquidSubstance: hoachatSpec.id as 'cuso4' | 'br2' | 'hcl' }
+                ? { liquidSubstance: hoachatSpec.id as 'cuso4' | 'br2' | 'hcl' | 'h2so4' }
                 : {}),
               ...(hoachatSpec?.state === 'solid'
                 ? { solidMassG: hoachatSpec.initialCapacity }
@@ -1708,7 +1709,7 @@ export default function App() {
             liquidLevelMl: defaultCap,
             baseLiquidLevelMl: defaultCap,
             ...(kHoachat?.state === 'liquid'
-              ? { liquidSubstance: kHoachat.id as 'cuso4' | 'br2' | 'hcl' }
+              ? { liquidSubstance: kHoachat.id as 'cuso4' | 'br2' | 'hcl' | 'h2so4' }
               : {}),
             ...(kHoachat?.state === 'solid'
               ? { solidMassG: kHoachat.initialCapacity }
@@ -2612,7 +2613,7 @@ export default function App() {
             tubeReactionStartMassRef.current.get(inst.instanceId) ??
             inst.instanceState.vesselSolidMassG ??
             0;
-          const dissolving = rx === 'zn-hcl' || rx === 'caco3-hcl' || rx === 'zn-br2';
+          const dissolving = rx === 'zn-hcl' || rx === 'zn-h2so4' || rx === 'caco3-hcl' || rx === 'caco3-h2so4' || rx === 'zn-br2';
           const nextMass = dissolving
             ? Number((startMass * (1 - nextProg)).toFixed(2))
             : inst.instanceState.vesselSolidMassG;
@@ -3400,6 +3401,7 @@ export default function App() {
                 srcSub === 'cuso4' ||
                 srcSub === 'br2' ||
                 srcSub === 'hcl' ||
+                srcSub === 'h2so4' ||
                 srcSub === 'naoh'
               ? srcSub
               : inst.instanceState.liquidSubstance;
@@ -3658,9 +3660,19 @@ export default function App() {
               `⚗️ Phản ứng: Zn + 2HCl → ZnCl₂ + H₂↑ — Quan sát bọt khí hydrogen (H₂) sủi mạnh trong ${targetAsset?.name.vi}!`,
               'success',
             );
+          } else if (rx === 'zn-h2so4') {
+            notify(
+              `⚗️ Phản ứng: Zn + H₂SO₄ → ZnSO₄ + H₂↑ — Quan sát bọt khí hydrogen (H₂) sủi mạnh trong ${targetAsset?.name.vi}!`,
+              'success',
+            );
           } else if (rx === 'caco3-hcl') {
             notify(
               `⚗️ Phản ứng: CaCO₃ + 2HCl → CaCl₂ + CO₂↑ + H₂O — Quan sát bọt khí CO₂ sủi mạnh trong ${targetAsset?.name.vi}!`,
+              'success',
+            );
+          } else if (rx === 'caco3-h2so4') {
+            notify(
+              `⚗️ Phản ứng: CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑ — Quan sát bọt khí CO₂ sủi mạnh và vẩn đục trắng CaSO₄ lắng đáy trong ${targetAsset?.name.vi}!`,
               'success',
             );
           } else if (rx === 'zn-cuso4') {
@@ -3731,9 +3743,19 @@ export default function App() {
               `⚗️ Rót +${pourAmountMl.toFixed(1)} mL HCl vào Zn → Sủi bọt khí H₂↑ (Zn + 2HCl → ZnCl₂ + H₂↑)!`,
               'success',
             );
+          } else if (rx === 'zn-h2so4') {
+            notify(
+              `⚗️ Rót +${pourAmountMl.toFixed(1)} mL H₂SO₄ vào Zn → Sủi bọt khí H₂↑ (Zn + H₂SO₄ → ZnSO₄ + H₂↑)!`,
+              'success',
+            );
           } else if (rx === 'caco3-hcl') {
             notify(
               `⚗️ Rót +${pourAmountMl.toFixed(1)} mL HCl vào CaCO₃ → Sủi bọt khí CO₂↑ (CaCO₃ + 2HCl → CaCl₂ + CO₂↑ + H₂O)!`,
+              'success',
+            );
+          } else if (rx === 'caco3-h2so4') {
+            notify(
+              `⚗️ Rót +${pourAmountMl.toFixed(1)} mL H₂SO₄ vào CaCO₃ → Sủi bọt khí CO₂↑ + vẩn đục trắng CaSO₄↓ (CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑)!`,
               'success',
             );
           } else if (rx === 'zn-cuso4') {
@@ -5408,6 +5430,7 @@ export default function App() {
                     srcSub === 'cuso4' ||
                     srcSub === 'br2' ||
                     srcSub === 'hcl' ||
+                    srcSub === 'h2so4' ||
                     srcSub === 'naoh'
                   ? srcSub
                   : inst.instanceState.liquidSubstance;

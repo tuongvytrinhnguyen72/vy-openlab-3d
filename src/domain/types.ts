@@ -190,6 +190,7 @@ export type ProceduralArchetype =
   | 'chemical-bottle-cuso4'
   | 'chemical-bottle-br2'
   | 'chemical-bottle-hcl'
+  | 'chemical-bottle-h2so4'
   | 'chemical-lab-spoon'
   | 'glass-dropper-pipette'
   | 'moment-torque-stand'
@@ -501,7 +502,7 @@ export interface SceneInstance {
     reactionProgress?: number;
     showIntegratedBalance?: boolean;
     /** Loại dung dịch trong vật chứa (dùng cho mô phỏng phản ứng hóa chất) */
-    liquidSubstance?: 'water' | 'agno3' | 'naoh' | 'cu-no3-2' | 'cuso4' | 'br2' | 'hcl';
+    liquidSubstance?: 'water' | 'agno3' | 'naoh' | 'cu-no3-2' | 'cuso4' | 'br2' | 'hcl' | 'h2so4';
     /** Khối lượng chất rắn còn lại trong lọ hóa chất rắn (g) */
     solidMassG?: number;
     /** Chất rắn đang múc trên đầu muỗng thí nghiệm */
@@ -513,7 +514,7 @@ export interface SceneInstance {
     /** Khối lượng chất rắn nằm trong vật chứa (g) */
     vesselSolidMassG?: number;
     /** Trạng thái phản ứng sủi bọt khí / kết tủa trong cốc */
-    vesselGasReaction?: 'none' | 'zn-hcl' | 'caco3-hcl' | 'zn-cuso4' | 'zn-br2' | 'zn-s-heated';
+    vesselGasReaction?: 'none' | 'zn-hcl' | 'zn-h2so4' | 'caco3-hcl' | 'caco3-h2so4' | 'zn-cuso4' | 'zn-br2' | 'zn-s-heated';
     /** Chất rắn thứ hai trong bình (ví dụ S khi đã có Zn — cho phản ứng Zn + S) */
     vesselSecondSolidType?: 'none' | 'zn' | 's' | 'caco3';
     /** Khối lượng chất rắn thứ hai trong bình (g) */
@@ -523,7 +524,7 @@ export interface SceneInstance {
     /** Kết tủa trong bình khi rót trộn 2 dung dịch (AgCl trắng, Cu(OH)2 xanh lam) */
     vesselPrecipitate?: 'none' | 'agcl' | 'cuoh2';
     /** Phản ứng lỏng – lỏng khi rót trộn 2 dung dịch trong bình */
-    liquidReaction?: 'none' | 'agno3-hcl' | 'naoh-hcl' | 'naoh-cuso4';
+    liquidReaction?: 'none' | 'agno3-hcl' | 'naoh-hcl' | 'naoh-h2so4' | 'naoh-cuso4';
     /** Tiến trình chuyển màu dung dịch từ không màu sang xanh lam nhạt (0..1) */
     solutionReactionProgress?: number;
     /** Mốc thời gian bắt đầu phản ứng tiếp xúc Cu + AgNO3 (ms) */
