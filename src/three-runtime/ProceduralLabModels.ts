@@ -83,6 +83,10 @@ import {
   buildSodiumKnifeModel,
 } from './NaCl3D';
 import {
+  buildIronWireCoilModel,
+  buildWashBottleModel,
+} from './FeCl3D';
+import {
   buildOpticalBeamLampModel,
   syncOpticalBeamLampFromInstanceState,
 } from './OpticalBeamLamp3D';
@@ -4173,6 +4177,21 @@ export function buildProceduralEquipmentGroup(
     case 'sodium-knife': {
       addContactShadow(root, 0.09, 0.012);
       root.add(buildSodiumKnifeModel());
+      break;
+    }
+
+    // Thí nghiệm Dây sắt + Clo → Sắt(III) chloride (2Fe + 3Cl₂ → 2FeCl₃):
+    // dây sắt cuộn lò xo (có mẩu than gắn đầu) + bình tia (wash bottle).
+    // Bình khí clo, đèn cồn, kẹp gắp, tủ hút dùng chung với Natri + Clo.
+    case 'iron-wire-coil': {
+      addContactShadow(root, 0.08, 0.008);
+      root.add(buildIronWireCoilModel());
+      break;
+    }
+
+    case 'wash-bottle': {
+      addContactShadow(root, 0.035, 0.09);
+      root.add(buildWashBottleModel());
       break;
     }
 

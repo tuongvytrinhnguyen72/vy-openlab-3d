@@ -26,6 +26,7 @@
 
 import * as THREE from 'three';
 import type { SceneInstance } from '../domain/types';
+import { buildFeClFlaskVisuals } from './FeCl3D';
 
 /* ------------------------------------------------------------------ */
 /* Nhãn CanvasTexture (mẫu lọ hóa chất hiện có)                        */
@@ -102,6 +103,29 @@ const sodiumMetalMat = new THREE.MeshStandardMaterial({
   envMapIntensity: 1.3,
 });
 
+/** Natri thật: thân khối xỉn xám do oxi hóa ngoài không khí. */
+const sodiumOxidizedMat = new THREE.MeshStandardMaterial({
+  color: 0x9aa0a6,
+  metalness: 0.6,
+  roughness: 0.65,
+  envMapIntensity: 0.9,
+});
+
+/** Natri thật: mặt cắt mới sáng bóng màu bạc (vừa cắt bằng dao). */
+const sodiumFreshCutMat = new THREE.MeshStandardMaterial({
+  color: 0xf2f5f7,
+  metalness: 0.95,
+  roughness: 0.08,
+  envMapIntensity: 1.6,
+});
+
+/** Vết dao trên mặt cắt mới của natri (rãnh xám đậm song song). */
+const sodiumKnifeMarkMat = new THREE.MeshStandardMaterial({
+  color: 0xb8c2cc,
+  metalness: 0.9,
+  roughness: 0.3,
+});
+
 const corkMat = new THREE.MeshStandardMaterial({
   color: 0xc89b6a,
   roughness: 1.0,
@@ -164,18 +188,49 @@ export function buildSodiumBottleModel(): THREE.Group {
   oil.position.y = 0.021;
   root.add(oil);
 
-  // 3 khối natri kim loại trắng bạc chìm một nửa trong dầu.
-  const chunkGeo = new THREE.BoxGeometry(0.016, 0.012, 0.014);
-  const chunkPositions: [number, number, number][] = [
-    [-0.012, 0.038, 0.006],
-    [0.011, 0.036, -0.008],
-    [0.002, 0.042, 0.012],
+  // 3 khối natri kim loại trắng bạc chìm một nửa trong dầu — tinh chỉnh
+  // cho giống natri thật (ảnh tham khảo NA-CL-SPEC.md §1): kim loại mềm
+  // trắng bạc/xám bạc như sáp; mỗi khối có thân xỉn xám do oxi hóa +
+  // một mặt cắt mới sáng bóng màu bạc có vết dao (rãnh cắt). Khối không
+  // đều (Dodecahedron biến dạng) thay vì hộp chữ nhật đều nhau.
+  const chunkDefs: {
+    pos: [number, number, number];
+    scale: [number, number, number];
+    rot: [number, number, number];
+  }[] = [
+    { pos: [-0.012, 0.038, 0.006], scale: [1.1, 0.75, 0.95], rot: [0.3, 0.7, 0.1] },
+    { pos: [0.011, 0.036, -0.008], scale: [0.9, 0.85, 1.1], rot: [-0.2, 1.4, -0.3] },
+    { pos: [0.002, 0.042, 0.012], scale: [1.0, 0.7, 0.9], rot: [0.5, 2.1, 0.2] },
   ];
-  chunkPositions.forEach(([x, y, z], i) => {
-    const chunk = new THREE.Mesh(chunkGeo, sodiumMetalMat);
+  chunkDefs.forEach((def, i) => {
+    const chunk = new THREE.Group();
     chunk.name = `na_chunk_${i}`;
-    chunk.position.set(x, y, z);
-    chunk.rotation.y = i * 0.7;
+    chunk.position.set(...def.pos);
+    chunk.rotation.set(...def.rot);
+    // Thân khối: xỉn xám do oxi hóa ngoài không khí.
+    const bodyGeo = new THREE.DodecahedronGeometry(0.009, 0);
+    const body = new THREE.Mesh(bodyGeo, sodiumOxidizedMat);
+    body.name = `na_chunk_${i}_body`;
+    body.scale.set(...def.scale);
+    chunk.add(body);
+    // Mặt cắt mới: mặt phẳng sáng bóng màu bạc đặt nghiêng trên thân
+    // khối, kèm 3 rãnh vết dao song song (màu xám đậm hơn).
+    const faceGeo = new THREE.BoxGeometry(0.013, 0.0012, 0.011);
+    const face = new THREE.Mesh(faceGeo, sodiumFreshCutMat);
+    face.name = `na_chunk_${i}_cut_face`;
+    face.position.set(0.001, 0.0075, 0.002);
+    face.rotation.set(-0.25, 0.3, 0.1);
+    chunk.add(face);
+    for (let g = 0; g < 3; g++) {
+      const groove = new THREE.Mesh(
+        new THREE.BoxGeometry(0.012, 0.0004, 0.0011),
+        sodiumKnifeMarkMat,
+      );
+      groove.name = `na_chunk_${i}_knife_mark_${g}`;
+      groove.position.set(0.001, 0.0082, -0.0015 + g * 0.0035);
+      groove.rotation.set(-0.25, 0.3, 0.1);
+      chunk.add(groove);
+    }
     root.add(chunk);
   });
 
@@ -485,6 +540,11 @@ export function buildChlorineFlaskModel(): THREE.Group {
   }
   root.add(crackGroup);
 
+  // Hiệu ứng thí nghiệm Dây sắt + Clo (2Fe + 3Cl₂ → 2FeCl₃): lớp cát
+  // lót đáy, dây sắt trong bình, khói cam-nâu đỏ, tia sáng, tinh thể
+  // FeCl₃, dung dịch đỏ nâu — cùng bình clo, điều khiển riêng.
+  root.add(buildFeClFlaskVisuals());
+
   return root;
 }
 
@@ -507,13 +567,17 @@ export function stepNaClFlaskAnimation(
   const flaskOpen = Boolean(st.naClFlaskOpen);
   const cracked = Boolean(st.naClFlaskCracked);
   const done = Boolean(st.naClReactionDone);
+  const feClInserted = Boolean(st.feClInserted);
+  const feClFlaskOpen = Boolean(st.feClFlaskOpen);
+  const anyFlaskOpen = flaskOpen || feClFlaskOpen;
 
   const cork = obj.getObjectByName('cl2_cork_stopper');
   const rubber = obj.getObjectByName('cl2_rubber_stopper_spoon');
-  // Chưa làm: đậy nút bần. Đã mở: không nút nào. Đã đưa natri vào
-  // (đang cháy / đã xong, chưa mở lại): đậy nút cao su có thìa sắt.
-  if (cork) cork.visible = !inserted && !flaskOpen;
-  if (rubber) rubber.visible = inserted && !flaskOpen;
+  // Chưa làm: đậy nút bần. Đã mở (cả hai thí nghiệm): không nút nào.
+  // Đã đưa natri vào (đang cháy / đã xong, chưa mở lại): đậy nút cao su
+  // có thìa sắt. Đã đưa dây sắt vào: đậy lại bằng nút bần gốc.
+  if (cork) cork.visible = !inserted && !anyFlaskOpen;
+  if (rubber) rubber.visible = inserted && !flaskOpen && !feClInserted;
 
   const flame = obj.getObjectByName('cl2_flame');
   const glow = obj.getObjectByName('cl2_glow');

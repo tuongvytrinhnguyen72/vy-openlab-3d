@@ -2521,6 +2521,31 @@ export const EquipmentThumbnailSvg: React.FC<EquipmentThumbnailSvgProps> = ({
         </g>
       )}
 
+      {/* Thí nghiệm Dây sắt + Clo → Sắt(III) chloride (2Fe + 3Cl₂ → 2FeCl₃) */}
+      {archetype === 'iron-wire-coil' && (
+        <g>
+          {/* Dây sắt cuộn lò xo: 5 vòng xoắn + đuôi thẳng + mẩu than đen ở đầu */}
+          <path d="M20 48 q4 -10 8 0 q4 10 8 0 q4 -10 8 0 q4 10 8 0 q4 -10 8 0" fill="none" stroke="#8A8F96" strokeWidth="2.6" strokeLinecap="round" />
+          <line x1="60" y1="48" x2="82" y2="48" stroke="#8A8F96" strokeWidth="2.6" strokeLinecap="round" />
+          <polygon points="14,44 20,40 22,48 18,53" fill="#1A1A1A" stroke="#000000" strokeWidth="0.8" />
+          <text x="48" y="68" fill="#475569" fontSize="6.5" fontWeight="bold" textAnchor="middle">Fe • Ø 1 mm • ~1 g</text>
+        </g>
+      )}
+
+      {archetype === 'wash-bottle' && (
+        <g>
+          {/* Bình tia: thân nhựa trắng + nước cất xanh nhạt + vòi cong đầu đỏ */}
+          <rect x="36" y="30" width="24" height="42" rx="6" fill="#F8FAFC" fillOpacity="0.85" stroke="#64748B" strokeWidth="1.8" />
+          <rect x="38" y="52" width="20" height="18" rx="3" fill="#BAE6FD" fillOpacity="0.7" />
+          <rect x="44" y="24" width="8" height="7" rx="1.5" fill="#F1F5F9" stroke="#64748B" strokeWidth="1" />
+          <path d="M48 24 q0 -8 8 -8 l8 0" fill="none" stroke="#F1F5F9" strokeWidth="3.5" strokeLinecap="round" />
+          <rect x="62" y="14" width="8" height="5" rx="2" fill="#E11D48" stroke="#9F1239" strokeWidth="0.8" transform="rotate(-8 66 16)" />
+          <rect x="40" y="38" width="16" height="10" fill="#FFFFFF" stroke="#64748B" strokeWidth="0.8" />
+          <text x="48" y="46" fill="#0F172A" fontSize="6" fontWeight="bold" textAnchor="middle">H₂O</text>
+          <text x="48" y="82" fill="#475569" fontSize="6.5" fontWeight="bold" textAnchor="middle">Bình tia 250 mL</text>
+        </g>
+      )}
+
       {archetype === 'moment-hooked-weight-box' && (
         <g>
           {/* Open tilted hardwood lid with acrylic window */}

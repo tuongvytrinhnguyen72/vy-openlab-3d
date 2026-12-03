@@ -82,6 +82,11 @@ import {
   massDangerLevel,
 } from './three-runtime/naCl/naClEngine';
 import {
+  feClInstancePatchFromState,
+  feClReduce,
+  feClStateFromInstance,
+} from './three-runtime/feCl/feClEngine';
+import {
   ASSUMED_DEFAULTS as MOMENLUC_ASSUMED_DEFAULTS,
   DEFAULT_VISUAL_LAYERS as MOMENLUC_DEFAULT_VISUAL_LAYERS,
   createInitialMomentWeights,
@@ -1600,12 +1605,56 @@ export default function App() {
                     naClCl2OpenAttemptedHoodOff: false,
                     naClOpenAttemptedWhileBurning: false,
                     naClNaNotHeatedAttempt: false,
+                    // Thí nghiệm Dây sắt + Clo (dùng chung bình clo):
+                    // chưa làm bước nào, dây chưa chuẩn bị, chưa nóng đỏ.
+                    feClStepIndex: 0,
+                    feClPpeOn: false,
+                    feClWireReady: false,
+                    feClCharcoalAttached: false,
+                    feClSandLayer: false,
+                    feClTongsHoldingWire: false,
+                    feClWireHeated: false,
+                    feClHoodOn: false,
+                    feClFlaskOpen: false,
+                    feClInserted: false,
+                    feClReactionRunning: false,
+                    feClReactionProgress: 0,
+                    feClReactionDone: false,
+                    feClFlaskCooled: false,
+                    feClDissolved: false,
+                    feClWaterRemainingMl: 250,
+                    feClCleanedUp: false,
+                    feClCoolStartSec: undefined,
+                    feClGrabbedBare: false,
+                    feClCl2OpenAttemptedHoodOff: false,
+                    feClOpenAttemptedWhileBurning: false,
+                    feClLeftOpenDuringReaction: false,
+                    feClSprayAttemptedWhileHot: false,
+                    feClWireNotHeatedAttempt: false,
+                    feClWetTool: false,
+                    feClFlammablesNear: false,
+                    feClWireInFlask: false,
                   }
                 : {}),
               ...(arch === 'chemical-bottle-na-metal'
                 ? {
                     naClSodiumCapOpen: false,
                     naClSodiumCapOpenAtSec: undefined,
+                  }
+                : {}),
+              // Thí nghiệm Dây sắt + Clo: dây sắt chưa gắn than, chưa
+              // nóng đỏ; bình tia đầy nước cất (250 mL).
+              ...(arch === 'iron-wire-coil'
+                ? {
+                    feClCharcoalAttached: false,
+                    feClTongsHoldingWire: false,
+                    feClWireHeated: false,
+                    feClWireInFlask: false,
+                  }
+                : {}),
+              ...(arch === 'wash-bottle'
+                ? {
+                    feClWaterRemainingMl: 250,
                   }
                 : {}),
               // Tủ hút thêm từ catalog: tắt sẵn như tủ mặc định trong phòng.
@@ -2937,6 +2986,73 @@ export default function App() {
         };
       });
       if (notifyMsg) notify(notifyMsg, notifyTone);
+    }, 125);
+    return () => window.clearInterval(timer);
+  }, [scene.instances, notify]);
+
+  // Tiến trình phản ứng Dây sắt + Clo (2Fe + 3Cl₂ → 2FeCl₃) + làm nguội
+  // bình: tick 125 ms như phản ứng Natri + Clo, chạy qua máy trạng thái
+  // feClReduce (action 'tick'). Dây sắt ~1 g, clo trong bình 250 mL là
+  // chất hết nên dây cháy dở; phản ứng xong thì bắt đầu đếm thời gian
+  // nguội (4 s) rồi mới được phun nước hòa tan FeCl₃.
+  // Lưu ý: coolSec tích lũy trong FeClState, không lưu vào instanceState
+  // nên giữ trong ref map theo instanceId (mỗi tick dựng lại state từ
+  // instanceState sẽ reset coolSec về 0 nếu không giữ ở đây).
+  const feClCoolSecRef = useRef<Map<string, number>>(new Map());
+  useEffect(() => {
+    const hasActiveFeCl = scene.instances.some(
+      (inst) =>
+        inst.visible &&
+        (inst.instanceState.feClReactionRunning ||
+          (inst.instanceState.feClReactionDone &&
+            !inst.instanceState.feClFlaskCooled)),
+    );
+    if (!hasActiveFeCl) return;
+    const timer = window.setInterval(() => {
+      let notifyMsg: string | null = null;
+      setScene((prev) => {
+        let changed = false;
+        const nextInstances = prev.instances.map((inst) => {
+          const st = inst.instanceState;
+          if (!inst.visible) {
+            feClCoolSecRef.current.delete(inst.instanceId);
+            return inst;
+          }
+          if (
+            st.feClReactionRunning ||
+            (st.feClReactionDone && !st.feClFlaskCooled)
+          ) {
+            const beforeDone = Boolean(st.feClReactionDone);
+            const beforeCooled = Boolean(st.feClFlaskCooled);
+            const state = {
+              ...feClStateFromInstance(st, false),
+              coolSec: feClCoolSecRef.current.get(inst.instanceId) ?? 0,
+            };
+            const result = feClReduce(state, { type: 'tick', dtSec: 0.125 });
+            feClCoolSecRef.current.set(inst.instanceId, result.state.coolSec);
+            if (result.state.reactionDone && !beforeDone) {
+              notifyMsg =
+                '✅ Phản ứng 2Fe + 3Cl₂ → 2FeCl₃ hoàn tất: dây sắt cháy mãnh liệt, khói cam-nâu đỏ, tinh thể FeCl₃ bám thành bình. Đợi bình nguội hẳn rồi mới phun nước hòa tan.';
+            } else if (result.state.cooled && !beforeCooled) {
+              notifyMsg =
+                '❄️ Bình đã nguội hẳn — có thể phun nước hòa tan FeCl₃ thành dung dịch đỏ nâu.';
+              feClCoolSecRef.current.delete(inst.instanceId);
+            }
+            changed = true;
+            const patch = feClInstancePatchFromState(result.state);
+            return { ...inst, instanceState: { ...st, ...patch } };
+          }
+          feClCoolSecRef.current.delete(inst.instanceId);
+          return inst;
+        });
+        if (!changed) return prev;
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: nextInstances,
+        };
+      });
+      if (notifyMsg) notify(notifyMsg, 'success');
     }, 125);
     return () => window.clearInterval(timer);
   }, [scene.instances, notify]);

@@ -6680,6 +6680,170 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
+    "assetId": "OL3D-EQP-WIR-0001",
+    "slug": "day-sat-cuon-lo-xo",
+    "name": {
+      "vi": "Dây sắt cuộn lò xo",
+      "en": "Coiled Iron Wire (Spring)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "iron",
+    "tags": ["day-sat", "lo-xo", "iron-wire", "coiled-wire", "hoa-chat", "kim-loai"],
+    "summary": "Dây sắt mỏng Ø ~1 mm, dài ~15 cm, cuộn thành hình lò xo dài ~3 cm (khối lượng ~1 g — ước tính theo SGK + tính toán, SGK không quy định số gam). Đầu dây gắn một mẩu than nhỏ (~0,2 g) làm mồi lửa: than cháy trước tạo nhiệt độ đủ lớn cho sắt cháy. Dùng kẹp gắp kim loại dài giữ đầu trên của dây khi hơ nóng trên đèn cồn rồi đưa nhanh vào bình khí clo. Dùng lại cho mọi thí nghiệm đốt kim loại dạng dây trong bình khí.",
+    "textbookRef": {
+      "bookTitle": "Hóa học 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Bài 19: Sắt (Hình 2.15) — dây sắt quấn hình lò xo nung nóng đỏ đưa vào lọ khí clo",
+      "standardFunction": "Dây sắt cuộn lò xo nung nóng đỏ cháy mãnh liệt trong khí clo tạo FeCl₃ (2Fe + 3Cl₂ → 2FeCl₃).",
+      "usageGuidelines": "Gắn mẩu than nhỏ ở đầu dây, lót lớp cát mỏng dưới đáy bình clo, dùng kẹp gắp giữ dây, hơ nóng đỏ trên đèn cồn rồi đưa nhanh vào bình và đậy nút ngay.",
+      "safetyNote": "Dây sắt nóng đỏ phải giữ bằng kẹp gắp kim loại dài, không cầm trực tiếp bằng tay; bình clo phải mở trong tủ hút đang bật; không mở bình khi phản ứng đang chạy."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/iron-wire-coil@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "iron-wire-coil",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.15, "height": 0.012, "depth": 0.012 },
+      "dimensions": {
+        "height": { "value": 12, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 150, "unit": "mm", "status": "verified" },
+        "depth": { "value": 12, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 2400,
+      "materialCount": 3,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Dây sắt cuộn lò xo + mẩu than gắn đầu dây" },
+        { "nodeName": "wire_coil", "role": "body", "description": "Dây sắt cuộn hình lò xo (6 vòng, dài ~3 cm)" },
+        { "nodeName": "wire_tail", "role": "handle", "description": "Đuôi dây thẳng dài ~12 cm để kẹp gắp giữ" },
+        { "nodeName": "wire_charcoal", "role": "sensor", "description": "Mẩu than nhỏ (~0,2 g) gắn đầu dây làm mồi lửa" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Sắt (Fe), Ø ~1 mm", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Dây sắt PTN"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-WSB-0001",
+    "slug": "binh-tia-wash-bottle",
+    "name": {
+      "vi": "Bình tia (Wash Bottle)",
+      "en": "Wash Bottle"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "plastic",
+    "tags": ["binh-tia", "wash-bottle", "nuoc-cat", "phun-nuoc", "hoa-chat"],
+    "summary": "Bình tia nhựa trắng dung tích 250 mL, vòi phun cong đầu đỏ-hồng, chứa nước cất. Nguyên lý: bóp nhẹ thân bình tạo áp suất đẩy nước qua ống phun thành tia. Dùng để phun nước hòa tan tinh thể FeCl₃ thành dung dịch đỏ nâu (mỗi lần phun 10 mL). Dùng lại cho mọi thao tác rửa / hòa tan / xịt nước trong các thí nghiệm khác.",
+    "textbookRef": {
+      "bookTitle": "Hóa học 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Bài 19: Sắt (Hình 2.15) — lắc với ít nước, FeCl₃ tan cho dung dịch màu vàng nâu",
+      "standardFunction": "Phun nước hòa tan sản phẩm FeCl₃ thành dung dịch màu đỏ nâu đặc trưng.",
+      "usageGuidelines": "Chỉ phun khi bình đã nguội hẳn (phun khi bình còn nóng gây sốc nhiệt, bình có thể nứt vỡ). Bóp nhẹ thân bình, phun ~10 mL mỗi lần.",
+      "safetyNote": "Không phun nước vào bình còn nóng; không phun vào mặt hoặc vào người khác."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/wash-bottle@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "wash-bottle",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.07, "height": 0.18, "depth": 0.07 },
+      "dimensions": {
+        "height": { "value": 180, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 70, "unit": "mm", "status": "verified" },
+        "depth": { "value": 70, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 900,
+      "materialCount": 4,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Bình tia nhựa trắng, vòi phun đỏ-hồng" },
+        { "nodeName": "wash_body", "role": "body", "description": "Thân bình nhựa trắng mờ chứa nước cất" },
+        { "nodeName": "wash_water", "role": "liquid_surface", "description": "Nước cất trong bình (mực nước theo lượng còn lại)" },
+        { "nodeName": "wash_nozzle", "role": "connector", "description": "Vòi phun cong, đầu vòi đỏ-hồng" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Nhựa HDPE + nước cất", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Bình tia PTN 250 mL"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
     "assetId": "OL3D-EQP-BKR-100",
     "slug": "coc-dong-thuy-tinh-100ml-bomex",
     "name": {

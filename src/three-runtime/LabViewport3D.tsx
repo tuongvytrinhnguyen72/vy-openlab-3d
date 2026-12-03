@@ -232,6 +232,25 @@ import {
 import { NaClControls } from '../components/viewport/NaClControls';
 import { NaClDangerBanner } from '../components/viewport/NaClDangerBanner';
 import {
+  applyFeClWashBottleState,
+  applyFeClWireState,
+  stepFeClFlaskAnimation,
+} from './FeCl3D';
+import {
+  activeAmberWarning as activeFeClAmberWarning,
+  activeRedDanger as activeFeClRedDanger,
+  feClInstancePatchFromState,
+  feClReduce,
+  feClStateFromInstance,
+  type FeClAction,
+} from './feCl/feClEngine';
+import {
+  setFeClAlerts,
+  subscribeFeClDanger,
+} from './feCl/feClDangerStore';
+import { FeClControls } from '../components/viewport/FeClControls';
+import { FeClDangerBanner } from '../components/viewport/FeClDangerBanner';
+import {
   computeOpticalLampKnobDragOffset,
   dragOpticalLampKnobAtWorldPoint,
   getOpticalBeamLampRuntime,
@@ -5518,6 +5537,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       );
       return;
     }
+    // Chặn khi phản ứng Sắt + Clo đang cháy (chung 1 bình clo).
+    if (action.type !== 'reset' && isFeClReactionRunning()) {
+      onNotifyRef.current(
+        '⚠️ Phản ứng Sắt + Clo đang cháy trong bình — đợi phản ứng xong rồi mới làm thí nghiệm Natri + Clo (chung 1 bình clo).',
+        'warning',
+      );
+      return;
+    }
     const bottle = findNaClSodiumBottle();
     const state = naClStateFromInstance(
       flask.instanceState,
@@ -5742,6 +5769,231 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     () =>
       subscribeNaClDanger(() => {
         setNaClStoreVersion((v) => v + 1);
+      }),
+    [],
+  );
+
+  // ===========================================================================
+  // THÍ NGHIỆM DÂY SẮT + CLO → SẮT(III) CHLORIDE (2Fe + 3Cl₂ → 2FeCl₃)
+  // ===========================================================================
+  // Dùng chung bình khí clo + đèn cồn + kẹp gắp + tủ hút với thí nghiệm
+  // Natri + Clo. Chỉ thêm mới: dây sắt cuộn lò xo + bình tia (wash
+  // bottle). Trạng thái thí nghiệm sống trên instanceState của bình clo
+  // (trường feCl*), như NaCl sống trên trường naCl*.
+  // Tab đang chọn trên panel bình khí clo ("naCl" | "feCl").
+  const [clFlaskExpTab, setClFlaskExpTab] = useState<'naCl' | 'feCl'>('naCl');
+
+  /** Dây sắt cuộn lò xo trên bàn (nếu có). */
+  const findFeClWire = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'iron-wire-coil',
+    ) ?? null;
+
+  /** Bình tia (wash bottle) trên bàn (nếu có). */
+  const findFeClWashBottle = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'wash-bottle',
+    ) ?? null;
+
+  /** Phản ứng Sắt + Clo có đang cháy không (để chặn thí nghiệm Natri). */
+  const isFeClReactionRunning = () => {
+    const flask = findNaClFlask();
+    return Boolean(flask?.instanceState.feClReactionRunning);
+  };
+
+  /** Tính lại cảnh báo 2 mức của Sắt + Clo từ trạng thái bình clo và
+   *  ghi vào store riêng (store tự chống trùng theo id nên gọi mỗi
+   *  frame cũng an toàn). */
+  const refreshFeClDangerStore = () => {
+    const flask = findNaClFlask();
+    if (!flask) {
+      setFeClAlerts(null, null);
+      return;
+    }
+    const state = feClStateFromInstance(
+      flask.instanceState,
+      effectiveNaClHoodOn(),
+    );
+    setFeClAlerts(activeFeClRedDanger(state), activeFeClAmberWarning(state));
+  };
+
+  /**
+   * Điều phối trung tâm thí nghiệm Sắt + Clo: dựng FeClState từ
+   * instanceState của bình clo (+ tủ hút hiệu dụng), chạy máy trạng thái
+   * feClReduce, ghi patch trở lại instanceState, đồng bộ dây sắt /
+   * bình tia, cập nhật banner cảnh báo 2 mức + thông báo + âm thanh.
+   * Chặn thao tác khi phản ứng Natri + Clo đang cháy (chung 1 bình clo).
+   */
+  const dispatchFeClAction = (action: FeClAction) => {
+    const flask = findNaClFlask();
+    if (!flask) {
+      onNotifyRef.current(
+        '⚗️ Chưa có bình khí clo trên bàn — đặt bình khí clo (OL3D-EQP-CHM-CL2) lên bàn trước để bắt đầu thí nghiệm Sắt + Clo.',
+        'warning',
+      );
+      return;
+    }
+    if (
+      action.type !== 'reset' &&
+      Boolean(flask.instanceState.naClReactionRunning)
+    ) {
+      onNotifyRef.current(
+        '⚠️ Phản ứng Natri + Clo đang cháy trong bình — đợi phản ứng xong rồi mới làm thí nghiệm Sắt + Clo (chung 1 bình clo).',
+        'warning',
+      );
+      return;
+    }
+    const state = feClStateFromInstance(
+      flask.instanceState,
+      effectiveNaClHoodOn(),
+    );
+    const result = feClReduce(state, action);
+    const patch = feClInstancePatchFromState(result.state);
+    onUpdateInstanceStateRef.current?.(flask.instanceId, patch);
+    // Đồng bộ dây sắt trên bàn (chuẩn bị / đốt nóng / đưa vào bình).
+    const wire = findFeClWire();
+    if (wire) {
+      if (action.type === 'prepare-wire' && result.ok) {
+        onUpdateInstanceStateRef.current?.(wire.instanceId, {
+          feClCharcoalAttached: true,
+          feClTongsHoldingWire: true,
+        });
+      }
+      if (action.type === 'heat-wire' && result.ok) {
+        onUpdateInstanceStateRef.current?.(wire.instanceId, {
+          feClWireHeated: true,
+        });
+      }
+      if (action.type === 'insert-wire' && result.ok) {
+        onUpdateInstanceStateRef.current?.(wire.instanceId, {
+          feClWireInFlask: true,
+        });
+      }
+      if (action.type === 'reset') {
+        onUpdateInstanceStateRef.current?.(wire.instanceId, {
+          feClCharcoalAttached: false,
+          feClTongsHoldingWire: false,
+          feClWireHeated: false,
+          feClWireInFlask: false,
+        });
+      }
+    }
+    // Đồng bộ bình tia: mỗi lần phun trừ 10 mL nước.
+    const washBottle = findFeClWashBottle();
+    if (washBottle) {
+      if (action.type === 'spray-water' && result.ok) {
+        onUpdateInstanceStateRef.current?.(washBottle.instanceId, {
+          feClWaterRemainingMl: result.state.waterRemainingMl,
+        });
+      }
+      if (action.type === 'reset') {
+        onUpdateInstanceStateRef.current?.(washBottle.instanceId, {
+          feClWaterRemainingMl: 250,
+        });
+      }
+    }
+    // Cảnh báo 2 mức (banner đỏ / bảng vàng) + âm thanh.
+    const danger = activeFeClRedDanger(result.state);
+    const warning = activeFeClAmberWarning(result.state);
+    setFeClAlerts(danger, warning);
+    if (danger) {
+      labSoundEngine.play('danger-alarm', 1);
+    } else if (warning) {
+      labSoundEngine.play('warning-beep', 0.9);
+    } else if (result.ok && result.stepAdvanced) {
+      labSoundEngine.play('step-complete', 0.9);
+    }
+    onNotifyRef.current(
+      result.hint ??
+        (result.ok
+          ? '✅ Đã thực hiện bước tiếp theo của thí nghiệm Sắt + Clo.'
+          : '⚠️ Chưa thực hiện được — xem gợi ý trong bảng điều khiển thí nghiệm.'),
+      danger ? 'error' : warning ? 'warning' : result.ok ? 'success' : 'info',
+    );
+    requestRenderRef.current();
+  };
+
+  /** Có đủ kẹp gắp trên bàn để giữ dây sắt không. */
+  const feClToolsReady = () => {
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    return archs.has('metal-tongs');
+  };
+
+  /** Có bình tia trên bàn để phun nước hòa tan FeCl₃ không. */
+  const feClWashBottleReady = () => {
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    return archs.has('wash-bottle');
+  };
+
+  /** Đặt các dụng cụ còn thiếu (dây sắt + bình tia + kẹp gắp) cạnh bình clo. */
+  const ensureFeClTools = () => {
+    const flask = findNaClFlask();
+    if (!flask) {
+      onNotifyRef.current(
+        '⚗️ Đặt bình khí clo lên bàn trước để chuẩn bị dụng cụ thí nghiệm Sắt + Clo.',
+        'warning',
+      );
+      return;
+    }
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    const missing: { assetId: string; label: string }[] = [];
+    if (!archs.has('iron-wire-coil')) {
+      missing.push({ assetId: 'OL3D-EQP-WIR-0001', label: 'dây sắt cuộn lò xo' });
+    }
+    if (!archs.has('wash-bottle')) {
+      missing.push({ assetId: 'OL3D-EQP-WSB-0001', label: 'bình tia' });
+    }
+    if (!archs.has('metal-tongs')) {
+      missing.push({ assetId: 'OL3D-EQP-TON-0001', label: 'kẹp gắp kim loại dài' });
+    }
+    if (missing.length === 0) {
+      onNotifyRef.current('✅ Đã đủ dây sắt, bình tia và kẹp gắp trên bàn.', 'success');
+      return;
+    }
+    for (const m of missing) {
+      onNaClSpawnEquipmentRef.current?.(m.assetId, flask.instanceId);
+    }
+    onNotifyRef.current(
+      `🧰 Đã đặt thêm ${missing.map((m) => m.label).join(', ')} cạnh bình clo — giờ bấm "Gắn mẩu than + lót cát + kẹp giữ dây sắt" để chuẩn bị dây.`,
+      'info',
+    );
+  };
+
+  // Đăng ký theo dõi kho cảnh báo Sắt + Clo để panel FeClControls cập
+  // nhật khi cảnh báo đổi mức (store chỉ emit khi id cảnh báo đổi nên
+  // không gây render liên tục).
+  const [, setFeClStoreVersion] = useState(0);
+  useEffect(
+    () =>
+      subscribeFeClDanger(() => {
+        setFeClStoreVersion((v) => v + 1);
       }),
     [],
   );
@@ -10885,10 +11137,21 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 if (stepNaClFlaskAnimation(obj, inst, dt, nowChemSec)) {
                   needsMoreFrames = true;
                 }
+                // Thí nghiệm Sắt + Clo (cùng bình clo): lớp cát, dây sắt
+                // trong bình, khói cam-nâu đỏ, tia sáng, tinh thể FeCl₃,
+                // dung dịch đỏ nâu. Chạy sau stepper NaCl để khí clo nhạt
+                // dần theo đúng thí nghiệm đang chạy.
+                if (stepFeClFlaskAnimation(obj, inst, dt, nowChemSec)) {
+                  needsMoreFrames = true;
+                }
               } else if (arch === 'chemical-bottle-na-metal') {
                 if (stepNaClSodiumBottleAnimation(obj, inst, dt)) {
                   needsMoreFrames = true;
                 }
+              } else if (arch === 'iron-wire-coil') {
+                applyFeClWireState(obj, inst);
+              } else if (arch === 'wash-bottle') {
+                applyFeClWashBottleState(obj, inst);
               } else if (arch === 'fume-hood') {
                 if (
                   stepFumeHoodAnimation(
@@ -10902,6 +11165,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               }
             }
             refreshNaClDangerStore();
+            refreshFeClDangerStore();
           }
 
           // Smooth 60FPS kinematics for Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
@@ -23778,6 +24042,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         <NaClDangerBanner />
 
         {/*
+          Bảng cảnh báo 2 mức của thí nghiệm Dây sắt + Clo (2Fe + 3Cl₂ →
+          2FeCl₃): mount không điều kiện ở tầng viewport — hiện bất cứ
+          khi nào có nguy hiểm, không phụ thuộc panel nào đang mở. Đặt
+          lệch khỏi banner Natri + Clo để hai banner không che nhau.
+        */}
+        <FeClDangerBanner />
+
+        {/*
           Băng-rôn "Đang có phản ứng hóa học!" (đợt sửa 3, việc mới): mount
           không điều kiện ở tầng viewport — hiện ngay khi có phản ứng đang
           diễn ra, kèm phương trình + gợi ý tự zoom; khi kết thúc thì đổi
@@ -29198,6 +29470,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                               .proceduralArchetype ===
                             'chemical-bottle-na-metal',
                         ) ?? null;
+                      // Dây sắt + bình tia (thí nghiệm Sắt + Clo, dùng
+                      // chung bình khí clo với Natri + Clo).
+                      const wireInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'iron-wire-coil',
+                        ) ?? null;
+                      const washBottleInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'wash-bottle',
+                        ) ?? null;
                       const toolInfoByArch: Record<string, string> = {
                         'metal-tongs':
                           'Kẹp gắp kim loại dài 22 cm — kẹp giữ vật nóng ở khoảng cách an toàn, tránh bỏng tay. Dùng lại cho mọi thao tác cầm vật nóng. Thí nghiệm này: gắp mẩu natri từ lọ ra, đặt vào muỗng đốt (bước 1).',
@@ -29210,6 +29496,90 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         'sodium-knife':
                           'Dao cắt natri — natri là kim loại mềm, cắt được bằng dao thường. Dùng lại khi cần cắt kim loại mềm. Thí nghiệm này: cắt 1 mẩu natri chuẩn 0,5 g từ khối trong lọ (bước 1).',
                       };
+                      // Bình khí clo dùng chung cho cả hai thí nghiệm
+                      // Natri + Clo và Sắt + Clo: chuyển tab để đổi panel.
+                      const feClPanel = (
+                        <FeClControls
+                          instance={activeInstance}
+                          kind="chlorine-flask"
+                          flaskInstance={flaskInstance}
+                          wireInstance={wireInstance}
+                          washBottleInstance={washBottleInstance}
+                          hoodOn={effectiveNaClHoodOn()}
+                          litLampOnBench={hasLitAlcoholLamp()}
+                          toolsReady={feClToolsReady()}
+                          washBottleReady={feClWashBottleReady()}
+                          onAction={dispatchFeClAction}
+                          onToggleHood={toggleNaClDefaultHood}
+                          onEnsureTools={ensureFeClTools}
+                          onSpawnEquipment={(assetId) =>
+                            onNaClSpawnEquipmentRef.current?.(
+                              assetId,
+                              activeInstance.instanceId,
+                            )
+                          }
+                          onReset={() =>
+                            dispatchFeClAction({ type: 'reset' })
+                          }
+                        />
+                      );
+                      if (arch === 'chlorine-flask-erlenmeyer') {
+                        return (
+                          <>
+                            <div className="flex gap-1 rounded-lg border border-slate-500/30 bg-slate-800/40 p-1">
+                              <button
+                                type="button"
+                                className={`flex-1 rounded-md px-2 py-1.5 text-xs font-bold ${
+                                  clFlaskExpTab === 'naCl'
+                                    ? 'bg-sky-600 text-white'
+                                    : 'text-slate-300 hover:bg-slate-700/60'
+                                }`}
+                                onClick={() => setClFlaskExpTab('naCl')}
+                              >
+                                Natri + Clo
+                              </button>
+                              <button
+                                type="button"
+                                className={`flex-1 rounded-md px-2 py-1.5 text-xs font-bold ${
+                                  clFlaskExpTab === 'feCl'
+                                    ? 'bg-orange-600 text-white'
+                                    : 'text-slate-300 hover:bg-slate-700/60'
+                                }`}
+                                onClick={() => setClFlaskExpTab('feCl')}
+                              >
+                                Sắt + Clo
+                              </button>
+                            </div>
+                            {clFlaskExpTab === 'naCl' ? (
+                              <NaClControls
+                                instance={activeInstance}
+                                kind={kind}
+                                toolTitle={activeAsset.name.vi}
+                                toolInfo={toolInfoByArch[arch]}
+                                flaskInstance={flaskInstance}
+                                sodiumInstance={sodiumInstance}
+                                hoodOn={effectiveNaClHoodOn()}
+                                litLampOnBench={hasLitAlcoholLamp()}
+                                toolsReady={naClToolsReady()}
+                                onAction={dispatchNaClAction}
+                                onToggleHood={toggleNaClDefaultHood}
+                                onEnsureTools={ensureNaClTools}
+                                onSpawnEquipment={(assetId) =>
+                                  onNaClSpawnEquipmentRef.current?.(
+                                    assetId,
+                                    activeInstance.instanceId,
+                                  )
+                                }
+                                onReset={() =>
+                                  dispatchNaClAction({ type: 'reset' })
+                                }
+                              />
+                            ) : (
+                              feClPanel
+                            )}
+                          </>
+                        );
+                      }
                       return (
                         <NaClControls
                           instance={activeInstance}
@@ -29232,6 +29602,68 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           }
                           onReset={() =>
                             dispatchNaClAction({ type: 'reset' })
+                          }
+                        />
+                      );
+                    })()}
+
+                  {/* Thí nghiệm Dây sắt + Clo → Sắt(III) chloride
+                      (2Fe + 3Cl₂ → 2FeCl₃): panel chuẩn bị + đốt nóng
+                      trên dây sắt cuộn lò xo, panel phun nước trên bình
+                      tia. Bình khí clo dùng chung — panel ở tab "Sắt +
+                      Clo" trên bình clo. */}
+                  {(['iron-wire-coil', 'wash-bottle'] as const).includes(
+                    activeAsset.geometry.proceduralArchetype as
+                      | 'iron-wire-coil'
+                      | 'wash-bottle',
+                  ) &&
+                    (() => {
+                      const arch = activeAsset.geometry.proceduralArchetype;
+                      const kind =
+                        arch === 'iron-wire-coil'
+                          ? ('iron-wire-coil' as const)
+                          : ('wash-bottle' as const);
+                      const flaskInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype ===
+                            'chlorine-flask-erlenmeyer',
+                        ) ?? null;
+                      const wireInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'iron-wire-coil',
+                        ) ?? null;
+                      const washBottleInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'wash-bottle',
+                        ) ?? null;
+                      return (
+                        <FeClControls
+                          instance={activeInstance}
+                          kind={kind}
+                          flaskInstance={flaskInstance}
+                          wireInstance={wireInstance}
+                          washBottleInstance={washBottleInstance}
+                          hoodOn={effectiveNaClHoodOn()}
+                          litLampOnBench={hasLitAlcoholLamp()}
+                          toolsReady={feClToolsReady()}
+                          washBottleReady={feClWashBottleReady()}
+                          onAction={dispatchFeClAction}
+                          onToggleHood={toggleNaClDefaultHood}
+                          onEnsureTools={ensureFeClTools}
+                          onSpawnEquipment={(assetId) =>
+                            onNaClSpawnEquipmentRef.current?.(
+                              assetId,
+                              activeInstance.instanceId,
+                            )
+                          }
+                          onReset={() =>
+                            dispatchFeClAction({ type: 'reset' })
                           }
                         />
                       );

@@ -206,7 +206,10 @@ export type ProceduralArchetype =
   | 'combustion-spoon'
   | 'rubber-stopper-spoon'
   | 'cork-stopper'
-  | 'sodium-knife';
+  | 'sodium-knife'
+  // Thí nghiệm Dây sắt + Clo (2Fe + 3Cl₂ → 2FeCl₃).
+  | 'iron-wire-coil'
+  | 'wash-bottle';
 
 export interface QuantityValue {
   value: number;
@@ -645,6 +648,61 @@ export interface SceneInstance {
     naClSpoonLoaded?: boolean;
     /** Mẩu natri trong muỗng đốt đã đun nóng (sáng cam). */
     naClSpoonHeated?: boolean;
+    // Thí nghiệm Dây sắt + Clo → Sắt(III) chloride (2Fe + 3Cl₂ → 2FeCl₃).
+    /** Bước hiện tại của quy trình 9 bước (0..8; 9 = đã xong). */
+    feClStepIndex?: number;
+    /** Kính bảo hộ + găng tay nitrile đã bật trong giao diện. */
+    feClPpeOn?: boolean;
+    /** Dây sắt đã chuẩn bị (gắn mẩu than + lót cát + kẹp giữ). */
+    feClWireReady?: boolean;
+    /** Mẩu than nhỏ (~0,2 g) đã gắn ở đầu dây sắt. */
+    feClCharcoalAttached?: boolean;
+    /** Lớp cát lót đáy bình clo đã có (~0,5 cm). */
+    feClSandLayer?: boolean;
+    /** Kẹp gắp đang giữ dây sắt. */
+    feClTongsHoldingWire?: boolean;
+    /** Dây sắt đã đốt nóng đỏ trên đèn cồn. */
+    feClWireHeated?: boolean;
+    /** Tủ hút đang BẬT (dùng chung với thí nghiệm Natri + Clo). */
+    feClHoodOn?: boolean;
+    /** Nút bình clo đang mở. */
+    feClFlaskOpen?: boolean;
+    /** Đã đưa nhanh dây sắt nóng đỏ vào bình clo. */
+    feClInserted?: boolean;
+    /** Phản ứng dây sắt cháy trong khí clo đang chạy. */
+    feClReactionRunning?: boolean;
+    /** Tiến trình phản ứng (0..1). */
+    feClReactionProgress?: number;
+    /** Phản ứng đã xong (clo cháy hết / dây cháy dở). */
+    feClReactionDone?: boolean;
+    /** Bình đã nguội hẳn sau phản ứng. */
+    feClFlaskCooled?: boolean;
+    /** Đã phun nước hòa tan FeCl₃ thành dung dịch đỏ nâu. */
+    feClDissolved?: boolean;
+    /** Nước còn lại trong bình tia (mL) — dung tích 250 mL, mỗi lần phun 10 mL. */
+    feClWaterRemainingMl?: number;
+    /** Đã dọn dẹp xong (đậy kín bình clo + cất dụng cụ) — thí nghiệm hoàn thành. */
+    feClCleanedUp?: boolean;
+    /** Mốc giờ (giây, nowChemSec) lúc phản ứng xong — để tính đã nguội chưa (4 s). */
+    feClCoolStartSec?: number;
+    /** Đã thử cầm trực tiếp dây sắt nóng bằng con trỏ chuột (mức đỏ, tắt khi kẹp đúng). */
+    feClGrabbedBare?: boolean;
+    /** Đã thử mở bình clo khi tủ hút chưa bật (mức đỏ, tắt khi bật tủ hút). */
+    feClCl2OpenAttemptedHoodOff?: boolean;
+    /** Đã thử mở bình khi phản ứng đang chạy (mức đỏ, tắt khi phản ứng xong). */
+    feClOpenAttemptedWhileBurning?: boolean;
+    /** Đã thử để bình mở miệng trong lúc phản ứng (mức đỏ). */
+    feClLeftOpenDuringReaction?: boolean;
+    /** Đã thử phun nước khi bình còn nóng (mức đỏ, tắt khi bình nguội). */
+    feClSprayAttemptedWhileHot?: boolean;
+    /** Đã thử đưa dây sắt chưa đốt nóng vào bình (mức vàng, tắt khi đun nóng xong). */
+    feClWireNotHeatedAttempt?: boolean;
+    /** Đã thử đưa dụng cụ ướt vào bình clo (mức vàng). */
+    feClWetTool?: boolean;
+    /** Đã thử đặt dây sắt nóng gần vật dễ cháy (mức đỏ). */
+    feClFlammablesNear?: boolean;
+    /** Dây sắt đang ở trong bình clo (ẩn dây trên bàn, hiện dây trong bình). */
+    feClWireInFlask?: boolean;
     // Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
     filterColor?: 'none' | 'red' | 'green' | 'blue' | 'yellow' | 'cyan' | 'magenta';
     filterPosition?: 'after-prism' | 'before-prism';
