@@ -34,8 +34,10 @@
  * chặn). Bản sửa: bỏ qua luật tách với lực kế khi vật kéo móc được, và
  * thêm nhánh 4c — vật móc được tới gần lực kế STB chưa treo thì trả slot
  * 'bench' tại vị trí con trỏ kèm hướng dẫn treo lực kế lên giá đỡ trước.
- * (Không sửa bbox trong mockCatalog ở đợt này — bbox còn dùng cho bán kính
- * vòng xoay và bboxHeight cho nhãn — ghi chú là vấn đề dữ liệu cần sửa riêng.)
+ * (Đợt sửa dữ liệu sau Na+H₂O đã sửa bbox trong mockCatalog về đúng trục:
+ * cao 0,23 m, sâu 0,022 m — minSep nay ≈ 0,029 m < 0,105 m nên móc với tới
+ * ngay cả khi không có luật bỏ qua; nhánh bỏ qua + 4c giữ nguyên làm lớp
+ * phòng thủ, không xóa. Check số liệu dưới đây đã cập nhật theo bbox mới.)
  *
  * LỖI 2 — Gốc: bấm vòng qua mesh vành phẳng (RingGeometry 0,62–1,38) có
  * thể trượt ở cung xa (góc nhìn xiên, vành mỏng) — Preview 3.6: kéo đúng
@@ -193,9 +195,9 @@ console.log('LỖI 1 — luật tách va chạm chặn quả cân tới móc l�
   const minSepStb = weightR + stbR + 0.008;
   const minSepOld = weightR + oldDynR + 0.008;
   check(
-    'số liệu catalog: minSep quả cân–lực kế STB ≈ 0,124 m > bán kính bắt dính móc 0,105 m (trước sửa, móc không với tới)',
-    minSepStb > DYNAMOMETER_HOOK_SNAP_RADIUS_M,
-    `minSep = ${minSepStb.toFixed(3)} m, snap = ${DYNAMOMETER_HOOK_SNAP_RADIUS_M} m (bbox STB depth = ${dynStb!.geometry.boundingBoxM.depth} m — thật ra là chiều cao ống đứng, ghi sai trục)`,
+    'số liệu catalog ĐÃ SỬA: minSep quả cân–lực kế STB ≈ 0,029 m < bán kính bắt dính móc 0,105 m (bbox STB nay ghi đúng trục: cao 0,23 m, sâu 0,022 m — móc với tới mà không cần luật tách bỏ qua)',
+    minSepStb < DYNAMOMETER_HOOK_SNAP_RADIUS_M,
+    `minSep = ${minSepStb.toFixed(3)} m, snap = ${DYNAMOMETER_HOOK_SNAP_RADIUS_M} m (bbox STB depth = ${dynStb!.geometry.boundingBoxM.depth} m, height = ${dynStb!.geometry.boundingBoxM.height} m)`,
   );
   check(
     'đối chứng: lực kế cũ (bbox ghi đúng trục) có minSep ≈ 0,035 m < 0,105 m nên không bị chặn',

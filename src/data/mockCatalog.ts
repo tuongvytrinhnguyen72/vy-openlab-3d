@@ -1011,6 +1011,17 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     categoryIds: ['thermal-equipment', 'laboratory-glassware'],
     tags: ['nhiet-ke', 'nhiet-do', 'nhiet-hoc', 'an-toan-khong-thuy-ngan'],
     summary: 'Nhiệt kế thủy tinh bầu rượu nhuộm đỏ an toàn (không chứa thủy ngân), thang đo từ -10°C đến 110°C, độ chia nhỏ nhất 1°C.',
+    textbookRef: {
+      bookTitle: 'SGK Khoa học tự nhiên 6 (Kết nối tri thức)',
+      chapter: 'Chương II: Chất quanh ta',
+      lesson: 'Bài 8: Đo nhiệt độ & Bài 10: Các thể của chất và sự chuyển thể',
+      standardFunction:
+        'Đo nhiệt độ của chất lỏng hoặc vật trong khoảng -10°C đến 110°C với độ chia nhỏ nhất 1°C.',
+      usageGuidelines:
+        'Nhúng ngập bầu nhiệt kế vào chất cần đo, chờ cột chất lỏng trong ống mao dẫn đứng yên rồi đọc vạch ngang tầm mắt; không dùng nhiệt kế để khuấy.',
+      safetyNote:
+        'Nhiệt kế thủy tinh rất dễ vỡ — không để rơi, không đun trực tiếp bầu nhiệt kế trên lửa, không đo vượt quá 110°C; sau khi dùng lau khô và cất thẳng đứng trong hộp đựng.',
+    },
     assetVersion: '1.0.0',
     manifestSchemaVersion: '1.0.0',
     moduleApiVersion: '1.0.0',
@@ -1439,6 +1450,8 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
         'Phễu thường dùng để rót chất lỏng hoặc lọc/hấp phụ chất màu qua lớp bông và bột than gỗ; Phễu chiết dùng để tách hai chất lỏng phân lớp không hoà tan vào nhau theo phương pháp chiết.',
       usageGuidelines:
         'Để yên hỗn hợp trong phễu chiết cho đến khi phân thành hai lớp rõ rệt, sau đó mở nhẹ khoá vòi để xả riêng lớp chất lỏng phía dưới vào cốc.',
+      safetyNote:
+        'Phễu chiết bằng thủy tinh dễ vỡ — kiểm tra khóa vòi kín trước khi rót, đặt phễu chắc chắn trên vòng đỡ và không siết khóa quá chặt; khi lắc hỗn hợp phải mở nút xả áp, mở khóa từ từ để chỉ xả lớp chất lỏng phía dưới.',
     },
     assetVersion: '1.0.0',
     manifestSchemaVersion: '1.0.0',
@@ -9454,11 +9467,11 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "proceduralArchetype": "spring-dynamometer-stb-1n",
       "upAxis": "Y",
       "anchor": "base-center",
-      "boundingBoxM": { "width": 0.024, "height": 0.022, "depth": 0.23 },
+      "boundingBoxM": { "width": 0.024, "height": 0.23, "depth": 0.022 },
       "dimensions": {
-        "height": { "value": 22, "unit": "mm", "status": "verified" },
+        "height": { "value": 230, "unit": "mm", "status": "verified" },
         "widthOrDiameter": { "value": 24, "unit": "mm", "status": "verified" },
-        "depth": { "value": 230, "unit": "mm", "status": "verified" }
+        "depth": { "value": 22, "unit": "mm", "status": "verified" }
       },
       "triangleCount": 3400,
       "materialCount": 8,
@@ -9551,11 +9564,11 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "proceduralArchetype": "spring-dynamometer-stb-2-5n",
       "upAxis": "Y",
       "anchor": "base-center",
-      "boundingBoxM": { "width": 0.024, "height": 0.022, "depth": 0.23 },
+      "boundingBoxM": { "width": 0.024, "height": 0.23, "depth": 0.022 },
       "dimensions": {
-        "height": { "value": 22, "unit": "mm", "status": "verified" },
+        "height": { "value": 230, "unit": "mm", "status": "verified" },
         "widthOrDiameter": { "value": 24, "unit": "mm", "status": "verified" },
-        "depth": { "value": 230, "unit": "mm", "status": "verified" }
+        "depth": { "value": 22, "unit": "mm", "status": "verified" }
       },
       "triangleCount": 3400,
       "materialCount": 8,
@@ -9648,11 +9661,11 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "proceduralArchetype": "spring-dynamometer-stb-5n",
       "upAxis": "Y",
       "anchor": "base-center",
-      "boundingBoxM": { "width": 0.024, "height": 0.022, "depth": 0.23 },
+      "boundingBoxM": { "width": 0.024, "height": 0.23, "depth": 0.022 },
       "dimensions": {
-        "height": { "value": 22, "unit": "mm", "status": "verified" },
+        "height": { "value": 230, "unit": "mm", "status": "verified" },
         "widthOrDiameter": { "value": 24, "unit": "mm", "status": "verified" },
-        "depth": { "value": 230, "unit": "mm", "status": "verified" }
+        "depth": { "value": 22, "unit": "mm", "status": "verified" }
       },
       "triangleCount": 3400,
       "materialCount": 8,
