@@ -195,7 +195,9 @@ export type ProceduralArchetype =
   | 'chemical-lab-spoon'
   | 'glass-dropper-pipette'
   | 'moment-torque-stand'
-  | 'moment-hooked-weight-box';
+  | 'moment-hooked-weight-box'
+  | 'ph-paper-booklet'
+  | 'ph-paper-strip';
 
 export interface QuantityValue {
   value: number;
@@ -288,6 +290,7 @@ export interface MeasurementMetadata {
     | 'magnetic-flux'
     | 'frequency'
     | 'time'
+    | 'pH'
     | 'none';
   rangeMin?: QuantityValue;
   rangeMax?: QuantityValue;
@@ -514,6 +517,10 @@ export interface SceneInstance {
     vesselSolidType?: 'none' | 'zn' | 's' | 'caco3' | 'naoh';
     /** Khối lượng chất rắn nằm trong vật chứa (g) */
     vesselSolidMassG?: number;
+    /** Khối lượng chất rắn lúc phản ứng bắt đầu (g) — để tính lượng rắn
+     * đã phản ứng (khối lượng ban đầu − khối lượng còn lại), phục vụ đo
+     * pH khi acid đã bị Zn/CaCO₃ tiêu thụ một phần hoặc hoàn toàn. */
+    vesselReactionStartMassG?: number;
     /** Trạng thái phản ứng sủi bọt khí / kết tủa trong cốc */
     vesselGasReaction?: 'none' | 'zn-hcl' | 'zn-h2so4' | 'caco3-hcl' | 'caco3-h2so4' | 'zn-cuso4' | 'zn-br2' | 'zn-s-heated' | 'naoh-water' | 'naoh-cuso4' | 'naoh-hcl' | 'naoh-h2so4' | 'naoh-br2';
     /** Chất rắn thứ hai trong bình (ví dụ S khi đã có Zn — cho phản ứng Zn + S) */
@@ -532,6 +539,40 @@ export interface SceneInstance {
     reactionStartedAtMs?: number | null;
     /** Ẩn cốc tích hợp sẵn của vòng đồng khi vòng đồng đang phản ứng bên trong cốc thủy tinh thật trên bàn */
     suppressStandaloneVessel?: boolean;
+    // Giấy chỉ thị pH vạn năng (tập giấy + mẩu giấy rời).
+    /** Tập giấy đang mở (true) hay gấp lại (false). */
+    phPaperOpen?: boolean;
+    /** Số mẩu giấy còn trong tập (mặc định 6). */
+    phStripsLeft?: number;
+    /** Trạng thái mẩu giấy rời: 'fresh' (chưa đo) | 'measured' (đã đo). */
+    phStripState?: 'fresh' | 'measured';
+    /** pH đã đo được (1–14) — null khi chưa đo. */
+    phMeasuredPh?: number | null;
+    /** Màu giấy sau khi đo (hex) — đầu mẩu giấy loang tới trong 0,8 s. */
+    phMeasuredColorHex?: string | null;
+    /** Thời điểm đo (giây, đồng hồ nowChemSec) — để nội suy loang màu. */
+    phMeasuredAtSec?: number;
+    /** Giấy có đang bị tẩy màu (Br₂ còn dư) — nhạt dần sang trắng ngà. */
+    phBleaching?: boolean;
+    /** Ô bảng chuẩn đang khoanh sáng khi so màu (1–14). */
+    phMatchCell?: number | null;
+    /** Có đang khoanh sáng ô pH trên bảng so màu không. */
+    phMatchHighlight?: boolean;
+    /** instanceId của tập giấy mà mẩu giấy này được xé ra. */
+    phSourceBookletId?: string | null;
+    /** Tên dung dịch đã đo (tiếng Việt) — hiện trên thẻ kết quả. */
+    phMeasuredSourceLabel?: string | null;
+    /** Ghi chú giải thích pH (SGK) — hiện trên thẻ kết quả. */
+    phMeasuredExplanation?: string | null;
+    /** Theo dõi thành phần dung dịch trong bình để tính pH (mmol đương lượng):
+     * acid = H⁺ (HCl 1 mmol/mL, H₂SO₄ 2 mmol/mL),
+     * base = OH⁻ (NaOH lỏng 0,1 mmol/mL; NaOH rắn 25 mmol/g),
+     * cu = Cu²⁺ (CuSO₄ 10% ≈ 0,69 mmol/mL — bẫy kiềm tạo Cu(OH)₂↓),
+     * br2 = Br₂ (nước bromine ≈ 0,21 mmol/mL — bẫy kiềm + tẩy màu giấy). */
+    phAcidMmol?: number;
+    phBaseMmol?: number;
+    phCuMmol?: number;
+    phBr2Mmol?: number;
     // Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
     filterColor?: 'none' | 'red' | 'green' | 'blue' | 'yellow' | 'cyan' | 'magenta';
     filterPosition?: 'after-prism' | 'before-prism';
@@ -669,7 +710,11 @@ export interface SceneInstance {
       | 'mic-stand-yoke'
       | 'dyn-stand-slot-0'
       | 'dyn-stand-slot-1'
-      | 'dyn-stand-slot-2';
+      | 'dyn-stand-slot-2'
+      | 'spoon-scoop'
+      | 'spoon-drop'
+      | 'ph-strip-dip'
+      | 'ph-strip-drop';
   };
 }
 

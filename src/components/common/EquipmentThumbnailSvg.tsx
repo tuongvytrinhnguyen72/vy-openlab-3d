@@ -2401,6 +2401,41 @@ export const EquipmentThumbnailSvg: React.FC<EquipmentThumbnailSvgProps> = ({
         </g>
       )}
 
+      {archetype === 'ph-paper-booklet' && (
+        <g>
+          {/* Tập giấy pH mở: trái xấp giấy vàng, phải bảng so màu 2 hàng */}
+          <rect x="14" y="26" width="68" height="44" rx="3" fill="#FFFFFF" stroke="#475569" strokeWidth="1.8" />
+          <line x1="48" y1="26" x2="48" y2="70" stroke="#94A3B8" strokeWidth="1.2" />
+          {/* Xấp giấy vàng bên trái (kẻ răng cưa) */}
+          {[20, 26, 32, 38].map((x) => (
+            <rect key={x} x={x} y="32" width="5" height="32" fill="#FACC15" stroke="#D9A406" strokeWidth="0.8" />
+          ))}
+          {/* Ghim bạc */}
+          <rect x="18" y="30" width="26" height="3" rx="1" fill="#CBD5E1" stroke="#64748B" strokeWidth="0.8" />
+          {/* Bảng so màu bên phải: hàng lẻ + hàng chẵn */}
+          {['#D9531E', '#E67E22', '#F5B041', '#C4A819'].map((c, i) => (
+            <rect key={`t${i}`} x={52 + i * 7} y="32" width="6" height="10" fill={c} stroke="#0F172A" strokeWidth="0.4" />
+          ))}
+          {['#D95B1E', '#EB8C1E', '#F4D01E', '#9E941A'].map((c, i) => (
+            <rect key={`b${i}`} x={52 + i * 7} y="46" width="6" height="10" fill={c} stroke="#0F172A" strokeWidth="0.4" />
+          ))}
+          <text x="65" y="67" fill="#475569" fontSize="6" fontWeight="bold" textAnchor="middle">
+            pH 1–14
+          </text>
+        </g>
+      )}
+
+      {archetype === 'ph-paper-strip' && (
+        <g>
+          {/* Mẩu giấy pH rời: dải vàng, đầu nhúng đổi màu đỏ cam (pH ≈ 1) */}
+          <rect x="16" y="40" width="64" height="14" rx="2" fill="#FACC15" stroke="#D9A406" strokeWidth="1.4" />
+          <rect x="16" y="40" width="18" height="14" rx="2" fill="#D9531E" stroke="#B45309" strokeWidth="1" />
+          <text x="48" y="66" fill="#475569" fontSize="6.5" fontWeight="bold" textAnchor="middle">
+            pH ≈ 1
+          </text>
+        </g>
+      )}
+
       {archetype === 'moment-hooked-weight-box' && (
         <g>
           {/* Open tilted hardwood lid with acrylic window */}

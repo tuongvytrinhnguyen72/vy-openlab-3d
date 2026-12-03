@@ -67,6 +67,11 @@ import {
   buildPhotogateModel,
 } from './Photogate3D';
 import {
+  applyPhPaperBookletState,
+  buildPhPaperBookletModel,
+  buildPhPaperStripModel,
+} from './PhPaper3D';
+import {
   buildOpticalBeamLampModel,
   syncOpticalBeamLampFromInstanceState,
 } from './OpticalBeamLamp3D';
@@ -4096,6 +4101,20 @@ export function buildProceduralEquipmentGroup(
       break;
     }
 
+    // Giấy chỉ thị pH vạn năng (pH 1–14): tập bìa gập đôi có bản lề giữa
+    // (bấm đóng/mở) + mẩu giấy rời để nhúng vào dung dịch / nhỏ giọt.
+    case 'ph-paper-booklet': {
+      addContactShadow(root, 0.07, 0.025);
+      root.add(buildPhPaperBookletModel());
+      break;
+    }
+
+    case 'ph-paper-strip': {
+      addContactShadow(root, 0.025, 0.004);
+      root.add(buildPhPaperStripModel());
+      break;
+    }
+
     case 'ac-power-strip-220v': {
       root.add(buildAcPowerStrip220vModel(isSoftwareGl));
       break;
@@ -4953,6 +4972,12 @@ export function applyInstanceStateToObject3D(
     if (innerGroup) {
       syncLabSupportToolFromInstanceState(innerGroup, instance);
     }
+  }
+
+  // 27. Giấy chỉ thị pH vạn năng — đồng bộ số mẩu giấy còn lại trong tập
+  // và khung khoanh sáng ô pH đúng khi so màu.
+  if (arch === 'ph-paper-booklet') {
+    applyPhPaperBookletState(instanceRoot, instance);
   }
 
   // 27. Bộ 6 lọ hóa chất thí nghiệm (Zn, S, CaCO3, CuSO4, Br2, HCl) & Muỗng lấy hóa chất Inox & Ống hút nhỏ giọt

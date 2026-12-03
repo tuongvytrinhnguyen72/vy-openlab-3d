@@ -41,6 +41,7 @@ import {
   resolveLiquidReaction,
   resolveTubeReaction,
 } from '../../three-runtime/hoachat/reactionSimulator';
+import { pourEquivalents } from '../../three-runtime/phPaper/phPaperEngine';
 import { ReactionResultCard } from './ReactionResultCard';
 
 export type InspectorTabId =
@@ -247,6 +248,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       sample.liquidMl,
       sample.heated,
     ).reaction;
+    // Số mol đương lượng của mẫu (để đo pH): từ dung dịch + NaOH rắn
+    // (25 mmol OH⁻ / g) nếu mẫu có viên NaOH.
+    const sampleEq = pourEquivalents(
+      sample.liquid === 'none' ? 'water' : sample.liquid,
+      sample.liquidMl,
+    );
     onUpdateInstanceState(sampleTargetVessel.instanceId, {
       vesselSolidType: sample.solid,
       vesselSolidMassG: sample.solidMassG,
@@ -261,6 +268,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       vesselPrecipitate: 'none',
       liquidReaction: 'none',
       vesselHeating: sample.heated,
+      phAcidMmol: Number(sampleEq.acid.toFixed(3)),
+      phBaseMmol: Number(
+        (
+          sampleEq.base + (sample.solid === 'naoh' ? 25 * sample.solidMassG : 0)
+        ).toFixed(3),
+      ),
+      phCuMmol: Number(sampleEq.cu.toFixed(3)),
+      phBr2Mmol: Number(sampleEq.br2.toFixed(3)),
     });
   };
 
@@ -1416,6 +1431,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         vesselPrecipitate: 'none',
                         liquidReaction: 'none',
                         vesselHeating: false,
+                        // Rửa sạch bình → xóa luôn số mol đã theo dõi (pH
+                        // về nước cất).
+                        phAcidMmol: 0,
+                        phBaseMmol: 0,
+                        phCuMmol: 0,
+                        phBr2Mmol: 0,
                       });
                     const runSample = (sample: (typeof SAMPLE_EXPERIMENTS)[number]) => {
                       const rx = resolveTubeReaction(
@@ -1425,6 +1446,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         sample.liquidMl,
                         sample.heated,
                       ).reaction;
+                      // Số mol đương lượng của mẫu (để đo pH): từ dung dịch
+                      // + NaOH rắn (25 mmol OH⁻ / g) nếu mẫu có viên NaOH.
+                      const sampleEq = pourEquivalents(
+                        sample.liquid === 'none' ? 'water' : sample.liquid,
+                        sample.liquidMl,
+                      );
                       onUpdateInstanceState(selectedInstance.instanceId, {
                         vesselSolidType: sample.solid,
                         vesselSolidMassG: sample.solidMassG,
@@ -1440,6 +1467,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         vesselPrecipitate: 'none',
                         liquidReaction: 'none',
                         vesselHeating: sample.heated,
+                        phAcidMmol: Number(sampleEq.acid.toFixed(3)),
+                        phBaseMmol: Number(
+                          (
+                            sampleEq.base +
+                            (sample.solid === 'naoh' ? 25 * sample.solidMassG : 0)
+                          ).toFixed(3),
+                        ),
+                        phCuMmol: Number(sampleEq.cu.toFixed(3)),
+                        phBr2Mmol: Number(sampleEq.br2.toFixed(3)),
                       });
                     };
                     const dropFromPipette = () => {
@@ -1458,11 +1494,26 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         newMl,
                         heating,
                       ).reaction;
+                      // Cộng số mol đương lượng vừa nhỏ từ pipette vào bình
+                      // (để đo pH sau này).
+                      const pipetteEq = pourEquivalents(pipetteSub, pipetteMl);
                       onUpdateInstanceState(selectedInstance.instanceId, {
                         liquidLevelMl: newMl,
                         baseLiquidLevelMl: newMl,
                         liquidSubstance: pipetteSub,
                         vesselGasReaction: rx,
+                        phAcidMmol: Number(
+                          ((st.phAcidMmol ?? 0) + pipetteEq.acid).toFixed(3),
+                        ),
+                        phBaseMmol: Number(
+                          ((st.phBaseMmol ?? 0) + pipetteEq.base).toFixed(3),
+                        ),
+                        phCuMmol: Number(
+                          ((st.phCuMmol ?? 0) + pipetteEq.cu).toFixed(3),
+                        ),
+                        phBr2Mmol: Number(
+                          ((st.phBr2Mmol ?? 0) + pipetteEq.br2).toFixed(3),
+                        ),
                         reactionProgress:
                           rx !== 'none' && st.vesselGasReaction !== rx
                             ? 0

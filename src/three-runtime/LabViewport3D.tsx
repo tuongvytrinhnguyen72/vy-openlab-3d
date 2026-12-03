@@ -202,6 +202,14 @@ import {
 import { blockerWidthForArchetype } from './photogate/photogateEngine';
 import { PhotogateControls } from '../components/viewport/PhotogateControls';
 import {
+  PH_PAPER_STRIP_COUNT,
+  phChartCellLocalPosition,
+  stepPhPaperBookletAnimation,
+  stepPhPaperStripAnimation,
+} from './PhPaper3D';
+import { measurePipetteLiquid, pourEquivalents } from './phPaper/phPaperEngine';
+import { PhPaperControls } from '../components/viewport/PhPaperControls';
+import {
   computeOpticalLampKnobDragOffset,
   dragOpticalLampKnobAtWorldPoint,
   getOpticalBeamLampRuntime,
@@ -584,7 +592,9 @@ export type PhysicalDockTargetSlot =
   | 'dyn-stand-slot-1'
   | 'dyn-stand-slot-2'
   | 'spoon-scoop'
-  | 'spoon-drop';
+  | 'spoon-drop'
+  | 'ph-strip-dip'
+  | 'ph-strip-drop';
 
 export type QuickLabActionType =
   | 'tare-balance'
@@ -1696,6 +1706,9 @@ interface LabViewport3DProps {
   showDetailedGuides?: boolean;
   onToggleDetailedGuides?: () => void;
   onOpenAssetDetailModal?: (asset: AssetDefinition, editMode?: boolean) => void;
+  /** Giấy chỉ thị pH vạn năng: xé 1 mẩu giấy từ tập giấy (App tạo instance
+      mẩu giấy rời cạnh tập giấy và trừ số giấy còn lại trong tập). */
+  onPhPaperTearStrip?: (bookletInstanceId: string) => void;
   onAddAssetToTable?: (assetId: string) => void;
   onOpenGlobalEquipmentLibrary?: () => void;
   trashedCount?: number;
@@ -4400,6 +4413,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   showDetailedGuides,
   onToggleDetailedGuides,
   onOpenAssetDetailModal,
+  onPhPaperTearStrip,
   onAddAssetToTable,
   onOpenGlobalEquipmentLibrary,
   trashedCount = 0,
@@ -5372,6 +5386,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   };
   const onQuickLabActionRef = useRef(onQuickLabAction);
   onQuickLabActionRef.current = onQuickLabAction;
+  const onPhPaperTearStripRef = useRef(onPhPaperTearStrip);
+  onPhPaperTearStripRef.current = onPhPaperTearStrip;
   const onUpdateInstanceStateRef = useRef(onUpdateInstanceState);
   onUpdateInstanceStateRef.current = onUpdateInstanceState;
   const onRealtimeTiltPourRef = useRef(onRealtimeTiltPour);
@@ -10453,6 +10469,26 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
           }
 
+          // Giấy chỉ thị pH vạn năng: bản lề đóng/mở tập giấy mượt + loang
+          // màu đầu mẩu giấy trong 0,8 giây sau khi đo (Br₂ nhạt dần sau đó).
+          for (const inst of instancesRef.current) {
+            if (!inst.visible) continue;
+            const asset = assetsMapRef.current.get(inst.assetId);
+            const arch = asset?.geometry.proceduralArchetype;
+            const obj = instanceObjectsRef.current.get(inst.instanceId);
+            if (!obj || !arch) continue;
+            if (arch === 'ph-paper-booklet') {
+              if (stepPhPaperBookletAnimation(obj, inst, dt)) {
+                needsMoreFrames = true;
+              }
+            }
+            if (arch === 'ph-paper-strip') {
+              if (stepPhPaperStripAnimation(obj, inst, nowChemSec)) {
+                needsMoreFrames = true;
+              }
+            }
+          }
+
           // Smooth 60FPS kinematics for Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
           for (const inst of instancesRef.current) {
             if (!inst.visible) continue;
@@ -12515,6 +12551,55 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
         }
 
+        // Giấy chỉ thị pH vạn năng — Cách 1: kéo mẩu giấy tươi nhúng nhẹ
+        // vào bình/ống nghiệm đang có dung dịch để đo pH.
+        if (
+          draggedArch === 'ph-paper-strip' &&
+          draggedInst.instanceState.phStripState !== 'measured' &&
+          otherIsReceivingVessel &&
+          otherCurMl > 0.5 &&
+          effectivePourDist < 0.175
+        ) {
+          const dstH = otherAsset.geometry.boundingBoxM.height ?? 0.09;
+          return {
+            pos: [ox, Number((dstH + 0.012).toFixed(3)), oz],
+            targetInstanceId: other.instanceId,
+            slot: 'ph-strip-dip',
+            hint: `🧪 Nhúng đầu mẩu giấy pH vào ${otherAsset.name.vi} — Thả chuột để đo pH của dung dịch (màu loang trong 0,8 giây)`,
+            snapRingPos: [ox, Number((dstH + 0.002).toFixed(3)), oz],
+          };
+        }
+
+        // Giấy chỉ thị pH vạn năng — Cách 2: kéo pipette đã hút dung dịch
+        // tới mẩu giấy tươi để nhỏ 1 giọt lên giữa dải giấy.
+        if (
+          draggedArch === 'glass-dropper-pipette' &&
+          (draggedInst.instanceState.liquidLevelMl ?? 0) > 0.5 &&
+          arch === 'ph-paper-strip' &&
+          other.instanceState.phStripState !== 'measured' &&
+          effectivePourDist < 0.175
+        ) {
+          const subLabel =
+            draggedInst.instanceState.liquidSubstance === 'hcl'
+              ? 'HCl 1 M'
+              : draggedInst.instanceState.liquidSubstance === 'h2so4'
+                ? 'H₂SO₄ 1 M'
+                : draggedInst.instanceState.liquidSubstance === 'cuso4'
+                  ? 'CuSO₄ 10%'
+                  : draggedInst.instanceState.liquidSubstance === 'br2'
+                    ? 'Br₂ 1 M'
+                    : draggedInst.instanceState.liquidSubstance === 'naoh'
+                      ? 'NaOH'
+                      : 'dung dịch';
+          return {
+            pos: [ox, 0.02, oz],
+            targetInstanceId: other.instanceId,
+            slot: 'ph-strip-drop',
+            hint: `💧 Nhỏ 1 giọt ${subLabel} từ pipette lên giữa mẩu giấy pH — Thả chuột để đo pH (màu loang trong 0,8 giây)`,
+            snapRingPos: [ox, 0.004, oz],
+          };
+        }
+
         if (isPourableSourceVessel && otherIsReceivingVessel) {
           if (effectivePourDist < 0.185) {
             if (
@@ -13681,6 +13766,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         | 'knife-switch'
         | 'alcohol-burner'
         | 'chem-cap'
+        | 'ph-booklet-toggle'
+        | 'ph-strip-tear'
         | 'SLOT_1'
         | 'SLOT_2'
         | 'pascal-piston-1'
@@ -14801,6 +14888,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           | 'knife-switch'
           | 'alcohol-burner'
           | 'chem-cap'
+          | 'ph-booklet-toggle'
+          | 'ph-strip-tear'
           | 'SLOT_1'
           | 'SLOT_2'
           | 'pascal-piston-1'
@@ -14928,6 +15017,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
           if (curr.userData?.chemCapHit) {
             detectedSubAction = 'chem-cap';
+          }
+          // Giấy chỉ thị pH vạn năng: bấm bìa/trang phải để đóng/mở tập,
+          // bấm xấp giấy vàng để xé 1 mẩu giấy.
+          if (curr.userData?.phBookletToggle) {
+            detectedSubAction = 'ph-booklet-toggle';
+          }
+          if (curr.userData?.phStripTear) {
+            detectedSubAction = 'ph-strip-tear';
           }
           if (
             curr.userData?.isPascalWeightItem &&
@@ -20169,6 +20266,38 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               nextOpen && hSpec.openWarning ? 'warning' : 'info',
             );
           }
+        } else if (tappedInst && tappedGrab.hitSubAction === 'ph-booklet-toggle') {
+          // Giấy chỉ thị pH vạn năng: bấm bìa/trang phải để đóng/mở tập giấy.
+          const nextOpen = !Boolean(tappedInst.instanceState.phPaperOpen);
+          onUpdateInstanceStateRef.current?.(tappedInst.instanceId, {
+            phPaperOpen: nextOpen,
+            // Gấp lại thì bỏ khoanh sáng so màu.
+            ...(nextOpen ? {} : { phMatchHighlight: false }),
+          });
+          labSoundEngine.play('ui-toggle', 0.85);
+          onNotifyRef.current(
+            nextOpen
+              ? '📖 Đã mở tập Giấy chỉ thị pH vạn năng — bấm vào xấp giấy vàng bên trái (hoặc nút "Lấy 1 mẩu giấy pH") để xé 1 mẩu giấy.'
+              : '📕 Đã gấp lại tập Giấy chỉ thị pH vạn năng.',
+            'info',
+          );
+        } else if (tappedInst && tappedGrab.hitSubAction === 'ph-strip-tear') {
+          // Giấy chỉ thị pH vạn năng: bấm xấp giấy vàng để xé 1 mẩu giấy.
+          const stripsLeft = tappedInst.instanceState.phStripsLeft ?? PH_PAPER_STRIP_COUNT;
+          if (stripsLeft <= 0) {
+            onNotifyRef.current(
+              '⚠️ Tập giấy đã hết mẩu giấy — lấy tập giấy mới từ tủ thiết bị (OL3D-EQP-PHP-0001).',
+              'warning',
+            );
+          } else if (!tappedInst.instanceState.phPaperOpen) {
+            onNotifyRef.current(
+              '📖 Tập giấy đang gấp — bấm vào bìa để mở tập giấy trước rồi mới xé được giấy.',
+              'info',
+            );
+          } else {
+            labSoundEngine.play('dock-hover-snap', 0.9);
+            onPhPaperTearStripRef.current?.(tappedInst.instanceId);
+          }
         } else if (tappedInst && tappedGrab.hitSubAction === 'alcohol-burner') {
           const nextLit = !tappedInst.instanceState.isHeating;
           onUpdateInstanceStateRef.current?.(tappedInst.instanceId, {
@@ -21187,11 +21316,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           : 0.016
                         : dock.slot === 'dynamometer-hook'
                           ? dock.pos[1]
-                          : dock.slot === 'caliper-jaws'
-                            ? 0.008
-                            : dock.slot === 'side-shelf'
-                              ? dock.pos[1]
-                              : 0;
+                          : dock.slot === 'ph-strip-dip' ||
+                              dock.slot === 'ph-strip-drop'
+                            ? dock.pos[1]
+                            : dock.slot === 'caliper-jaws'
+                              ? 0.008
+                              : dock.slot === 'side-shelf'
+                                ? dock.pos[1]
+                                : 0;
         const finalPos: [number, number, number] = [
           Number(settleX.toFixed(4)),
           Number(finalY.toFixed(4)),
@@ -22652,6 +22784,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       sample.liquidMl,
       sample.heated,
     ).reaction;
+    // Số mol đương lượng của mẫu (để đo pH): từ dung dịch + NaOH rắn
+    // (25 mmol OH⁻ / g) nếu mẫu có viên NaOH.
+    const sampleEq = pourEquivalents(
+      sample.liquid === 'none' ? 'water' : sample.liquid,
+      sample.liquidMl,
+    );
     onUpdateInstanceState(sampleTargetVessel.instanceId, {
       vesselSolidType: sample.solid,
       vesselSolidMassG: sample.solidMassG,
@@ -22666,6 +22804,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       vesselPrecipitate: 'none',
       liquidReaction: 'none',
       vesselHeating: sample.heated,
+      phAcidMmol: Number(sampleEq.acid.toFixed(3)),
+      phBaseMmol: Number(
+        (
+          sampleEq.base + (sample.solid === 'naoh' ? 25 * sample.solidMassG : 0)
+        ).toFixed(3),
+      ),
+      phCuMmol: Number(sampleEq.cu.toFixed(3)),
+      phBr2Mmol: Number(sampleEq.br2.toFixed(3)),
     });
     const vesselName =
       sampleTargetVessel.customLabel ||
@@ -28253,6 +28399,202 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                               requestRenderRef.current();
                             }
                           }}
+                        />
+                      );
+                    })()}
+
+                  {/* Giấy chỉ thị pH vạn năng — bảng điều khiển tập giấy / mẩu giấy. */}
+                  {(activeAsset.geometry.proceduralArchetype ===
+                    'ph-paper-booklet' ||
+                    activeAsset.geometry.proceduralArchetype ===
+                      'ph-paper-strip') &&
+                    (() => {
+                      const isBooklet =
+                        activeAsset.geometry.proceduralArchetype ===
+                        'ph-paper-booklet';
+                      const bookletInstance = isBooklet
+                        ? activeInstance
+                        : (instances.find(
+                            (i) =>
+                              i.instanceId ===
+                              activeInstance.instanceState
+                                .phSourceBookletId,
+                          ) ??
+                          instances.find((i) => {
+                            const a = assetsMap.get(i.assetId);
+                            return (
+                              a?.geometry.proceduralArchetype ===
+                              'ph-paper-booklet'
+                            );
+                          }) ??
+                          null);
+                      const filledPipette = instances.find((i) => {
+                        const a = assetsMap.get(i.assetId);
+                        return (
+                          a?.geometry.proceduralArchetype ===
+                            'glass-dropper-pipette' &&
+                          (i.instanceState.liquidLevelMl ?? 0) > 0.5
+                        );
+                      });
+                      const pipetteLiquidLabel = filledPipette
+                        ? filledPipette.instanceState.liquidSubstance ===
+                          'hcl'
+                          ? 'HCl 1 M'
+                          : filledPipette.instanceState.liquidSubstance ===
+                              'h2so4'
+                            ? 'H₂SO₄ 1 M'
+                            : filledPipette.instanceState.liquidSubstance ===
+                                'cuso4'
+                              ? 'CuSO₄ 10%'
+                              : filledPipette.instanceState
+                                    .liquidSubstance === 'br2'
+                                ? 'Br₂ 1 M'
+                                : filledPipette.instanceState
+                                      .liquidSubstance === 'naoh'
+                                  ? 'NaOH'
+                                  : filledPipette.instanceState
+                                        .liquidSubstance === 'agno3'
+                                    ? 'AgNO₃ 0,1 M'
+                                    : 'dung dịch'
+                        : null;
+                      return (
+                        <PhPaperControls
+                          instance={activeInstance}
+                          isBooklet={isBooklet}
+                          bookletInstance={bookletInstance}
+                          onToggleOpen={() => {
+                            const nextOpen =
+                              !activeInstance.instanceState.phPaperOpen;
+                            onUpdateInstanceStateRef.current?.(
+                              activeInstance.instanceId,
+                              {
+                                phPaperOpen: nextOpen,
+                                ...(nextOpen
+                                  ? {}
+                                  : { phMatchHighlight: false }),
+                              },
+                            );
+                            labSoundEngine.play('ui-toggle', 0.85);
+                            onNotify(
+                              nextOpen
+                                ? '📖 Đã mở tập Giấy chỉ thị pH vạn năng.'
+                                : '📕 Đã gấp lại tập Giấy chỉ thị pH vạn năng.',
+                              'info',
+                            );
+                            requestRenderRef.current();
+                          }}
+                          onTearStrip={() => {
+                            const stripsLeft =
+                              activeInstance.instanceState.phStripsLeft ??
+                              PH_PAPER_STRIP_COUNT;
+                            if (stripsLeft <= 0) {
+                              onNotify(
+                                '⚠️ Tập giấy đã hết mẩu giấy — lấy tập giấy mới từ tủ thiết bị.',
+                                'warning',
+                              );
+                              return;
+                            }
+                            if (!activeInstance.instanceState.phPaperOpen) {
+                              onNotify(
+                                '📖 Tập giấy đang gấp — bấm "Mở tập giấy ra" trước rồi mới xé được giấy.',
+                                'info',
+                              );
+                              return;
+                            }
+                            labSoundEngine.play('dock-hover-snap', 0.9);
+                            onPhPaperTearStripRef.current?.(
+                              activeInstance.instanceId,
+                            );
+                          }}
+                          onDropFromPipette={() => {
+                            // Cách 2: nhỏ 1 giọt dung dịch từ pipette lên
+                            // giữa mẩu giấy — pH tính từ dung dịch trong
+                            // pipette (dung dịch tinh khiết).
+                            if (!filledPipette) return;
+                            const sub =
+                              filledPipette.instanceState.liquidSubstance ??
+                              'water';
+                            const ml =
+                              filledPipette.instanceState.liquidLevelMl ?? 0;
+                            const m = measurePipetteLiquid(sub, ml);
+                            const nowSec = performance.now() * 0.001;
+                            onUpdateInstanceStateRef.current?.(
+                              activeInstance.instanceId,
+                              {
+                                phStripState: 'measured',
+                                phMeasuredPh: m.ph,
+                                phMeasuredColorHex: m.colorHex,
+                                phMeasuredAtSec: nowSec,
+                                phBleaching: m.bleaching,
+                                phMeasuredSourceLabel: `Nhỏ 1 giọt ${m.sourceLabelVi} từ pipette`,
+                                phMeasuredExplanation: m.explanation,
+                              },
+                            );
+                            onUpdateInstanceStateRef.current?.(
+                              filledPipette.instanceId,
+                              {
+                                liquidLevelMl: Math.max(0, ml - 1),
+                              },
+                            );
+                            labSoundEngine.play('dock-hover-snap', 0.9);
+                            onNotify(
+                              `💧 Đã nhỏ 1 giọt ${m.sourceLabelVi} lên mẩu giấy pH — ${m.phLabel} (${m.envLabelVi}).`,
+                              'success',
+                            );
+                            requestRenderRef.current();
+                          }}
+                          onColorMatch={() => {
+                            // So màu: mở tập giấy, khoanh sáng ô pH đúng,
+                            // đưa mẩu giấy tới sát ô đó trên bảng chuẩn.
+                            if (!bookletInstance) return;
+                            const ph =
+                              activeInstance.instanceState.phMeasuredPh;
+                            if (typeof ph !== 'number') return;
+                            const cell = Math.max(
+                              1,
+                              Math.min(14, Math.round(ph)),
+                            );
+                            onUpdateInstanceStateRef.current?.(
+                              bookletInstance.instanceId,
+                              {
+                                phPaperOpen: true,
+                                phMatchCell: cell,
+                                phMatchHighlight: true,
+                              },
+                            );
+                            const cellPos = phChartCellLocalPosition(cell);
+                            const bx =
+                              bookletInstance.transform.positionM[0];
+                            const bz =
+                              bookletInstance.transform.positionM[2];
+                            const rotY =
+                              bookletInstance.transform.rotationRad[1] ?? 0;
+                            const cos = Math.cos(rotY);
+                            const sin = Math.sin(rotY);
+                            // Đặt mẩu giấy ngay dưới ô màu (về phía mép
+                            // trước của tập giấy, lệch +Z cục bộ 0,012 m).
+                            const lx = cellPos.x;
+                            const lz = cellPos.z + 0.012;
+                            const wx = bx + lx * cos + lz * sin;
+                            const wz = bz - lx * sin + lz * cos;
+                            onUpdateTransformRef.current(
+                              activeInstance.instanceId,
+                              [
+                                Number(wx.toFixed(4)),
+                                0.005,
+                                Number(wz.toFixed(4)),
+                              ],
+                              [0, Number(rotY.toFixed(3)), 0],
+                            );
+                            labSoundEngine.play('ui-toggle', 0.85);
+                            onNotify(
+                              `🎯 Mẩu giấy pH ≈ ${ph} đã đặt sát ô pH ${cell} trên bảng chuẩn — màu giấy khớp ô số ${cell}.`,
+                              'success',
+                            );
+                            requestRenderRef.current();
+                          }}
+                          canDropFromPipette={Boolean(filledPipette)}
+                          pipetteLiquidLabel={pipetteLiquidLabel}
                         />
                       );
                     })()}

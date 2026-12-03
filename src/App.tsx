@@ -73,6 +73,11 @@ import {
   type TubeSolidId,
 } from './three-runtime/hoachat/reactionSimulator';
 import {
+  measureSolutionPh,
+  pourEquivalents,
+} from './three-runtime/phPaper/phPaperEngine';
+import { PH_PAPER_STRIP_COUNT } from './three-runtime/PhPaper3D';
+import {
   ASSUMED_DEFAULTS as MOMENLUC_ASSUMED_DEFAULTS,
   DEFAULT_VISUAL_LAYERS as MOMENLUC_DEFAULT_VISUAL_LAYERS,
   createInitialMomentWeights,
@@ -1541,6 +1546,25 @@ export default function App() {
                     momentWeights: createInitialMomentWeights(),
                   }
                 : {}),
+              // Giấy chỉ thị pH vạn năng: tập giấy ban đầu gấp lại, còn đủ
+              // 6 mẩu giấy; mẩu giấy rời ban đầu chưa đo.
+              ...(arch === 'ph-paper-booklet'
+                ? {
+                    phPaperOpen: false,
+                    phStripsLeft: PH_PAPER_STRIP_COUNT,
+                    phMatchCell: null,
+                    phMatchHighlight: false,
+                  }
+                : {}),
+              ...(arch === 'ph-paper-strip'
+                ? {
+                    phStripState: 'fresh' as const,
+                    phMeasuredPh: null,
+                    phMeasuredColorHex: null,
+                    phBleaching: false,
+                    phSourceBookletId: null,
+                  }
+                : {}),
               ammeterNeedleAngleRad: 0.52,
               voltmeterReadingV: 0,
               voltmeterRangeMaxV: 6.0,
@@ -1613,6 +1637,71 @@ export default function App() {
       );
     },
     [assetsMap, notify],
+  );
+
+  // Giấy chỉ thị pH vạn năng: xé 1 mẩu giấy từ tập giấy — tạo instance
+  // mẩu giấy rời cạnh tập giấy và trừ số giấy còn lại trong tập.
+  const handlePhPaperTearStrip = useCallback(
+    (bookletInstanceId: string) => {
+      const booklet = scene.instances.find(
+        (i) => i.instanceId === bookletInstanceId,
+      );
+      if (!booklet) return;
+      const stripsLeft =
+        booklet.instanceState.phStripsLeft ?? PH_PAPER_STRIP_COUNT;
+      if (stripsLeft <= 0) {
+        notify(
+          '⚠️ Tập giấy đã hết mẩu giấy — lấy tập giấy mới từ tủ thiết bị.',
+          'warning',
+        );
+        return;
+      }
+      if (!booklet.instanceState.phPaperOpen) {
+        notify(
+          '📖 Tập giấy đang gấp — bấm vào bìa để mở tập giấy trước rồi mới xé được giấy.',
+          'info',
+        );
+        return;
+      }
+      const [bx, , bz] = booklet.transform.positionM;
+      handleAddAssetToScene(
+        'OL3D-EQP-PHP-0002',
+        [
+          Number(Math.max(-1.65, Math.min(1.65, bx + 0.1)).toFixed(3)),
+          0,
+          Number(Math.max(-0.675, Math.min(0.675, bz + 0.02)).toFixed(3)),
+        ],
+        undefined,
+        {
+          phStripState: 'fresh',
+          phMeasuredPh: null,
+          phMeasuredColorHex: null,
+          phBleaching: false,
+          phSourceBookletId: bookletInstanceId,
+        },
+      );
+      // Trừ số giấy còn lại trong tập (dùng setScene trực tiếp để tránh
+      // phụ thuộc vào handleUpdateInstanceState định nghĩa sau).
+      setScene((prev) => ({
+        ...prev,
+        instances: prev.instances.map((inst) =>
+          inst.instanceId === bookletInstanceId
+            ? {
+                ...inst,
+                instanceState: {
+                  ...inst.instanceState,
+                  phStripsLeft: stripsLeft - 1,
+                },
+              }
+            : inst,
+        ),
+      }));
+      notify(
+        `✂️ Đã xé 1 mẩu giấy pH (còn ${stripsLeft - 1}/${PH_PAPER_STRIP_COUNT} mẩu trong tập) — kéo mẩu giấy nhúng vào ống nghiệm có dung dịch để đo pH.`,
+        'success',
+      );
+    },
+    [scene.instances, handleAddAssetToScene, notify],
   );
 
   // Batch Add Multiple Selected Assets
@@ -2596,6 +2685,15 @@ export default function App() {
           if (!inst.visible || rx === 'none') {
             tubeReactionStartMassRef.current.delete(inst.instanceId);
             notifiedTubeCompleteRef.current.delete(inst.instanceId);
+            if (inst.instanceState.vesselReactionStartMassG !== undefined) {
+              return {
+                ...inst,
+                instanceState: {
+                  ...inst.instanceState,
+                  vesselReactionStartMassG: undefined,
+                },
+              };
+            }
             return inst;
           }
           const spec = TUBE_REACTIONS[rx];
@@ -2631,6 +2729,14 @@ export default function App() {
               ...inst.instanceState,
               reactionProgress: nextProg,
               vesselSolidMassG: nextMass,
+              // Lưu khối lượng rắn lúc phản ứng bắt đầu (để đo pH tính
+              // lượng acid đã bị Zn/CaCO₃ tiêu thụ, kể cả khi phản ứng xong).
+              ...(cur <= 0.001
+                ? {
+                    vesselReactionStartMassG:
+                      inst.instanceState.vesselSolidMassG ?? 0,
+                  }
+                : {}),
               ...(nextProg >= 1 ? { vesselHeating: false } : {}),
             },
           };
@@ -3011,6 +3117,57 @@ export default function App() {
             })()
           : null;
 
+      // Giấy chỉ thị pH vạn năng — Cách 1: nhúng mẩu giấy vào dung dịch
+      // trong bình/ống nghiệm. pH tính từ THÀNH PHẦN THẬT của dung dịch
+      // (số mol đã theo dõi khi rót/múc + lượng acid đã bị Zn/CaCO₃ tiêu
+      // thụ theo tiến trình phản ứng), KHÔNG hard-code theo lọ.
+      const phDipMeasurement =
+        slot === 'ph-strip-dip' &&
+        draggedArch === 'ph-paper-strip' &&
+        targetInst &&
+        (targetInst.instanceState.baseLiquidLevelMl ??
+          targetInst.instanceState.liquidLevelMl ??
+          0) > 0.5
+          ? (() => {
+              const v = targetInst.instanceState;
+              const prog = v.reactionProgress ?? 0;
+              const curMass = v.vesselSolidMassG ?? 0;
+              const startMass =
+                v.vesselReactionStartMassG ??
+                tubeReactionStartMassRef.current.get(targetInst.instanceId) ??
+                (prog > 0 && prog < 1 ? curMass / (1 - prog) : curMass);
+              return measureSolutionPh({
+                liquid: v.liquidSubstance ?? 'water',
+                liquidMl: v.baseLiquidLevelMl ?? v.liquidLevelMl ?? 0,
+                acidMmol: v.phAcidMmol,
+                baseMmol: v.phBaseMmol,
+                cuMmol: v.phCuMmol,
+                br2Mmol: v.phBr2Mmol,
+                gasReaction: v.vesselGasReaction,
+                reactionProgress: prog,
+                solidReactedG: Math.max(0, startMass - curMass),
+                solidType: v.vesselSolidType,
+                liquidReaction: v.liquidReaction,
+              });
+            })()
+          : null;
+      // Cách 2: nhỏ 1 giọt dung dịch từ pipette lên mẩu giấy — pH tính
+      // từ dung dịch tinh khiết trong pipette.
+      const phDropMeasurement =
+        slot === 'ph-strip-drop' &&
+        draggedArch === 'glass-dropper-pipette' &&
+        targetInst &&
+        targetArch === 'ph-paper-strip' &&
+        (draggedInst.instanceState.liquidLevelMl ?? 0) > 0.5
+          ? measureSolutionPh({
+              liquid: draggedInst.instanceState.liquidSubstance ?? 'water',
+              liquidMl: Math.max(
+                0.5,
+                draggedInst.instanceState.liquidLevelMl ?? 0,
+              ),
+            })
+          : null;
+
       const draftInstances = scene.instances.map((inst) => {
         // Case A: Dispenser-Outlet Docking (giữ Bình cấp nước đứng yên, đặt dụng cụ hứng đúng dưới vòi và đẩy nhẹ bình cũ nếu trùng vị trí)
         if (
@@ -3121,7 +3278,9 @@ export default function App() {
           const nextLiquidMl =
             slot === 'pour-liquid'
               ? Math.max(0, curBaseMl - pourAmountMl)
-              : inst.instanceState.liquidLevelMl;
+              : slot === 'ph-strip-drop'
+                ? Math.max(0, (inst.instanceState.liquidLevelMl ?? 0) - 1)
+                : inst.instanceState.liquidLevelMl;
 
           // Tính tọa độ cục bộ tương đối so với vật chứa cha để vật thể bên trong di chuyển đồng bộ theo vật chứa
           let nextLocalOffset: [number, number, number] | null = null;
@@ -3167,7 +3326,7 @@ export default function App() {
               temperatureC: measuredTempC,
               liquidLevelMl: nextLiquidMl,
               baseLiquidLevelMl:
-                slot === 'pour-liquid'
+                slot === 'pour-liquid' || slot === 'ph-strip-drop'
                   ? nextLiquidMl
                   : inst.instanceState.baseLiquidLevelMl,
               ...(isIceTransferDock
@@ -3187,6 +3346,53 @@ export default function App() {
                 ? {
                     spoonSolidType: 'none' as const,
                     spoonSolidMassG: 0,
+                  }
+                : {}),
+              // Rót dung dịch ra khỏi bình: số mol trong bình nguồn giảm
+              // theo tỉ lệ thể tích còn lại (để đo pH sau này vẫn đúng).
+              ...(slot === 'pour-liquid' &&
+              pourAmountMl > 0 &&
+              curBaseMl > 0.5
+                ? (() => {
+                    const remainFrac = Math.max(
+                      0,
+                      (curBaseMl - pourAmountMl) / curBaseMl,
+                    );
+                    return {
+                      phAcidMmol: Number(
+                        (
+                          (inst.instanceState.phAcidMmol ?? 0) * remainFrac
+                        ).toFixed(3),
+                      ),
+                      phBaseMmol: Number(
+                        (
+                          (inst.instanceState.phBaseMmol ?? 0) * remainFrac
+                        ).toFixed(3),
+                      ),
+                      phCuMmol: Number(
+                        ((inst.instanceState.phCuMmol ?? 0) * remainFrac).toFixed(
+                          3,
+                        ),
+                      ),
+                      phBr2Mmol: Number(
+                        ((inst.instanceState.phBr2Mmol ?? 0) * remainFrac).toFixed(
+                          3,
+                        ),
+                      ),
+                    };
+                  })()
+                : {}),
+              // Mẩu giấy vừa nhúng vào dung dịch: ghi kết quả đo pH (màu
+              // loang trong 0,8 giây ở viewport).
+              ...(phDipMeasurement
+                ? {
+                    phStripState: 'measured' as const,
+                    phMeasuredPh: phDipMeasurement.ph,
+                    phMeasuredColorHex: phDipMeasurement.colorHex,
+                    phMeasuredAtSec: performance.now() * 0.001,
+                    phBleaching: phDipMeasurement.bleaching,
+                    phMeasuredSourceLabel: phDipMeasurement.sourceLabelVi,
+                    phMeasuredExplanation: phDipMeasurement.explanation,
                   }
                 : {}),
               // If pouring liquid, transferring ice, spoon transfer, docking weight to Pascal press, or placing on side-shelf/bench, keep it unattached
@@ -3379,6 +3585,18 @@ export default function App() {
               vesselSecondSolidType: nextSecondType,
               vesselSecondSolidMassG: nextSecondMass,
               vesselGasReaction: nextReaction,
+              // Viên NaOH rắn thả vào bình → cộng 25 mmol OH⁻ / g vào số
+              // mol base để đo pH (NaOH rắn hòa tan tạo dung dịch kiềm).
+              ...(spoonDropSolidType === 'naoh'
+                ? {
+                    phBaseMmol: Number(
+                      (
+                        (inst.instanceState.phBaseMmol ?? 0) +
+                        25 * spoonDropMassG
+                      ).toFixed(3),
+                    ),
+                  }
+                : {}),
               // Viên NaOH rắn vào CuSO₄ → kết tủa Cu(OH)₂ xanh lam lắng đáy.
               vesselPrecipitate:
                 nextReaction === 'naoh-cuso4'
@@ -3400,6 +3618,32 @@ export default function App() {
             draggedArch,
             draggedInst.instanceState.liquidSubstance,
           );
+          // Số mol đương lượng rót vào bình: lấy theo tỉ lệ từ số mol đã
+          // theo dõi của bình nguồn (nếu có — hỗn hợp đã trung hòa một
+          // phần), nếu không tính từ dung dịch tinh khiết của nguồn
+          // (HCl 1 mmol/mL, H₂SO₄ 2 mmol/mL, NaOH 0,1 mmol/mL,
+          // CuSO₄ 0,69 mmol/mL, Br₂ 0,21 mmol/mL).
+          const srcMoleTotal =
+            (draggedInst.instanceState.phAcidMmol ?? 0) +
+            (draggedInst.instanceState.phBaseMmol ?? 0) +
+            (draggedInst.instanceState.phCuMmol ?? 0) +
+            (draggedInst.instanceState.phBr2Mmol ?? 0);
+          const pourFrac =
+            srcMoleTotal > 0 && sourceAvailMl > 0.5
+              ? Math.min(1, pourAmountMl / sourceAvailMl)
+              : 0;
+          const pouredEq =
+            srcMoleTotal > 0
+              ? {
+                  acid:
+                    (draggedInst.instanceState.phAcidMmol ?? 0) * pourFrac,
+                  base:
+                    (draggedInst.instanceState.phBaseMmol ?? 0) * pourFrac,
+                  cu: (draggedInst.instanceState.phCuMmol ?? 0) * pourFrac,
+                  br2:
+                    (draggedInst.instanceState.phBr2Mmol ?? 0) * pourFrac,
+                }
+              : pourEquivalents(srcSub, pourAmountMl);
           const prevSubstance = inst.instanceState.liquidSubstance;
           const nextSubstance = isPouringAgNO3
             ? ('agno3' as const)
@@ -3437,6 +3681,25 @@ export default function App() {
               baseLiquidLevelMl: nextMl,
               liquidSubstance: nextSubstance,
               vesselGasReaction: nextReaction,
+              // Cộng số mol đương lượng vừa rót vào (để đo pH sau này).
+              phAcidMmol: Number(
+                ((inst.instanceState.phAcidMmol ?? 0) + pouredEq.acid).toFixed(
+                  3,
+                ),
+              ),
+              phBaseMmol: Number(
+                ((inst.instanceState.phBaseMmol ?? 0) + pouredEq.base).toFixed(
+                  3,
+                ),
+              ),
+              phCuMmol: Number(
+                ((inst.instanceState.phCuMmol ?? 0) + pouredEq.cu).toFixed(3),
+              ),
+              phBr2Mmol: Number(
+                ((inst.instanceState.phBr2Mmol ?? 0) + pouredEq.br2).toFixed(
+                  3,
+                ),
+              ),
               reactionProgress:
                 nextReaction !== 'none' &&
                 inst.instanceState.vesselGasReaction !== nextReaction
@@ -3452,6 +3715,28 @@ export default function App() {
                 : targetCurBaseMl <= 0.2
                   ? 0
                   : inst.instanceState.solutionReactionProgress,
+            },
+          };
+        }
+
+        // Giấy chỉ thị pH vạn năng — Cách 2: nhỏ 1 giọt dung dịch từ
+        // pipette lên mẩu giấy (pipette đã trừ 1 mL ở nhánh dragged).
+        if (
+          slot === 'ph-strip-drop' &&
+          inst.instanceId === targetInstanceId &&
+          phDropMeasurement
+        ) {
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              phStripState: 'measured' as const,
+              phMeasuredPh: phDropMeasurement.ph,
+              phMeasuredColorHex: phDropMeasurement.colorHex,
+              phMeasuredAtSec: performance.now() * 0.001,
+              phBleaching: phDropMeasurement.bleaching,
+              phMeasuredSourceLabel: `Nhỏ 1 giọt ${phDropMeasurement.sourceLabelVi} từ pipette`,
+              phMeasuredExplanation: phDropMeasurement.explanation,
             },
           };
         }
@@ -3742,6 +4027,24 @@ export default function App() {
             }
           }
         }
+      } else if (slot === 'ph-strip-dip' && phDipMeasurement) {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🧪 Mẩu giấy pH đã nhúng vào ${targetAsset?.name.vi} — ${phDipMeasurement.phLabel} (${phDipMeasurement.envLabelVi}). Bấm "So màu với bảng pH" để khoanh sáng ô pH đúng.`,
+          'success',
+        );
+      } else if (slot === 'ph-strip-dip') {
+        labSoundEngine.play('glass-clink', { intensity: 0.7 });
+        notify(
+          `⚠️ ${targetAsset?.name.vi ?? 'Bình'} chưa có dung dịch để đo — rót dung dịch vào bình trước rồi mới nhúng giấy.`,
+          'warning',
+        );
+      } else if (slot === 'ph-strip-drop' && phDropMeasurement) {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `💧 Đã nhỏ 1 giọt ${phDropMeasurement.sourceLabelVi} lên mẩu giấy pH — ${phDropMeasurement.phLabel} (${phDropMeasurement.envLabelVi}). Bấm "So màu với bảng pH" để khoanh sáng ô pH đúng.`,
+          'success',
+        );
       } else if (slot === 'pour-liquid') {
         if (isSourceCapLocked) {
           labSoundEngine.play('glass-clink', { intensity: 0.7 });
@@ -5424,12 +5727,36 @@ export default function App() {
 
           const draft = prev.instances.map((inst) => {
             if (inst.instanceId === sourceInstanceId) {
+              const remainFrac =
+                srcAvail > 0.5 ? Math.max(0, nextSrcMl / srcAvail) : 1;
               return {
                 ...inst,
                 instanceState: {
                   ...inst.instanceState,
                   baseLiquidLevelMl: nextSrcMl,
                   liquidLevelMl: nextSrcMl,
+                  // Số mol trong bình nguồn giảm theo tỉ lệ thể tích còn lại
+                  // (để đo pH sau này vẫn đúng).
+                  phAcidMmol: Number(
+                    ((inst.instanceState.phAcidMmol ?? 0) * remainFrac).toFixed(
+                      3,
+                    ),
+                  ),
+                  phBaseMmol: Number(
+                    ((inst.instanceState.phBaseMmol ?? 0) * remainFrac).toFixed(
+                      3,
+                    ),
+                  ),
+                  phCuMmol: Number(
+                    ((inst.instanceState.phCuMmol ?? 0) * remainFrac).toFixed(
+                      3,
+                    ),
+                  ),
+                  phBr2Mmol: Number(
+                    ((inst.instanceState.phBr2Mmol ?? 0) * remainFrac).toFixed(
+                      3,
+                    ),
+                  ),
                 },
               };
             }
@@ -5454,6 +5781,31 @@ export default function App() {
                 curSrcArch,
                 curSrc.instanceState.liquidSubstance,
               );
+              // Số mol đương lượng rót vào bình đích (theo tỉ lệ từ số mol
+              // đã theo dõi của bình nguồn, nếu không tính từ dung dịch
+              // tinh khiết của nguồn).
+              const srcMoleTotal =
+                (curSrc.instanceState.phAcidMmol ?? 0) +
+                (curSrc.instanceState.phBaseMmol ?? 0) +
+                (curSrc.instanceState.phCuMmol ?? 0) +
+                (curSrc.instanceState.phBr2Mmol ?? 0);
+              const tiltPourFrac =
+                srcMoleTotal > 0 && srcAvail > 0.5
+                  ? Math.min(1, actualDrain / srcAvail)
+                  : 0;
+              const tiltPouredEq =
+                srcMoleTotal > 0
+                  ? {
+                      acid:
+                        (curSrc.instanceState.phAcidMmol ?? 0) * tiltPourFrac,
+                      base:
+                        (curSrc.instanceState.phBaseMmol ?? 0) * tiltPourFrac,
+                      cu:
+                        (curSrc.instanceState.phCuMmol ?? 0) * tiltPourFrac,
+                      br2:
+                        (curSrc.instanceState.phBr2Mmol ?? 0) * tiltPourFrac,
+                    }
+                  : pourEquivalents(srcSub, actualDrain);
               const prevSubstance = inst.instanceState.liquidSubstance;
               const nextSubstance = isPouringAgNO3
                 ? ('agno3' as const)
@@ -5491,6 +5843,27 @@ export default function App() {
                   liquidLevelMl: nextDstBase,
                   liquidSubstance: nextSubstance,
                   vesselGasReaction: nextReaction,
+                  // Cộng số mol đương lượng vừa rót vào (để đo pH sau này).
+                  phAcidMmol: Number(
+                    (
+                      (inst.instanceState.phAcidMmol ?? 0) + tiltPouredEq.acid
+                    ).toFixed(3),
+                  ),
+                  phBaseMmol: Number(
+                    (
+                      (inst.instanceState.phBaseMmol ?? 0) + tiltPouredEq.base
+                    ).toFixed(3),
+                  ),
+                  phCuMmol: Number(
+                    (
+                      (inst.instanceState.phCuMmol ?? 0) + tiltPouredEq.cu
+                    ).toFixed(3),
+                  ),
+                  phBr2Mmol: Number(
+                    (
+                      (inst.instanceState.phBr2Mmol ?? 0) + tiltPouredEq.br2
+                    ).toFixed(3),
+                  ),
                   reactionProgress:
                     nextReaction !== 'none' &&
                     inst.instanceState.vesselGasReaction !== nextReaction
@@ -6612,6 +6985,7 @@ export default function App() {
                         handleUpdateInstanceTransform(id, pos, rot)
                       }
                       onPhysicalDockInteraction={handlePhysicalDockInteraction}
+                      onPhPaperTearStrip={handlePhPaperTearStrip}
                       onQuickLabAction={handleQuickLabAction}
                       onUpdateInstanceState={handleUpdateInstanceState}
                       onDispenseWaterVolume={handleDispenseWaterVolume}
@@ -6779,6 +7153,7 @@ export default function App() {
                 handleUpdateInstanceTransform(id, pos, rot)
               }
               onPhysicalDockInteraction={handlePhysicalDockInteraction}
+              onPhPaperTearStrip={handlePhPaperTearStrip}
               onQuickLabAction={handleQuickLabAction}
               onUpdateInstanceState={handleUpdateInstanceState}
               onDispenseWaterVolume={handleDispenseWaterVolume}

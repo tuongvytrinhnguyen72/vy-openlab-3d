@@ -5691,6 +5691,175 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
+    "assetId": "OL3D-EQP-PHP-0001",
+    "slug": "giay-chi-thi-ph-van-nang-ph-1-14-tap-giay",
+    "name": {
+      "vi": "Giấy chỉ thị pH vạn năng · pH 1–14 (tập giấy)",
+      "en": "Universal Indicator Paper · pH 1–14 (Booklet)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G10",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "paper",
+    "tags": ["ph", "giay-ph", "giay-chi-thi", "quy-tim", "chi-thi-van-nang", "acid", "base", "ph-1-14", "so-mau", "hoa-chat", "do-ph"],
+    "summary": "Tập giấy chỉ thị pH vạn năng gập đôi dài ~14 cm: bên trái là xấp giấy vàng tươi (#FACC15) giữ bằng ghim bấm bạc, chia sẵn đường răng cưa thành từng mẩu 5 × 0,8 cm; bên phải là bảng so màu chuẩn pH 1–14. Bấm vào tập giấy để mở/gấp, bấm vào xấp giấy (hoặc nút Lấy 1 mẩu giấy pH) để xé 1 mẩu rồi nhúng vào ống nghiệm hoặc nhỏ 1 giọt dung dịch lên giấy — giấy đổi màu trong 0,8 giây theo pH thực tế của dung dịch, nút So màu với bảng pH khoanh sáng ô pH đúng.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
+      "chapter": "Acid – Base – pH – Oxide – Muối",
+      "lesson": "pH và thang pH — Giấy chỉ thị vạn năng",
+      "standardFunction": "Đo pH gần đúng của dung dịch (1–14) bằng cách so màu với bảng chuẩn: HCl/H₂SO₄ 1 M → pH ≈ 1 (đỏ cam), CuSO₄ → pH ≈ 4–5 (cam vàng), nước cất hoặc dung dịch trung hòa vừa đủ → pH = 7 (vàng ô-liu), NaOH → pH ≈ 13–14 (tím đậm), nước bromine làm giấy cam nhẹ rồi tẩy nhạt dần sang trắng ngà.",
+      "usageGuidelines": "Bấm vào tập giấy để mở ra. Bấm vào xấp giấy vàng bên trái (hoặc nút Lấy 1 mẩu giấy pH) để xé 1 mẩu. Kéo mẩu giấy nhúng nhẹ vào ống nghiệm có dung dịch, hoặc đặt giấy lên mặt bàn rồi dùng pipette nhỏ 1 giọt lên giữa dải. Bấm So màu với bảng pH để khoanh sáng ô đúng.",
+      "safetyNote": "Mỗi mẩu giấy chỉ dùng đo 1 lần — đo xong giữ nguyên màu, xé mẩu mới để đo lại. Không nhúng cả tập giấy vào dung dịch."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/ph-paper-booklet@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "ph-paper-booklet",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.14, "height": 0.012, "depth": 0.05 },
+      "dimensions": {
+        "height": { "value": 12, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 140, "unit": "mm", "status": "verified" },
+        "depth": { "value": 50, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 900,
+      "materialCount": 5,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Tập giấy chỉ thị pH vạn năng (gập đôi, mở 14 cm)" },
+        { "nodeName": "left-page", "role": "body", "description": "Trang trái: gáy bìa trắng + xấp giấy vàng giữ bằng ghim bạc (bản lề giữa để đóng/mở)" },
+        { "nodeName": "chart", "role": "body", "description": "Trang phải: bảng so màu chuẩn pH 1–14 (2 hàng, đúng màu chuẩn)" },
+        { "nodeName": "highlight", "role": "body", "description": "Khung khoanh sáng ô pH đúng khi so màu" },
+        { "nodeName": "staple", "role": "handle", "description": "Ghim bấm kim loại bạc giữ xấp giấy" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Giấy chỉ thị vạn năng pH 1–14 (xấp 6 mẩu, ghim bạc)", "status": "verified" },
+      "referenceMass": { "value": 5, "unit": "g", "status": "verified" },
+      "capacity": { "value": 6, "unit": "mẩu giấy", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": true,
+      "measuredQuantity": "pH",
+      "zeroOffsetSupported": false,
+      "referenceStandard": "KHTN 8 · Thang pH 1–14 · Giấy chỉ thị vạn năng"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-PHP-0002",
+    "slug": "mau-giay-chi-thi-ph-van-nang-5x08-cm",
+    "name": {
+      "vi": "Mẩu giấy chỉ thị pH vạn năng · 5 × 0,8 cm",
+      "en": "Universal Indicator Paper Strip · 5 × 0.8 cm"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G10",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "paper",
+    "tags": ["ph", "giay-ph", "mau-giay", "chi-thi-van-nang", "acid", "base", "do-ph"],
+    "summary": "Một mẩu giấy chỉ thị pH vạn năng 5 × 0,8 cm đã xé ra từ tập giấy (màu vàng tươi khi chưa đo). Kéo mẩu giấy nhúng nhẹ đầu giấy vào ống nghiệm có dung dịch, hoặc đặt lên mặt bàn rồi dùng pipette nhỏ 1 giọt lên giữa dải — đầu giấy đổi màu trong 0,8 giây theo pH thực tế của dung dịch.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
+      "chapter": "Acid – Base – pH – Oxide – Muối",
+      "lesson": "pH và thang pH — Giấy chỉ thị vạn năng",
+      "standardFunction": "Đo pH gần đúng của dung dịch (1–14) bằng so màu: HCl/H₂SO₄ 1 M → pH ≈ 1, CuSO₄ → pH ≈ 4–5, nước cất/trung hòa vừa đủ → pH = 7, NaOH → pH ≈ 13–14, Br₂ làm giấy cam nhẹ rồi tẩy trắng ngà.",
+      "usageGuidelines": "Kéo mẩu giấy nhúng nhẹ vào ống nghiệm có dung dịch, hoặc đặt giấy lên mặt bàn rồi dùng pipette nhỏ 1 giọt lên giữa dải. Mẩu giấy đã đo giữ nguyên màu — xé mẩu mới để đo lại.",
+      "safetyNote": "Mỗi mẩu giấy chỉ dùng đo 1 lần."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/ph-paper-strip@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "ph-paper-strip",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.05, "height": 0.002, "depth": 0.008 },
+      "dimensions": {
+        "height": { "value": 2, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 50, "unit": "mm", "status": "verified" },
+        "depth": { "value": 8, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 60,
+      "materialCount": 2,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Mẩu giấy chỉ thị pH 5 × 0,8 cm" },
+        { "nodeName": "tip", "role": "body", "description": "Đầu giấy nhúng dung dịch — đổi màu theo pH đo được" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Giấy chỉ thị vạn năng pH 1–14", "status": "verified" },
+      "referenceMass": { "value": 0.2, "unit": "g", "status": "verified" },
+      "capacity": { "value": 1, "unit": "lần đo", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": true,
+      "measuredQuantity": "pH",
+      "zeroOffsetSupported": false,
+      "referenceStandard": "KHTN 8 · Thang pH 1–14 · Giấy chỉ thị vạn năng"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
     "assetId": "OL3D-EQP-PIP-0001",
     "slug": "ong-hut-nho-giot-thuy-tinh-dau-bop-cao-su",
     "name": {
