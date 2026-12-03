@@ -2613,7 +2613,7 @@ export default function App() {
             tubeReactionStartMassRef.current.get(inst.instanceId) ??
             inst.instanceState.vesselSolidMassG ??
             0;
-          const dissolving = rx === 'zn-hcl' || rx === 'zn-h2so4' || rx === 'caco3-hcl' || rx === 'caco3-h2so4' || rx === 'zn-br2';
+          const dissolving = rx === 'zn-hcl' || rx === 'zn-h2so4' || rx === 'caco3-hcl' || rx === 'caco3-h2so4' || rx === 'zn-br2' || rx === 'naoh-water' || rx === 'naoh-cuso4' || rx === 'naoh-hcl' || rx === 'naoh-h2so4' || rx === 'naoh-br2';
           const nextMass = dissolving
             ? Number((startMass * (1 - nextProg)).toFixed(2))
             : inst.instanceState.vesselSolidMassG;
@@ -2929,6 +2929,7 @@ export default function App() {
           | 'zn'
           | 's'
           | 'caco3'
+          | 'naoh'
           | 'none';
       const spoonDropMassG = isSpoonDropDock
         ? (draggedInst.instanceState.spoonSolidMassG ?? 5.0)
@@ -3178,7 +3179,7 @@ export default function App() {
                 : {}),
               ...(isSpoonScoopDock && spoonTargetSolidSpec && spoonScoopTransferG > 0
                 ? {
-                    spoonSolidType: spoonTargetSolidSpec.id as 'zn' | 's' | 'caco3',
+                    spoonSolidType: spoonTargetSolidSpec.id as 'zn' | 's' | 'caco3' | 'naoh',
                     spoonSolidMassG: Number(spoonScoopTransferG.toFixed(1)),
                   }
                 : {}),
@@ -3378,6 +3379,11 @@ export default function App() {
               vesselSecondSolidType: nextSecondType,
               vesselSecondSolidMassG: nextSecondMass,
               vesselGasReaction: nextReaction,
+              // Viên NaOH rắn vào CuSO₄ → kết tủa Cu(OH)₂ xanh lam lắng đáy.
+              vesselPrecipitate:
+                nextReaction === 'naoh-cuso4'
+                  ? 'cuoh2'
+                  : (inst.instanceState.vesselPrecipitate ?? 'none'),
               reactionProgress: nextReaction === 'none' ? 0 : 0,
             },
           };
@@ -3688,6 +3694,31 @@ export default function App() {
           } else if (rx === 'zn-s-heated') {
             notify(
               `⚗️ Phản ứng: Zn + S —(t°)→ ZnS — Hỗn hợp bùng cháy sáng chói, để lại chất rắn trắng xám ZnS!`,
+              'success',
+            );
+          } else if (rx === 'naoh-water') {
+            notify(
+              `⚗️ Phản ứng: NaOH tan trong nước — Viên NaOH tan nhanh, dung dịch trong suốt, nhiệt độ tăng mạnh lên ~40 °C!`,
+              'success',
+            );
+          } else if (rx === 'naoh-cuso4') {
+            notify(
+              `⚗️ Phản ứng: 2NaOH + CuSO₄ → Cu(OH)₂↓ + Na₂SO₄ — Kết tủa keo xanh lam Cu(OH)₂ xuất hiện ngay và lắng xuống đáy trong ${targetAsset?.name.vi}!`,
+              'success',
+            );
+          } else if (rx === 'naoh-hcl') {
+            notify(
+              `⚗️ Phản ứng: NaOH + HCl → NaCl + H₂O — Trung hòa acid, viên NaOH tan nhanh, nhiệt độ tăng lên ~38 °C!`,
+              'success',
+            );
+          } else if (rx === 'naoh-h2so4') {
+            notify(
+              `⚗️ Phản ứng: 2NaOH + H₂SO₄ → Na₂SO₄ + 2H₂O — Trung hòa acid, viên NaOH tan nhanh, nhiệt độ tăng lên ~38 °C!`,
+              'success',
+            );
+          } else if (rx === 'naoh-br2') {
+            notify(
+              `⚗️ Phản ứng: 2NaOH + Br₂ → NaBr + NaBrO + H₂O — Dung dịch bromine vàng cam nhạt dần rồi mất màu hoàn toàn!`,
               'success',
             );
           } else {

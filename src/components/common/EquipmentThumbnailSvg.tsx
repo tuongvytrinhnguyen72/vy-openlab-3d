@@ -1382,12 +1382,14 @@ export const EquipmentThumbnailSvg: React.FC<EquipmentThumbnailSvgProps> = ({
 
       {(archetype === 'chemical-bottle-zn' ||
         archetype === 'chemical-bottle-s' ||
-        archetype === 'chemical-bottle-caco3') && (() => {
+        archetype === 'chemical-bottle-caco3' ||
+        archetype === 'chemical-bottle-naoh-solid') && (() => {
         const isZn = archetype === 'chemical-bottle-zn';
         const isCa = archetype === 'chemical-bottle-caco3';
-        const capFill = isZn ? '#0F172A' : isCa ? '#1E3A8A' : '#E3DAC5';
-        const borderCol = isZn ? '#FACC15' : '#EAB308';
-        const sym = isZn ? 'Zn' : isCa ? 'CaCO₃' : 'S';
+        const isNaoh = archetype === 'chemical-bottle-naoh-solid';
+        const capFill = isZn ? '#0F172A' : isCa ? '#1E3A8A' : isNaoh ? '#111827' : '#E3DAC5';
+        const borderCol = isZn ? '#FACC15' : isNaoh ? '#D97706' : '#EAB308';
+        const sym = isZn ? 'Zn' : isCa ? 'CaCO₃' : isNaoh ? 'NaOH' : 'S';
         return (
           <g>
             <rect
@@ -1402,11 +1404,11 @@ export const EquipmentThumbnailSvg: React.FC<EquipmentThumbnailSvgProps> = ({
             />
             <rect x="35" y="16" width="26" height="12" rx="2.5" fill={capFill} stroke="#0F172A" strokeWidth="1.3" />
             <rect x="31" y="42" width="34" height="28" rx="2" fill="#F8FAFC" stroke={borderCol} strokeWidth="2.8" />
-            <text x="48" y="57" fill="#0F172A" fontSize={isCa ? '8.5' : '11.5'} fontWeight="900" textAnchor="middle">
+            <text x="48" y="57" fill="#0F172A" fontSize={isCa ? '8.5' : isNaoh ? '9' : '11.5'} fontWeight="900" textAnchor="middle">
               {sym}
             </text>
             <text x="48" y="66.5" fill="#475569" fontSize="6.2" fontWeight="bold" textAnchor="middle">
-              {isZn ? '100 g' : '250 g'}
+              {isZn ? '100 g' : isNaoh ? '500 g · AR' : '250 g'}
             </text>
           </g>
         );

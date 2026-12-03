@@ -105,7 +105,144 @@ function drawChemTextCentered(
   }
 }
 
+function drawCorrosionPictogram(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  halfDiag: number,
+): void {
+  // GHS05 — ăn mòn: hình thoi viền đỏ, bên trong 2 ống nghiệm nghiêng
+  // đang rót giọt acid xuống thanh kim loại (đơn giản hóa nhưng nhận diện được).
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - halfDiag);
+  ctx.lineTo(cx + halfDiag, cy);
+  ctx.lineTo(cx, cy + halfDiag);
+  ctx.lineTo(cx - halfDiag, cy);
+  ctx.closePath();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = '#DC2626';
+  ctx.lineJoin = 'miter';
+  ctx.stroke();
+  ctx.clip();
+
+  const ink = '#111111';
+  ctx.fillStyle = ink;
+  // Ống nghiệm trái nghiêng rót xuống.
+  ctx.save();
+  ctx.translate(cx - 26, cy - 34);
+  ctx.rotate(-0.45);
+  ctx.fillRect(-7, -22, 14, 40);
+  ctx.fillRect(-9, -26, 18, 6);
+  ctx.restore();
+  // Ống nghiệm phải nghiêng rót xuống.
+  ctx.save();
+  ctx.translate(cx + 26, cy - 34);
+  ctx.rotate(0.45);
+  ctx.fillRect(-7, -22, 14, 40);
+  ctx.fillRect(-9, -26, 18, 6);
+  ctx.restore();
+  // Giọt acid rơi.
+  ctx.beginPath();
+  ctx.arc(cx - 30, cy + 2, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx + 30, cy + 2, 5, 0, Math.PI * 2);
+  ctx.fill();
+  // Thanh kim loại bị ăn mòn ở đáy (có vết lõm trắng).
+  ctx.fillRect(cx - 44, cy + 22, 88, 12);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(cx - 30, cy + 22, 7, 6);
+  ctx.fillRect(cx + 4, cy + 22, 7, 6);
+  ctx.fillRect(cx + 24, cy + 22, 6, 5);
+  ctx.restore();
+}
+
+/**
+ * Nhãn quấn quanh thân lọ NaOH rắn 500 g (2048×512, tỉ lệ ~4:1 khớp chu vi
+ * lọ). Mặt trước (giữa texture, u = 0.5 → hướng +Z): GHS ăn mòn + tên +
+ * công thức + M.W./CAS + AR/Net. Hai mép texture gặp nhau ở mặt sau lọ:
+ * bảng "Specification (Assay ≥ 96%)" bên trái, "UN 1823 — Corrosive"
+ * bên phải. KHÔNG có watermark.
+ */
+function createNaohWrapLabelTexture(): THREE.CanvasTexture {
+  const width = 2048;
+  const height = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  const fontSans = '"Plus Jakarta Sans", "Segoe UI", Arial, sans-serif';
+  const inkBlack = '#000000';
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, width, height);
+  // Dải viền đen + vàng cam phía trên, quấn quanh thân lọ.
+  ctx.fillStyle = '#111111';
+  ctx.fillRect(0, 0, width, 34);
+  ctx.fillStyle = '#D97706';
+  ctx.fillRect(0, 34, width, 30);
+
+  // Mặt trước: GHS ăn mòn bên trái, chữ bên phải.
+  drawCorrosionPictogram(ctx, 620, 290, 92);
+  drawChemTextCentered(ctx, 'Sodium hydroxide', 1180, 158, 74, '800', fontSans, inkBlack, 800);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(800, 186);
+  ctx.lineTo(1560, 186);
+  ctx.stroke();
+  drawChemTextCentered(ctx, 'NaOH', 1180, 330, 148, '900', fontSans, inkBlack, 800);
+  drawChemTextCentered(ctx, 'M.W.: 40.00  •  CAS: 1310-73-2', 1180, 408, 50, '800', fontSans, inkBlack, 800);
+  drawChemTextCentered(ctx, 'AR (Analytical Reagent)  •  Net: 500 g', 1180, 470, 50, '800', fontSans, inkBlack, 800);
+
+  // Mặt sau — mép trái: bảng thông số.
+  ctx.strokeStyle = inkBlack;
+  ctx.lineWidth = 5;
+  ctx.strokeRect(40, 120, 432, 300);
+  ctx.fillStyle = inkBlack;
+  ctx.font = `800 44px ${fontSans}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('Specification', 256, 178);
+  ctx.strokeStyle = '#64748B';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(64, 196);
+  ctx.lineTo(448, 196);
+  ctx.stroke();
+  ctx.font = `700 40px ${fontSans}`;
+  ctx.fillText('Assay ≥ 96%', 256, 252);
+  ctx.fillText('M.W. 40.00', 256, 312);
+  ctx.fillText('CAS 1310-73-2', 256, 372);
+
+  // Mặt sau — mép phải: số UN + cảnh báo ăn mòn.
+  ctx.strokeStyle = '#DC2626';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(1576, 150, 432, 230);
+  ctx.fillStyle = inkBlack;
+  ctx.font = `900 64px ${fontSans}`;
+  ctx.fillText('UN 1823', 1792, 252);
+  ctx.fillStyle = '#DC2626';
+  ctx.font = `800 44px ${fontSans}`;
+  ctx.fillText('Corrosive', 1792, 322);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 16;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 function createChemicalLabelTexture(spec: HoachatChemicalSpec): THREE.CanvasTexture {
+  // Nhãn quấn quanh lọ NaOH rắn dùng texture riêng (2048×512).
+  if (spec.labelStyle === 'naoh-ar') {
+    return createNaohWrapLabelTexture();
+  }
   const width = 1024;
   const height = 682;
   const canvas = document.createElement('canvas');
@@ -446,6 +583,50 @@ function createJarNeckShadowLiner(
   return mesh;
 }
 
+function createNaohPelletFill(
+  innerRadius: number,
+  baseY: number,
+  moundHeight: number,
+  mat: THREE.Material,
+  pelletCount = 36,
+): THREE.Group {
+  // Gò viên NaOH trắng đục hình bán cầu, hơi bóng (hút ẩm/chảy rữa).
+  const group = new THREE.Group();
+  const rFill = innerRadius - 0.004;
+  const pts: THREE.Vector2[] = [];
+  const steps = 12;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const r = t * rFill;
+    const y = baseY + Math.pow(1 - t * t, 1.1) * moundHeight;
+    pts.push(new THREE.Vector2(r, y));
+  }
+  pts.push(new THREE.Vector2(rFill, baseY - 0.03));
+  pts.push(new THREE.Vector2(0, baseY - 0.03));
+  const mound = new THREE.Mesh(new THREE.LatheGeometry(pts, 32), mat);
+  mound.receiveShadow = true;
+  group.add(mound);
+
+  const pelletGeo = new THREE.SphereGeometry(0.016, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  const pellets = new THREE.InstancedMesh(pelletGeo, mat, pelletCount);
+  for (let i = 0; i < pelletCount; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const t = Math.sqrt(Math.random()) * 0.92;
+    const r = t * rFill;
+    const y = baseY + Math.pow(1 - t * t, 1.1) * moundHeight + 0.002;
+    _dummy.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+    _dummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
+    const s = 0.7 + Math.random() * 0.6;
+    _dummy.scale.set(s, s * 0.85, s);
+    _dummy.updateMatrix();
+    pellets.setMatrixAt(i, _dummy.matrix);
+  }
+  pellets.instanceMatrix.needsUpdate = true;
+  pellets.computeBoundingSphere();
+  group.add(pellets);
+  return group;
+}
+
 function createJarPowderFill(
   innerRadius: number,
   baseY: number,
@@ -597,8 +778,9 @@ function createCylindricalLabel(
   centerY: number,
   tex: THREE.CanvasTexture,
   renderOrder = 4,
+  thetaLength?: number,
 ): THREE.Mesh {
-  const thetaLength = Math.min(Math.PI * 1.25, (1.5 * height) / radius);
+  const theta = thetaLength ?? Math.min(Math.PI * 1.25, (1.5 * height) / radius);
   const geo = new THREE.CylinderGeometry(
     radius,
     radius,
@@ -606,8 +788,8 @@ function createCylindricalLabel(
     64,
     1,
     true,
-    -thetaLength / 2,
-    thetaLength,
+    -theta / 2,
+    theta,
   );
   const mat = new THREE.MeshStandardMaterial({
     map: tex,
@@ -619,6 +801,7 @@ function createCylindricalLabel(
     polygonOffsetUnits: -1,
   });
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'bottle_label';
   mesh.position.y = centerY;
   mesh.renderOrder = renderOrder;
   return mesh;
@@ -652,6 +835,21 @@ export function buildHoachatBottleModel(
     metalness: 0.0,
     clearcoat: 0.14,
     clearcoatRoughness: 0.4,
+  });
+  const hdpeNaohWhite = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.45,
+    metalness: 0.0,
+    clearcoat: 0.1,
+    clearcoatRoughness: 0.5,
+  });
+  const naohPelletMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.38,
+    metalness: 0.0,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.3,
+    envMapIntensity: 0.9,
   });
   const capBlackMatte = new THREE.MeshStandardMaterial({
     color: 0x0f141c,
@@ -1233,6 +1431,64 @@ export function buildHoachatBottleModel(
     capType = 'stopper';
     capGroup.position.copy(capClosedPos);
     modelRoot.add(capGroup);
+  } else if (spec.id === 'naoh') {
+    // Lọ nhựa HDPE trắng đục đựng NaOH rắn 500 g (AR): thân trụ tròn vai
+    // bo cong, cổ rộng, nắp vặn đen nhám có vành rộng + gân chống trượt,
+    // nhãn quấn quanh thân (trước: tên/công thức/M.W./CAS/AR/Net + GHS ăn
+    // mòn; sau: Specification + UN 1823). Viên NaOH trắng đục hình bán cầu.
+    const r = 0.355;
+    const pts = [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(r - 0.03, 0),
+      new THREE.Vector2(r, 0.03),
+      new THREE.Vector2(r, 0.86),
+      new THREE.Vector2(r - 0.015, 0.94),
+      new THREE.Vector2(0.28, 1.02),
+      new THREE.Vector2(0.235, 1.08),
+      new THREE.Vector2(0.235, 1.24),
+      new THREE.Vector2(0.26, 1.25),
+      new THREE.Vector2(0.26, 1.28),
+      new THREE.Vector2(0.21, 1.28),
+      new THREE.Vector2(0.205, 1.06),
+      new THREE.Vector2(0, 1.06),
+    ];
+    const bottle = new THREE.Mesh(new THREE.LatheGeometry(pts, 48), hdpeNaohWhite);
+    bottle.castShadow = true;
+    bottle.receiveShadow = true;
+    modelRoot.add(bottle);
+
+    modelRoot.add(createJarNeckShadowLiner(0.205, 1.06, 1.275));
+    const fillGrp = createNaohPelletFill(0.205, 1.0, 0.1, naohPelletMat, 36);
+    fillGrp.name = 'naoh_pellet_fill';
+    modelRoot.add(fillGrp);
+    solidFillGroup = fillGrp;
+
+    for (let t = 0; t < 2; t++) {
+      const thread = new THREE.Mesh(
+        new THREE.TorusGeometry(0.237, 0.008, 8, 32),
+        hdpeNaohWhite,
+      );
+      thread.rotation.x = Math.PI / 2;
+      thread.position.y = 1.16 + t * 0.036;
+      modelRoot.add(thread);
+    }
+
+    // Nhãn quấn quanh thân lọ (full 2π): mặt trước + mặt sau đều có nội dung.
+    modelRoot.add(createCylindricalLabel(r + 0.003, 0.58, 0.5, labelTex, 4, Math.PI * 2));
+
+    const cap = createRibbedScrewCap(0.26, 0.2, capBlackMatte, spec.id);
+    // Vành rộng dưới đáy nắp (giống ảnh mẫu).
+    const brimGeo = new THREE.CylinderGeometry(0.272, 0.272, 0.018, 36);
+    const brim = new THREE.Mesh(brimGeo, capBlackMatte);
+    brim.position.y = 0.009;
+    brim.castShadow = true;
+    cap.add(brim);
+    capGroup.add(cap);
+    capClosedPos = new THREE.Vector3(0, 1.1, 0);
+    capOpenPos = new THREE.Vector3(0.48, 0, 0.08);
+    capType = 'screw';
+    capGroup.position.copy(capClosedPos);
+    modelRoot.add(capGroup);
   }
 
   outerRoot.userData.__hoachatRuntime = {
@@ -1543,6 +1799,26 @@ export function buildChemicalSpoonModel(): THREE.Group {
   caco3Payload.visible = false;
   payloadRoot.add(caco3Payload);
 
+  // Viên NaOH trắng đục hình bán cầu, hơi bóng (múc từ lọ NaOH rắn 500 g).
+  const naohPayload = new THREE.Group();
+  naohPayload.name = 'spoon_payload_naoh';
+  const naohPelletMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.38,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.3,
+  });
+  const naohPelletGeo = new THREE.SphereGeometry(0.0022, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  for (let i = 0; i < 7; i++) {
+    const p = new THREE.Mesh(naohPelletGeo, naohPelletMat);
+    const a = (i / 7) * Math.PI * 2;
+    const rr = i === 0 ? 0 : 0.0038;
+    p.position.set(Math.cos(a) * rr * 1.2, 0.0004 + (i === 0 ? 0.0016 : 0), Math.sin(a) * rr * 0.8);
+    naohPayload.add(p);
+  }
+  naohPayload.visible = false;
+  payloadRoot.add(naohPayload);
+
   bowlGroup.add(payloadRoot);
   root.add(bowlGroup);
   return root;
@@ -1550,7 +1826,7 @@ export function buildChemicalSpoonModel(): THREE.Group {
 
 export function setSpoonPayloadVisual(
   instanceRoot: THREE.Object3D,
-  solidType: 'zn' | 's' | 'caco3' | 'none',
+  solidType: 'zn' | 's' | 'caco3' | 'naoh' | 'none',
   massG = 5,
 ): void {
   const payloadRoot = instanceRoot.getObjectByName('spoon_payload_root');
@@ -1561,16 +1837,18 @@ export function setSpoonPayloadVisual(
   const znObj = instanceRoot.getObjectByName('spoon_payload_zn');
   const sObj = instanceRoot.getObjectByName('spoon_payload_s');
   const caObj = instanceRoot.getObjectByName('spoon_payload_caco3');
+  const naohObj = instanceRoot.getObjectByName('spoon_payload_naoh');
   if (znObj) znObj.visible = solidType === 'zn';
   if (sObj) sObj.visible = solidType === 's';
   if (caObj) caObj.visible = solidType === 'caco3';
+  if (naohObj) naohObj.visible = solidType === 'naoh';
 }
 
 export function applyChemicalSpoonState(
   instanceRoot: THREE.Object3D,
   instance: SceneInstance,
 ): void {
-  const solidType = (instance.instanceState.spoonSolidType ?? 'none') as 'zn' | 's' | 'caco3' | 'none';
+  const solidType = (instance.instanceState.spoonSolidType ?? 'none') as 'zn' | 's' | 'caco3' | 'naoh' | 'none';
   const solidMassG = instance.instanceState.spoonSolidMassG ?? 0;
   setSpoonPayloadVisual(instanceRoot, solidType, solidMassG);
 }
@@ -1701,6 +1979,21 @@ export function syncVesselSolidAndReactionFx(
       caso4Mesh.scale.set(1.0, 0.3, 1.0);
       grp.add(caso4Mesh);
 
+      // NaOH white pellets (hemispherical, slightly glossy) — visible as
+      // a white pellet mound; shrinks as the pellets dissolve.
+      const naohMesh = new THREE.Mesh(
+        moundGeo,
+        new THREE.MeshPhysicalMaterial({
+          color: 0xf8fafc,
+          roughness: 0.38,
+          clearcoat: 0.5,
+          clearcoatRoughness: 0.3,
+        }),
+      );
+      naohMesh.name = 'vessel_solid_naoh';
+      naohMesh.scale.set(1.0, 0.42, 1.0);
+      grp.add(naohMesh);
+
       // Cu(OH)2 blue gelatinous precipitate (2NaOH + CuSO4 → Cu(OH)2↓ + Na2SO4)
       const cuoh2Mesh = new THREE.Mesh(
         moundGeo,
@@ -1752,11 +2045,19 @@ export function syncVesselSolidAndReactionFx(
     const agclMesh = grp.getObjectByName('vessel_solid_agcl');
     const cuoh2Mesh = grp.getObjectByName('vessel_solid_cuoh2');
     const caso4Mesh = grp.getObjectByName('vessel_solid_caso4');
+    const naohMesh = grp.getObjectByName('vessel_solid_naoh');
     // Kẽm nhỏ dần khi tan trong HCl / H₂SO₄ / Br2 (theo tiến trình phản ứng).
     const znShrink =
       gasReaction === 'zn-hcl' || gasReaction === 'zn-h2so4' || gasReaction === 'zn-br2'
         ? 1 - 0.62 * progress
         : 1;
+    // Viên NaOH nhỏ dần khi tan trong nước / acid / CuSO₄ / Br₂.
+    const naohShrink = gasReaction.startsWith('naoh-') ? 1 - 0.62 * progress : 1;
+    if (naohMesh) {
+      naohMesh.visible = solidType === 'naoh';
+      const s = Math.max(0.35, naohShrink);
+      naohMesh.scale.set(s, 0.42 * s, s);
+    }
     // Bột CaCO₃ nhỏ dần khi tan trong H₂SO₄, đồng thời vẩn đục trắng CaSO₄
     // ít tan hiện dần và lắng ở đáy (hiện từ khi phản ứng bắt đầu rõ).
     const caShrink = gasReaction === 'caco3-h2so4' ? 1 - 0.62 * progress : 1;
@@ -1774,7 +2075,9 @@ export function syncVesselSolidAndReactionFx(
     if (cuMesh) cuMesh.visible = solidType === 'zn' && isCuDeposit;
     if (znsMesh) znsMesh.visible = znsDone;
     if (agclMesh) agclMesh.visible = precipitate === 'agcl';
-    if (cuoh2Mesh) cuoh2Mesh.visible = precipitate === 'cuoh2';
+    // Kết tủa Cu(OH)₂ xanh lam: hiện khi rót trộn lỏng–lỏng (NaOH + CuSO₄)
+    // hoặc khi thả viên NaOH rắn vào dung dịch CuSO₄.
+    if (cuoh2Mesh) cuoh2Mesh.visible = precipitate === 'cuoh2' || gasReaction === 'naoh-cuso4';
     if (caso4Mesh) {
       caso4Mesh.visible = gasReaction === 'caco3-h2so4' && progress > 0.15;
       if (caso4Mesh.visible) {

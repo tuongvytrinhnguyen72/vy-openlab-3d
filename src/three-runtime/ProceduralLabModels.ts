@@ -3945,7 +3945,8 @@ export function buildProceduralEquipmentGroup(
     case 'chemical-bottle-cuso4':
     case 'chemical-bottle-br2':
     case 'chemical-bottle-hcl':
-    case 'chemical-bottle-h2so4': {
+    case 'chemical-bottle-h2so4':
+    case 'chemical-bottle-naoh-solid': {
       addContactShadow(root, 0.036, 0.036);
       root.add(buildHoachatBottleModel(arch));
       break;

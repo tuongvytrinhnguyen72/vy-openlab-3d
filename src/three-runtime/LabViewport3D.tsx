@@ -713,6 +713,7 @@ function getEquipmentSymbol(asset: AssetDefinition): string {
     case 'chemical-bottle-br2':
     case 'chemical-bottle-hcl':
     case 'chemical-bottle-h2so4':
+    case 'chemical-bottle-naoh-solid':
       return '🧪';
     case 'chemical-lab-spoon':
       return '🥄';

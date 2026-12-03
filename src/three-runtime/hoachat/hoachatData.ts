@@ -1,5 +1,5 @@
 export type HoachatMatterState = 'solid' | 'liquid';
-export type HoachatChemicalId = 'zn' | 's' | 'caco3' | 'cuso4' | 'br2' | 'hcl' | 'h2so4';
+export type HoachatChemicalId = 'zn' | 's' | 'caco3' | 'cuso4' | 'br2' | 'hcl' | 'h2so4' | 'naoh';
 
 export interface HoachatReactionEquation {
   equation: string;
@@ -15,7 +15,8 @@ export interface HoachatChemicalSpec {
     | 'chemical-bottle-cuso4'
     | 'chemical-bottle-br2'
     | 'chemical-bottle-hcl'
-    | 'chemical-bottle-h2so4';
+    | 'chemical-bottle-h2so4'
+    | 'chemical-bottle-naoh-solid';
   order: number;
   nameVi: string;
   nameIupac: string;
@@ -30,7 +31,7 @@ export interface HoachatChemicalSpec {
   densityGPerCm3: number;
   liquidColorHex?: number;
   liquidStreamHex?: number;
-  labelStyle: 'yellow-border' | 'stb-yellow' | 'classic-white' | 'hcl-ghs';
+  labelStyle: 'yellow-border' | 'stb-yellow' | 'classic-white' | 'hcl-ghs' | 'naoh-ar';
   labelTitle: string;
   labelFormula: string;
   labelAmount: string;
@@ -380,6 +381,62 @@ export const HOACHAT_CHEMICALS: HoachatChemicalSpec[] = [
     ],
     safetyWarning:
       'CẢNH BÁO ĂN MÒN: Acid ăn mòn da và mắt — cần đeo kính bảo hộ và găng tay khi thao tác; nếu dính phải rửa ngay dưới vòi nước sạch nhiều lần; luôn đậy kín nút thủy tinh mài sau khi dùng.',
+  },
+  {
+    id: 'naoh',
+    archetype: 'chemical-bottle-naoh-solid',
+    order: 8,
+    nameVi: 'Sodium hydroxide (Xút ăn da / Natri hiđroxit)',
+    nameIupac: 'Sodium hydroxide',
+    formula: 'NaOH',
+    molarMass: '40,00 g/mol',
+    state: 'solid',
+    stateLabelVi: 'Rắn (viên/vảy)',
+    colorDescription: 'Viên/vảy nhỏ màu trắng đục, hơi bóng nhẹ',
+    swatchHex: '#F8FAFC',
+    amountLabel: '500 g · Độ tinh khiết AR (≥ 96%)',
+    initialCapacity: 500,
+    densityGPerCm3: 2.13,
+    labelStyle: 'naoh-ar',
+    labelTitle: 'Sodium hydroxide',
+    labelFormula: 'NaOH',
+    labelAmount: '500 g',
+    physicalProperties: [
+      'Chất rắn dạng viên/vảy nhỏ màu trắng đục, không mùi, rất dễ hút ẩm chảy rữa trong không khí.',
+      'Khối lượng riêng D = 2,13 g/cm³; nhiệt độ nóng chảy 318 °C; tan rất tốt trong nước và tỏa nhiệt mạnh.',
+      'Dung dịch NaOH làm quỳ tím hóa xanh, phenolphthalein không màu hóa hồng.',
+    ],
+    chemicalProperties: [
+      'Là base mạnh (kiềm) đặc trưng: trung hòa acid tạo muối và nước (NaOH + HCl → NaCl + H₂O).',
+      'Tác dụng với dung dịch muối đồng tạo kết tủa xanh lam Cu(OH)₂: 2NaOH + CuSO₄ → Cu(OH)₂↓ + Na₂SO₄.',
+      'Tác dụng với dung dịch bromine làm mất màu: 2NaOH + Br₂ → NaBr + NaBrO + H₂O.',
+      'Không tác dụng với CaCO₃ và S ở điều kiện thường; không tác dụng với kim loại đồng Cu.',
+    ],
+    reactions: [
+      {
+        equation: '2NaOH + CuSO₄ → Cu(OH)₂↓ + Na₂SO₄',
+        description: 'Tạo kết tủa keo xanh lam copper(II) hydroxide',
+      },
+      {
+        equation: 'NaOH + HCl → NaCl + H₂O',
+        description: 'Phản ứng trung hòa acid – base, tỏa nhiệt',
+      },
+      {
+        equation: '2NaOH + H₂SO₄ → Na₂SO₄ + 2H₂O',
+        description: 'Phản ứng trung hòa sulfuric acid, tỏa nhiệt',
+      },
+      {
+        equation: '2NaOH + Br₂ → NaBr + NaBrO + H₂O',
+        description: 'Làm mất màu dung dịch bromine (tính tẩy màu/oxi hóa của Br₂)',
+      },
+    ],
+    storageNotes: [
+      'Đựng trong lọ nhựa HDPE trắng đục đậy kín nắp vặn đen, đặt nơi khô ráo, thoáng mát.',
+      'Đậy kín nắp ngay sau khi lấy để tránh hút ẩm và hấp thụ CO₂ trong không khí (tạo Na₂CO₃).',
+      'Chỉ lấy bằng thìa inox, tuyệt đối không cầm bằng tay trần.',
+    ],
+    safetyWarning:
+      'CẢNH BÁO ĂN MÒN MẠNH: Ăn mòn mạnh da, mắt và làm bục vải/giấy — cần đeo kính bảo hộ và găng tay khi thao tác; nếu dính phải rửa ngay dưới vòi nước sạch nhiều lần; luôn đậy kín nắp vặn đen ngay sau khi lấy.',
   },
 ];
 

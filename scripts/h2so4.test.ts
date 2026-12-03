@@ -145,7 +145,7 @@ function testDataAndReactions(): void {
   check('A22. Hồi quy lỏng–lỏng: NaOH + HCl → naoh-hcl, AgNO₃ + HCl → agno3-hcl', resolveLiquidReaction('naoh', 'hcl') === 'naoh-hcl' && resolveLiquidReaction('agno3', 'hcl') === 'agno3-hcl');
 
   // Thí nghiệm mẫu: 7 mẫu, có 2 mẫu H₂SO₄ mới.
-  check('A23. SAMPLE_EXPERIMENTS có 7 mẫu (thêm Zn + H₂SO₄ và CaCO₃ + H₂SO₄)', SAMPLE_EXPERIMENTS.length === 7, `n=${SAMPLE_EXPERIMENTS.length}`);
+  check('A23. SAMPLE_EXPERIMENTS có 9 mẫu (7 cũ + 2 mẫu NaOH rắn mới)', SAMPLE_EXPERIMENTS.length === 9, `n=${SAMPLE_EXPERIMENTS.length}`);
   const s6 = SAMPLE_EXPERIMENTS.find((s) => s.index === 6);
   const s7 = SAMPLE_EXPERIMENTS.find((s) => s.index === 7);
   check('A24. Mẫu 6/7 dùng đúng dung dịch h2so4 và đúng phản ứng', s6?.reaction === 'zn-h2so4' && s6?.liquid === 'h2so4' && s7?.reaction === 'caco3-h2so4' && s7?.liquid === 'h2so4');
@@ -163,7 +163,7 @@ function testIntegration(): void {
     (a) => a.assetId === 'OL3D-EQP-CHM-H2SO4',
   );
   check('B1. Catalog có lọ H₂SO₄ (OL3D-EQP-CHM-H2SO4, archetype chemical-bottle-h2so4)', h2so4Asset?.geometry.proceduralArchetype === 'chemical-bottle-h2so4', `arch=${h2so4Asset?.geometry.proceduralArchetype}`);
-  check('B2. Catalog có đúng 103 mục (90 thiết bị + 13 mẫu vật)', MOCK_EQUIPMENT_ASSETS.length === 103 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 90, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
+  check('B2. Catalog có đúng 104 mục (91 thiết bị + 13 mẫu vật)', MOCK_EQUIPMENT_ASSETS.length === 104 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 91, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
   check('B3. Lọ HCl cũ vẫn còn trong catalog (không bị thay thế)', MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-CHM-HCL'));
 
   const bottle = buildHoachatBottleModel('chemical-bottle-h2so4');

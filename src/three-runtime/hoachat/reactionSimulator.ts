@@ -1,5 +1,5 @@
 /**
- * reactionSimulator.ts — Mô phỏng 7 phản ứng trong ống nghiệm / bình chứa
+ * reactionSimulator.ts — Mô phỏng 12 phản ứng trong ống nghiệm / bình chứa
  * của OpenLab 3D (Vy OpenLab 3D).
  *
  * Module thuần logic (không import three.js): quyết định phản ứng nào xảy ra
@@ -9,7 +9,9 @@
  *
  * NGUỒN DỮ LIỆU: các phương trình đã có sẵn trong hoachatData.ts
  * (Zn+2HCl, CaCO3+2HCl, Zn+CuSO4) + đặc tả Tran duyệt ngày 2026-12-02
- * (Zn+Br2, Zn+S khi đun nóng). KHÔNG bịa thêm phản ứng.
+ * (Zn+Br2, Zn+S khi đun nóng) + lọ H₂SO₄ 1 M (Zn+H₂SO₄, CaCO₃+H₂SO₄)
+ * + lọ NaOH rắn 500 g (NaOH+H₂O/CuSO₄/HCl/H₂SO₄/Br₂). KHÔNG bịa thêm
+ * phản ứng.
  *
  * CÁC CẶP KHÁC ĐÃ KIỂM TRA trong hoachatData.ts nhưng KHÔNG bổ sung vì
  * thiếu chất hoặc thiếu điều kiện trong dự án:
@@ -19,6 +21,8 @@
  *    nên không thể nhiệt phân đá vôi trong ống nghiệm.
  *  - S + O2 —(t°)→ SO2, Br2 + KI, Br2 + alkene: cần O2 / KI / alkene,
  *    đều không có trong dự án.
+ *  - NaOH (rắn) + AgNO3 → Ag2O↓ nâu (AgOH không bền): có phản ứng thật
+ *    nhưng chưa bổ sung vì cần mesh kết tủa nâu Ag2O mới trong bình.
  */
 
 export type TubeReactionId =
@@ -29,9 +33,14 @@ export type TubeReactionId =
   | 'caco3-h2so4'
   | 'zn-cuso4'
   | 'zn-br2'
-  | 'zn-s-heated';
+  | 'zn-s-heated'
+  | 'naoh-water'
+  | 'naoh-cuso4'
+  | 'naoh-hcl'
+  | 'naoh-h2so4'
+  | 'naoh-br2';
 
-export type TubeSolidId = 'zn' | 's' | 'caco3' | 'none';
+export type TubeSolidId = 'zn' | 's' | 'caco3' | 'naoh' | 'none';
 export type TubeLiquidId =
   | 'water'
   | 'hcl'
@@ -241,6 +250,124 @@ export const TUBE_REACTIONS: Record<Exclude<TubeReactionId, 'none'>, TubeReactio
     smoke: true,
     requiresHeating: true,
   },
+  'naoh-water': {
+    id: 'naoh-water',
+    equation: 'NaOH (rắn) → Na⁺ + OH⁻',
+    nameVi: 'Sodium hydroxide tan trong nước (tỏa nhiệt mạnh)',
+    observations: [
+      'Viên NaOH trắng tan nhanh trong nước',
+      'Dung dịch trong suốt, không màu',
+      'Nhiệt độ ống tăng mạnh do tỏa nhiệt hòa tan',
+    ],
+    thermal: 'tỏa nhiệt',
+    tempStartC: 25,
+    tempEndC: 40,
+    gas: 'none',
+    bubbleRate: 0,
+    durationSec: 6,
+    liquidFromHex: 0xe8f4fc,
+    liquidToHex: 0xe8f4fc,
+    solidEnd: 'tan-het',
+    foam: false,
+    flash: false,
+    smoke: false,
+    requiresHeating: false,
+  },
+  'naoh-cuso4': {
+    id: 'naoh-cuso4',
+    equation: '2NaOH + CuSO₄ → Cu(OH)₂↓ + Na₂SO₄',
+    nameVi: 'Sodium hydroxide tác dụng với copper(II) sulfate',
+    observations: [
+      'Xuất hiện ngay kết tủa keo xanh lam Cu(OH)₂',
+      'Kết tủa xanh lam lơ lửng rồi lắng xuống đáy ống',
+      'Dung dịch xanh lam nhạt dần',
+      'Viên NaOH tan hết',
+    ],
+    thermal: 'không đổi rõ rệt',
+    tempStartC: 25,
+    tempEndC: 26,
+    gas: 'none',
+    bubbleRate: 0,
+    durationSec: 6,
+    liquidFromHex: 0x0369a1,
+    liquidToHex: 0xbfe4f7,
+    solidEnd: 'tan-het',
+    foam: false,
+    flash: false,
+    smoke: false,
+    requiresHeating: false,
+  },
+  'naoh-hcl': {
+    id: 'naoh-hcl',
+    equation: 'NaOH + HCl → NaCl + H₂O',
+    nameVi: 'Phản ứng trung hòa sodium hydroxide – hydrochloric acid',
+    observations: [
+      'Viên NaOH trắng tan nhanh',
+      'Không có kết tủa, không sủi bọt, không đổi màu',
+      'Dung dịch vẫn trong suốt, không màu',
+      'pH chuyển dần về ~7 (trung tính), tỏa nhiệt rõ',
+    ],
+    thermal: 'tỏa nhiệt',
+    tempStartC: 25,
+    tempEndC: 38,
+    gas: 'none',
+    bubbleRate: 0,
+    durationSec: 5,
+    liquidFromHex: 0xe8f4fc,
+    liquidToHex: 0xe8f4fc,
+    solidEnd: 'tan-het',
+    foam: false,
+    flash: false,
+    smoke: false,
+    requiresHeating: false,
+  },
+  'naoh-h2so4': {
+    id: 'naoh-h2so4',
+    equation: '2NaOH + H₂SO₄ → Na₂SO₄ + 2H₂O',
+    nameVi: 'Phản ứng trung hòa sodium hydroxide – sulfuric acid',
+    observations: [
+      'Viên NaOH trắng tan nhanh',
+      'Không có kết tủa, không sủi bọt, không đổi màu',
+      'Dung dịch vẫn trong suốt, không màu',
+      'pH chuyển dần về ~7 (trung tính), tỏa nhiệt rõ',
+    ],
+    thermal: 'tỏa nhiệt',
+    tempStartC: 25,
+    tempEndC: 38,
+    gas: 'none',
+    bubbleRate: 0,
+    durationSec: 5,
+    liquidFromHex: 0xe8f4fc,
+    liquidToHex: 0xe8f4fc,
+    solidEnd: 'tan-het',
+    foam: false,
+    flash: false,
+    smoke: false,
+    requiresHeating: false,
+  },
+  'naoh-br2': {
+    id: 'naoh-br2',
+    equation: '2NaOH + Br₂ → NaBr + NaBrO + H₂O',
+    nameVi: 'Sodium hydroxide làm mất màu dung dịch bromine',
+    observations: [
+      'Viên NaOH trắng tan dần',
+      'Dung dịch bromine vàng cam nhạt dần rồi mất màu hoàn toàn',
+      'Không sủi bọt khí',
+    ],
+    thermal: 'tỏa nhiệt',
+    tempStartC: 25,
+    tempEndC: 27,
+    gas: 'none',
+    bubbleRate: 0,
+    durationSec: 8,
+    liquidFromHex: 0xd97706,
+    liquidToHex: 0xf8fafc,
+    solidEnd: 'tan-het',
+    foam: false,
+    flash: false,
+    smoke: false,
+    requiresHeating: false,
+  },
 };
 
 /** Thông báo cho các cặp không phản ứng ở điều kiện thường. */
@@ -266,6 +393,20 @@ export function resolveTubeReaction(
   const solids = new Set<TubeSolidId>([solidA, solidB].filter((s) => s !== 'none'));
   const hasLiquid = (liquidMl ?? 0) > 0.3 && liquid !== undefined && liquid !== 'water';
 
+  // Các cặp không phản ứng ở điều kiện thường (đã kiểm chứng hóa học).
+  const notes: Record<string, string> = {
+    's+hcl': 'Bột lưu huỳnh không tan trong nước và không thấm nước nên nổi lơ lửng trên mặt thoáng.',
+    's+h2so4': 'Bột lưu huỳnh không tan trong dung dịch acid và không thấm nước nên nổi lơ lửng trên mặt thoáng.',
+    's+cuso4': 'Bột lưu huỳnh không tan trong dung dịch muối, nổi lơ lửng trên mặt thoáng.',
+    'caco3+cuso4': 'Calcium carbonate không tan và không tác dụng với dung dịch CuSO₄ ở điều kiện thường.',
+    'hcl+cuso4': 'Hai dung dịch chỉ trộn lẫn, không có phản ứng hóa học mới.',
+    'caco3+br2': 'Calcium carbonate không tác dụng với dung dịch bromine ở điều kiện thường.',
+    's+br2': 'Bột lưu huỳnh không tác dụng với dung dịch bromine loãng ở điều kiện thường.',
+    'zn+water': 'Kẽm không tác dụng với nước ở nhiệt độ thường.',
+    'caco3+water': 'Calcium carbonate không tan trong nước ở điều kiện thường.',
+    's+water': 'Bột lưu huỳnh không tan trong nước và không thấm nước nên nổi lơ lửng trên mặt thoáng.',
+  };
+
   // Zn + S: chỉ phản ứng khi đun nóng.
   if (solids.has('zn') && solids.has('s')) {
     if (heated) return { reaction: 'zn-s-heated' };
@@ -278,8 +419,32 @@ export function resolveTubeReaction(
     };
   }
 
+  // Viên NaOH rắn tan trong nước (kể cả khi rót vào dung dịch NaOH loãng
+  // đã có sẵn — nước là dung môi nên không tính vào hasLiquid ở dưới).
+  if (
+    solids.size === 1 &&
+    solids.has('naoh') &&
+    (liquid === 'water' || liquid === 'naoh') &&
+    (liquidMl ?? 0) > 0.3
+  ) {
+    return { reaction: 'naoh-water' };
+  }
+
   if (!hasLiquid) {
     if (solids.size > 0) {
+      // Nước là dung môi: vẫn xét cặp chất rắn + nước (VD: Zn + nước
+      // không phản ứng) thay vì báo "chưa có dung dịch".
+      if (liquid === 'water' && (liquidMl ?? 0) > 0.3) {
+        const single = solids.size === 1 ? [...solids][0] : 'none';
+        const key = `${single}+water`;
+        if (single !== 'none' && notes[key]) {
+          return {
+            reaction: 'none',
+            noReaction: { reason: NO_REACTION_MESSAGE, note: notes[key] },
+          };
+        }
+        return { reaction: 'none', noReaction: { reason: NO_REACTION_MESSAGE } };
+      }
       return {
         reaction: 'none',
         noReaction: { reason: 'Chưa có dung dịch trong ống nghiệm.' },
@@ -295,18 +460,11 @@ export function resolveTubeReaction(
   if (solid === 'caco3' && liquid === 'h2so4') return { reaction: 'caco3-h2so4' };
   if (solid === 'zn' && liquid === 'cuso4') return { reaction: 'zn-cuso4' };
   if (solid === 'zn' && liquid === 'br2') return { reaction: 'zn-br2' };
+  if (solid === 'naoh' && liquid === 'cuso4') return { reaction: 'naoh-cuso4' };
+  if (solid === 'naoh' && liquid === 'hcl') return { reaction: 'naoh-hcl' };
+  if (solid === 'naoh' && liquid === 'h2so4') return { reaction: 'naoh-h2so4' };
+  if (solid === 'naoh' && liquid === 'br2') return { reaction: 'naoh-br2' };
 
-  // Các cặp không phản ứng ở điều kiện thường (đã kiểm chứng hóa học).
-  const notes: Record<string, string> = {
-    's+hcl': 'Bột lưu huỳnh không tan trong nước và không thấm nước nên nổi lơ lửng trên mặt thoáng.',
-    's+h2so4': 'Bột lưu huỳnh không tan trong dung dịch acid và không thấm nước nên nổi lơ lửng trên mặt thoáng.',
-    's+cuso4': 'Bột lưu huỳnh không tan trong dung dịch muối, nổi lơ lửng trên mặt thoáng.',
-    'caco3+cuso4': 'Calcium carbonate không tan và không tác dụng với dung dịch CuSO₄ ở điều kiện thường.',
-    'hcl+cuso4': 'Hai dung dịch chỉ trộn lẫn, không có phản ứng hóa học mới.',
-    'caco3+br2': 'Calcium carbonate không tác dụng với dung dịch bromine ở điều kiện thường.',
-    's+br2': 'Bột lưu huỳnh không tác dụng với dung dịch bromine loãng ở điều kiện thường.',
-    'zn+water': 'Kẽm không tác dụng với nước ở nhiệt độ thường.',
-  };
   const key = `${solid}+${liquid}`;
   if (solid !== 'none' && notes[key]) {
     return {
@@ -320,7 +478,7 @@ export function resolveTubeReaction(
   return { reaction: 'none' };
 }
 
-/** 7 thí nghiệm mẫu cho menu "Chạy nhanh thí nghiệm mẫu". */
+/** 9 thí nghiệm mẫu cho menu "Chạy nhanh thí nghiệm mẫu". */
 export interface SampleExperiment {
   index: number;
   title: string;
@@ -407,6 +565,28 @@ export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
     solid: 'caco3',
     secondSolid: 'none',
     liquid: 'h2so4',
+    liquidMl: 30,
+    solidMassG: 5,
+    heated: false,
+  },
+  {
+    index: 8,
+    title: 'NaOH + CuSO₄ → Cu(OH)₂↓',
+    reaction: 'naoh-cuso4',
+    solid: 'naoh',
+    secondSolid: 'none',
+    liquid: 'cuso4',
+    liquidMl: 30,
+    solidMassG: 5,
+    heated: false,
+  },
+  {
+    index: 9,
+    title: 'NaOH + H₂O → tan, tỏa nhiệt',
+    reaction: 'naoh-water',
+    solid: 'naoh',
+    secondSolid: 'none',
+    liquid: 'none',
     liquidMl: 30,
     solidMassG: 5,
     heated: false,

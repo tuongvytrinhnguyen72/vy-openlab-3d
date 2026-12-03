@@ -5606,6 +5606,91 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
+    "assetId": "OL3D-EQP-CHM-NAOH",
+    "slug": "lo-hoa-chat-ran-sodium-hydroxide-naoh-500g-ar",
+    "name": {
+      "vi": "Sodium hydroxide rắn · NaOH 500 g (AR)",
+      "en": "Sodium Hydroxide (Solid) · NaOH 500 g (AR)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "hdpe-plastic",
+    "tags": ["naoh", "sodium-hydroxide", "xut", "base", "kiem", "hoa-chat", "lo-hoa-chat", "chat-ran", "ran"],
+    "summary": "Lọ nhựa HDPE trắng đục có nắp vặn đen nhám chứa viên Sodium hydroxide rắn 500 g (NaOH · AR ≥ 96%) kèm ký hiệu cảnh báo GHS ăn mòn. Nhấp đúp nắp đen để mở nắp, dùng thìa inox múc viên NaOH thả vào ống nghiệm: tan trong nước tỏa nhiệt mạnh, gặp CuSO₄ kết tủa xanh lam Cu(OH)₂, trung hòa HCl/H₂SO₄, làm mất màu Br₂.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
+      "chapter": "Acid – Base – pH – Oxide – Muối",
+      "lesson": "Tính chất hóa học của Base (NaOH)",
+      "standardFunction": "Cung cấp NaOH rắn để hòa tan trong nước (tỏa nhiệt mạnh 25 → 40 °C), tạo kết tủa Cu(OH)₂↓ xanh lam với CuSO₄, trung hòa acid HCl/H₂SO₄ và làm mất màu dung dịch Br₂.",
+      "usageGuidelines": "Nhấp đúp nắp đen (hoặc bấm Mở/Đậy nắp) để mở nắp trước khi múc. Dùng thìa inox múc vài viên NaOH trắng thả vào ống nghiệm đang chọn rồi quan sát hiện tượng.",
+      "safetyNote": "Ăn mòn mạnh da, mắt và bục vải/giấy — tuyệt đối không cầm bằng tay trần, phải dùng thìa inox; đậy kín nắp ngay sau khi lấy để tránh hút ẩm và hấp thụ CO₂ trong không khí."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/chemical-bottle-naoh-solid@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "chemical-bottle-naoh-solid",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.079, "height": 0.14, "depth": 0.079 },
+      "dimensions": {
+        "height": { "value": 140, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 75, "unit": "mm", "status": "verified" },
+        "depth": { "value": 75, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 4200,
+      "materialCount": 5,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Đáy lọ nhựa HDPE NaOH" },
+        { "nodeName": "body", "role": "body", "description": "Thân lọ nhựa trắng nhãn Sodium hydroxide · NaOH · AR · 500 g" },
+        { "nodeName": "pellets", "role": "body", "description": "Viên NaOH trắng đục hình bán cầu trong cổ lọ" },
+        { "nodeName": "handle", "role": "handle", "description": "Nắp vặn đen nhám có gân chống trượt (nhấp đúp để mở/đóng)" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Nhựa HDPE trắng đục chứa NaOH rắn AR ≥ 96%", "status": "verified" },
+      "referenceMass": { "value": 500, "unit": "g", "status": "verified" },
+      "capacity": { "value": 500, "unit": "g", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "measuredQuantity": "mass",
+      "zeroOffsetSupported": false,
+      "referenceStandard": "KHTN 8 · Sodium hydroxide NaOH 500 g AR"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
     "assetId": "OL3D-EQP-PIP-0001",
     "slug": "ong-hut-nho-giot-thuy-tinh-dau-bop-cao-su",
     "name": {

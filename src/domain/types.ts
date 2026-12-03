@@ -191,6 +191,7 @@ export type ProceduralArchetype =
   | 'chemical-bottle-br2'
   | 'chemical-bottle-hcl'
   | 'chemical-bottle-h2so4'
+  | 'chemical-bottle-naoh-solid'
   | 'chemical-lab-spoon'
   | 'glass-dropper-pipette'
   | 'moment-torque-stand'
@@ -506,17 +507,17 @@ export interface SceneInstance {
     /** Khối lượng chất rắn còn lại trong lọ hóa chất rắn (g) */
     solidMassG?: number;
     /** Chất rắn đang múc trên đầu muỗng thí nghiệm */
-    spoonSolidType?: 'none' | 'zn' | 's' | 'caco3';
+    spoonSolidType?: 'none' | 'zn' | 's' | 'caco3' | 'naoh';
     /** Khối lượng mẫu rắn trên muỗng (g) */
     spoonSolidMassG?: number;
     /** Chất rắn đã cho vào cốc / bát sứ / bình thủy tinh */
-    vesselSolidType?: 'none' | 'zn' | 's' | 'caco3';
+    vesselSolidType?: 'none' | 'zn' | 's' | 'caco3' | 'naoh';
     /** Khối lượng chất rắn nằm trong vật chứa (g) */
     vesselSolidMassG?: number;
     /** Trạng thái phản ứng sủi bọt khí / kết tủa trong cốc */
-    vesselGasReaction?: 'none' | 'zn-hcl' | 'zn-h2so4' | 'caco3-hcl' | 'caco3-h2so4' | 'zn-cuso4' | 'zn-br2' | 'zn-s-heated';
+    vesselGasReaction?: 'none' | 'zn-hcl' | 'zn-h2so4' | 'caco3-hcl' | 'caco3-h2so4' | 'zn-cuso4' | 'zn-br2' | 'zn-s-heated' | 'naoh-water' | 'naoh-cuso4' | 'naoh-hcl' | 'naoh-h2so4' | 'naoh-br2';
     /** Chất rắn thứ hai trong bình (ví dụ S khi đã có Zn — cho phản ứng Zn + S) */
-    vesselSecondSolidType?: 'none' | 'zn' | 's' | 'caco3';
+    vesselSecondSolidType?: 'none' | 'zn' | 's' | 'caco3' | 'naoh';
     /** Khối lượng chất rắn thứ hai trong bình (g) */
     vesselSecondSolidMassG?: number;
     /** Bình/ống nghiệm đang được đun trên đèn cồn (kẹp gỗ giữ nghiêng 45°) */

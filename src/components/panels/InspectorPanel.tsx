@@ -275,7 +275,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </p>
         <div className="mt-4 w-full max-w-xs p-2 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px] text-left">
           <div className="font-semibold text-slate-200">
-            ⚡ Chạy nhanh thí nghiệm mẫu (7 phản ứng)
+            ⚡ Chạy nhanh thí nghiệm mẫu (9 phản ứng)
           </div>
           {sampleTargetVessel ? (
             <>
@@ -1327,6 +1327,31 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 Phản ứng: Zn + CuSO₄ → ZnSO₄ + Cu↓ (kết tủa Cu đỏ, dung dịch nhạt màu)
                               </div>
                             )}
+                            {rx === 'naoh-water' && (
+                              <div className="text-[10px] text-emerald-300 font-mono">
+                                Phản ứng: NaOH tan trong nước (tỏa nhiệt mạnh, 25 → 40 °C)
+                              </div>
+                            )}
+                            {rx === 'naoh-cuso4' && (
+                              <div className="text-[10px] text-emerald-300 font-mono">
+                                Phản ứng: 2NaOH + CuSO₄ → Cu(OH)₂↓ + Na₂SO₄ (kết tủa keo xanh lam)
+                              </div>
+                            )}
+                            {rx === 'naoh-hcl' && (
+                              <div className="text-[10px] text-emerald-300 font-mono">
+                                Phản ứng: NaOH + HCl → NaCl + H₂O (trung hòa, tỏa nhiệt 25 → 38 °C)
+                              </div>
+                            )}
+                            {rx === 'naoh-h2so4' && (
+                              <div className="text-[10px] text-emerald-300 font-mono">
+                                Phản ứng: 2NaOH + H₂SO₄ → Na₂SO₄ + 2H₂O (trung hòa, tỏa nhiệt 25 → 38 °C)
+                              </div>
+                            )}
+                            {rx === 'naoh-br2' && (
+                              <div className="text-[10px] text-emerald-300 font-mono">
+                                Phản ứng: 2NaOH + Br₂ → NaBr + NaBrO + H₂O (mất màu dung dịch bromine)
+                              </div>
+                            )}
                             <button
                               type="button"
                               onClick={() =>
@@ -1515,7 +1540,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         </div>
                         <div className="p-2 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px]">
                           <div className="font-semibold text-slate-200">
-                            ⚡ Chạy nhanh thí nghiệm mẫu (7 phản ứng)
+                            ⚡ Chạy nhanh thí nghiệm mẫu (9 phản ứng)
                           </div>
                           <div className="grid grid-cols-1 gap-1">
                             {SAMPLE_EXPERIMENTS.map((sample) => (
