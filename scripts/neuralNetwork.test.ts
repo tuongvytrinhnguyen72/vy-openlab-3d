@@ -44,7 +44,7 @@ function check(name: string, cond: boolean, detail?: string): void {
   }
 }
 
-// --- Dữ liệu cố định của đợt bổ sung mạng nơ-ron (61 node mới) ---
+// --- Dữ liệu cố định của đợt bổ sung mạng nơ-ron (63 node mới: 61 cũ + quả lắc con lắc đơn + xi-lanh thu khí) ---
 const NEW_NODE_IDS: string[] = [
   // Hóa chất đợt gần đây (22)
   'chemical-bottle-h2so4',
@@ -69,6 +69,7 @@ const NEW_NODE_IDS: string[] = [
   'petri-dish',
   'phenolphthalein-bottle',
   'dc-fuse-1a',
+  'gas-syringe',
   // Hóa chất gốc đợt 1 (8)
   'chemical-bottle-zn',
   'chemical-bottle-s',
@@ -103,6 +104,7 @@ const NEW_NODE_IDS: string[] = [
   'digital-timer-mc964',
   'photogate',
   'photogate-flag-card',
+  'pendulum',
   'ac-power-strip-220v',
   'optical-beam-lamp',
   'test-tube-rack-6',
@@ -175,13 +177,13 @@ function connectedComponent(start: string): Set<string> {
 function testAudit(): void {
   console.log('A. Kiểm toán phủ catalog');
   check(
-    `A1. Tổng số node = 123 (62 cũ + 61 mới)`,
-    NEURAL_DEVICE_NODES.length === 123,
+    `A1. Tổng số node = 125 (62 cũ + 63 mới)`,
+    NEURAL_DEVICE_NODES.length === 125,
     `got ${NEURAL_DEVICE_NODES.length}`,
   );
   check(
     `A2. Catalog có ${MOCK_EQUIPMENT_ASSETS.length} mục`,
-    MOCK_EQUIPMENT_ASSETS.length === 123,
+    MOCK_EQUIPMENT_ASSETS.length === 125,
     `got ${MOCK_EQUIPMENT_ASSETS.length}`,
   );
   const nodeByAsset = new Map(NEURAL_DEVICE_NODES.map((n) => [n.assetId, n]));
@@ -237,8 +239,8 @@ function testAudit(): void {
   );
   const missingNew = NEW_NODE_IDS.filter((id) => !nodeIds.has(id));
   check(
-    `A9. Đủ 61 node mới trong danh sách bổ sung`,
-    missingNew.length === 0 && NEW_NODE_IDS.length === 61,
+    `A9. Đủ 63 node mới trong danh sách bổ sung`,
+    missingNew.length === 0 && NEW_NODE_IDS.length === 63,
     missingNew.join(', '),
   );
 }
@@ -246,8 +248,8 @@ function testAudit(): void {
 function testEdges(): void {
   console.log('B. Cạnh synapse');
   check(
-    `B1. Tổng số cạnh = 159 (72 cũ + 87 mới)`,
-    NEURAL_SYNAPSE_EDGES.length === 159,
+    `B1. Tổng số cạnh = 163 (72 cũ + 91 mới)`,
+    NEURAL_SYNAPSE_EDGES.length === 163,
     `got ${NEURAL_SYNAPSE_EDGES.length}`,
   );
   const badSource = NEURAL_SYNAPSE_EDGES.filter((e) => !nodeIds.has(e.source));

@@ -27,10 +27,14 @@ export const PIPETTE_LIQUID_STYLE: Record<
 > = {
   hcl: { color: 0xe8f4fc, opacity: 0.4 },
   h2so4: { color: 0xe8f4fc, opacity: 0.4 },
+  hno3: { color: 0xe8f4fc, opacity: 0.4 },
   cuso4: { color: 0x0369a1, opacity: 0.92 },
   br2: { color: 0xd97706, opacity: 0.92 },
   naoh: { color: 0xe8f4fc, opacity: 0.4 },
   agno3: { color: 0xf8fafc, opacity: 0.4 },
+  fecl3: { color: 0x9a3412, opacity: 0.9 },
+  'cu-no3-2': { color: 0x60a5fa, opacity: 0.85 },
+  nacl: { color: 0xe8f4fc, opacity: 0.4 },
   water: { color: 0x7dd3fc, opacity: 0.55 },
 };
 
@@ -167,7 +171,17 @@ export function applyPipetteState(
   const column = liquidGroup.getObjectByName('pipette_liquid_column') as THREE.Mesh | undefined;
   if (column) {
     column.scale.set(0.1 * frac, 1, 1);
-    const style = PIPETTE_LIQUID_STYLE[sub] ?? PIPETTE_LIQUID_STYLE.water;
+    // Ưu tiên màu theo chất tan chủ đạo trong pipette (tái sử dụng):
+    // dung dịch FeCl₃ hút từ bình có liquidSubstance 'water' nhưng
+    // mang Fe³⁺ — vẫn phải hiện màu nâu đỏ.
+    const dissolved = instance.instanceState.pipetteDissolvedMmol ?? {};
+    const fecl3Mmol = dissolved['fecl3'] ?? 0;
+    const cuMmol = dissolved['cu-no3-2'] ?? 0;
+    let style = PIPETTE_LIQUID_STYLE[sub] ?? PIPETTE_LIQUID_STYLE.water;
+    if (fecl3Mmol > 0.02) style = PIPETTE_LIQUID_STYLE.fecl3;
+    else if (cuMmol > 0.02 && (sub === 'water' || sub === 'cu-no3-2')) {
+      style = PIPETTE_LIQUID_STYLE['cu-no3-2'];
+    }
     const mat = column.material as THREE.MeshPhysicalMaterial;
     mat.color.setHex(style.color);
     mat.opacity = style.opacity;

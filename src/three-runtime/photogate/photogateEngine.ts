@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PENDULUM_BOB_DIAMETER_M } from '../pendulum/pendulumEngine';
 
 /**
  * CỔNG QUANG ĐIỆN (PHOTOGATE) — LOGIC THUẦN, KHÔNG PHỤ THUỘC REACT.
@@ -61,6 +62,8 @@ export function blockerWidthForArchetype(
   archetype: string | undefined | null,
 ): number | null {
   if (archetype === 'photogate-flag-card') return PHOTOGATE_FLAG_WIDTH_M;
+  // Quả lắc con lắc đơn: bề rộng chắn tia = đường kính quả cầu thép.
+  if (archetype === 'pendulum') return PENDULUM_BOB_DIAMETER_M;
   return null;
 }
 

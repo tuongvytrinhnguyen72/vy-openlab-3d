@@ -9,8 +9,8 @@ import {
 } from '../../three-runtime/hoachat/reactionSimulator';
 import {
   buildStoichCardData,
-  vesselStoichFromState,
 } from '../../three-runtime/hoachat/stoichiometry';
+import { vesselStoichForCard } from '../../three-runtime/hoachat/productReuse';
 
 interface ReactionResultCardProps {
   /** Bình/ống nghiệm đang chọn. */
@@ -60,12 +60,12 @@ export const ReactionResultCard: React.FC<ReactionResultCardProps> = ({
   const tempC = spec ? reactionTemperatureAt(spec, progress) : (liqSpec?.tempEndC ?? 25);
   const done = progress >= 0.999;
 
-  // Định lượng (đợt stoichiometry): suy ra LƯỜI từ trạng thái thực của
-  // bình (chất rắn lúc phản ứng bắt đầu + số mol đã theo dõi khi rót/múc)
-  // để thẻ luôn hiện đúng số người dùng đã nhập — không lưu stoichResult
-  // riêng vào instanceState (tránh lệch khi nhiều đường rót/múc/mẫu cùng
-  // cập nhật bình).
-  const stoich = vesselStoichFromState(st);
+  // Định lượng (đợt stoichiometry + tái sử dụng): suy ra LƯỜI từ trạng
+  // thái thực của bình (chất rắn lúc phản ứng bắt đầu + số mol đã theo
+  // dõi khi rót/múc). Sau khi công bố sản phẩm, ph*Mmol chỉ còn số DƯ
+  // nên thẻ ưu tiên giải lại từ lượng chất GỐC đã lưu
+  // (vesselLastReactionInputs) — xem vesselStoichForCard.
+  const stoich = vesselStoichForCard(st);
   const stoichCard = stoich ? buildStoichCardData(stoich) : null;
 
   return (
@@ -209,8 +209,8 @@ export const ReactionResultCard: React.FC<ReactionResultCardProps> = ({
 
       {reaction === 'none' && liquidReaction === 'none' && !noRx && (
         <div className="text-[11px] text-slate-300">
-          Chưa có phản ứng. Hãy cho chất rắn (Zn / S / CaCO₃) bằng muỗng và dung dịch
-          (HCl / CuSO₄ / Br₂) bằng pipette hoặc rót vào bình.
+          Chưa có phản ứng. Hãy cho chất rắn (Zn / S / CaCO₃ / NaOH) bằng muỗng và dung dịch
+          (HCl / CuSO₄ / Br₂ / AgNO₃) bằng pipette hoặc rót vào bình.
         </div>
       )}
 

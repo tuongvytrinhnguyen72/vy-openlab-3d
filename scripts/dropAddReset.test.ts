@@ -242,7 +242,7 @@ function testHidePhStrip(): void {
   );
   const listable = MOCK_EQUIPMENT_ASSETS.filter(isListableCatalogAsset);
   check(
-    'D5. Danh sách liệt kê: còn 122/123 món, không còn mẩu giấy pH',
+    'D5. Danh sách liệt kê: còn 124/125 món, không còn mẩu giấy pH',
     listable.length === MOCK_EQUIPMENT_ASSETS.length - 1 &&
       !listable.some((a) => a.assetId === 'OL3D-EQP-PHP-0002'),
     `listable=${listable.length}/${MOCK_EQUIPMENT_ASSETS.length}`,

@@ -66,6 +66,7 @@ import {
   buildPhotogateFlagCardModel,
   buildPhotogateModel,
 } from './Photogate3D';
+import { buildPendulumModel } from './Pendulum3D';
 import {
   applyPhPaperBookletState,
   buildPhPaperBookletModel,
@@ -129,6 +130,10 @@ import {
   applyPipetteState,
   buildGlassDropperPipetteModel,
 } from './hoachat/Pipette3D';
+import {
+  applyGasSyringeState,
+  buildGasSyringeModel,
+} from './hoachat/GasSyringe3D';
 import { isHoachatBottleArchetype } from './hoachat/hoachatData';
 import {
   buildMomentTorqueStandModel,
@@ -4126,6 +4131,14 @@ export function buildProceduralEquipmentGroup(
       break;
     }
 
+    // Quả lắc con lắc đơn: quả cầu thép treo dây, dao động thật theo
+    // T = 2π√(L/g) qua khe cổng quang (chế độ T đo chu kỳ).
+    case 'pendulum': {
+      addContactShadow(root, 0.08, 0.07);
+      root.add(buildPendulumModel(isSoftwareGl));
+      break;
+    }
+
     // Giấy chỉ thị pH vạn năng (pH 1–14): tập bìa gập đôi có bản lề giữa
     // (bấm đóng/mở) + mẩu giấy rời để nhúng vào dung dịch / nhỏ giọt.
     case 'ph-paper-booklet': {
@@ -4228,6 +4241,13 @@ export function buildProceduralEquipmentGroup(
     case 'wash-bottle': {
       addContactShadow(root, 0.035, 0.09);
       root.add(buildWashBottleModel());
+      break;
+    }
+
+    // Tái sử dụng (Q9): xi-lanh thu khí H₂/CO₂ 100 mL.
+    case 'gas-syringe': {
+      addContactShadow(root, 0.08, 0.03);
+      root.add(buildGasSyringeModel());
       break;
     }
 
@@ -5137,6 +5157,8 @@ export function applyInstanceStateToObject3D(
     applyChemicalSpoonState(instanceRoot, instance);
   } else if (arch === 'glass-dropper-pipette') {
     applyPipetteState(instanceRoot, instance);
+  } else if (arch === 'gas-syringe') {
+    applyGasSyringeState(instanceRoot, instance);
   } else if (
     arch === 'beaker-250' ||
     arch === 'beaker-bomex-100' ||

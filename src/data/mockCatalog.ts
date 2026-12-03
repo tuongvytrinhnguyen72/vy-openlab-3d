@@ -7192,6 +7192,88 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
+    "assetId": "OL3D-EQP-GSY-0001",
+    "slug": "xi-lanh-thu-khi-100ml",
+    "name": {
+      "vi": "Xi-lanh thu khí 100 mL",
+      "en": "Gas Syringe 100 mL"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "borosilicate-glass",
+    "tags": ["xi-lanh", "thu-khi", "gas-syringe", "h2", "co2", "tai-su-dung"],
+    "summary": "Xi-lanh thủy tinh thu khí dung tích 100 mL, thân trong suốt có vạch chia 10 mL, pít-tông trượt theo thể tích khí đã thu. Nguyên lý: gắn đầu xi-lanh vào miệng bình đang sinh khí (Zn + HCl → H₂; CaCO₃ + HCl → CO₂; Na + H₂O → H₂), khí đẩy pít-tông ra ngoài, thể tích khí đọc theo vạch chia. Thu hay không là quyền người dùng — khí thoát ra không thu thì mất. Dùng lại cho mọi thí nghiệm sinh khí trong app.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 8 & 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Phản ứng hóa học — Khí sinh ra trong phản ứng",
+      "lesson": "Bài 5: Phản ứng hóa học (KHTN 8) — thu khí bằng xi-lanh / ống nghiệm úp ngược",
+      "standardFunction": "Thu và đo thể tích khí sinh ra trong phản ứng (H₂, CO₂) — tối đa 100 mL.",
+      "usageGuidelines": "Kéo xi-lanh tới miệng bình đang sinh khí (đang sủi bọt) để gắn; thể tích khí đọc theo vạch chia trên thân. Khí H₂ thu được có thể đốt thử (2H₂ + O₂ → 2H₂O); khí CO₂ xả ra ngoài hoặc dùng làm đục nước vôi trong.",
+      "safetyNote": "Không thu khí clo (Cl₂) bằng xi-lanh — khí clo độc, chỉ thu trong tủ hút. Khí H₂ dễ cháy — không đốt gần nguồn lửa lớn, chỉ đốt thử lượng nhỏ."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/gas-syringe@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "gas-syringe",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.05, "height": 0.16, "depth": 0.05 },
+      "dimensions": {
+        "height": { "value": 160, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 30, "unit": "mm", "status": "verified" },
+        "depth": { "value": 30, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 800,
+      "materialCount": 4,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Xi-lanh thu khí thủy tinh 100 mL" },
+        { "nodeName": "syringe_barrel", "role": "body", "description": "Thân xi-lanh thủy tinh trong suốt, vạch chia 10 mL" },
+        { "nodeName": "syringe_plunger", "role": "plunger", "description": "Pít-tông trượt theo thể tích khí đã thu" },
+        { "nodeName": "syringe_tip", "role": "connector", "description": "Đầu nối gắn vào miệng bình sinh khí" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Thủy tinh Borosilicate + pít-tông nhựa", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": true,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Xi-lanh thủy tinh 100 mL, vạch chia 10 mL"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
     "assetId": "OL3D-EQP-BKR-100",
     "slug": "coc-dong-thuy-tinh-100ml-bomex",
     "name": {
@@ -9217,6 +9299,105 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       { "id": "selectable", "state": "implemented" },
       { "id": "translatable", "state": "implemented" },
       { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Vật lí & Đo Lường KHTN",
+      "authorRole": "Giáo viên Vật lí",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-PEN-0001",
+    "slug": "qua-lac-con-lac-don",
+    "name": {
+      "vi": "Quả lắc con lắc đơn (dùng với cổng quang điện)",
+      "en": "Simple Pendulum Bob (for Photogate)"
+    },
+    "kind": "equipment",
+    "subject": "physics",
+    "category": "measuring-instrument",
+    "categoryIds": ["measuring-instrument"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L4",
+    "tags": [
+      "qua-lac",
+      "con-lac-don",
+      "pendulum",
+      "dao-dong",
+      "chu-ky",
+      "photogate",
+      "cong-quang-dien",
+      "dong-ho-do-thoi-gian-hien-so",
+      "vat-li-12"
+    ],
+    "summary": "Quả lắc con lắc đơn: quả cầu thép Ø 30 mm treo bằng dây mảnh trên giá đỡ đế nặng. Dao động thật theo T = 2π√(L/g) (g = 9,81 m/s²), biên độ 6°, tắt dần rất nhẹ; chiều dài dây chỉnh được 0,20–0,60 m (mặc định 0,50 m — T ≈ 1,42 s). Điểm treo tự nâng theo L để quả cầu lúc đứng yên luôn ngang đúng tầm tia cổng quang (10 cm). Đặt quả cầu vào khe cổng quang, xoay quả lắc 90° so với cổng rồi buông: quả cầu chắn tia 2 lần mỗi chu kỳ, đồng hồ ở chế độ T đo khoảng giữa hai lần chắn rồi nhân đôi ra chu kỳ.",
+    "textbookRef": {
+      "bookTitle": "Vật lí 12 (Kết nối tri thức với cuộc sống)",
+      "chapter": "Dao động điều hòa",
+      "lesson": "Bài 1: Thực hành đo chu kỳ con lắc đơn",
+      "figureRef": "Cổng quang điện và đồng hồ đo thời gian hiện số",
+      "standardFunction": "Dao động điều hòa với chu kỳ T = 2π√(L/g); quả cầu chắn tia hồng ngoại của cổng quang 2 lần mỗi chu kỳ để đồng hồ đo chu kỳ.",
+      "usageGuidelines": "1. Đặt quả lắc lên bàn gần cổng quang điện và đồng hồ đo thời gian hiện số. 2. Kéo quả lắc sao cho quả cầu lúc đứng yên nằm trong khe cổng quang, ngang tầm tia. 3. Xoay quả lắc 90° so với cổng để quả cầu đu vuông góc với tia. 4. Cắm giắc cổng quang vào ổ A/B của đồng hồ, bật nguồn, chọn chế độ T rồi nhấn «Buông quả lắc» trên bảng điều khiển. 5. Đổi chiều dài dây bằng ô nhập (0,20–0,60 m) để đo T theo L.",
+      "safetyNote": "Quả cầu thép nặng — không để rơi vào chân, không đu quả lắc quá mạnh (biên độ lớn thì công thức góc nhỏ không còn đúng). Bài này không có nguy hiểm hóa chất."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/pendulum@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "pendulum",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.16, "height": 0.72, "depth": 0.14 },
+      "dimensions": {
+        "height": { "value": 720, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 160, "unit": "mm", "status": "verified" },
+        "depth": { "value": 140, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 400,
+      "materialCount": 5,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Quả lắc con lắc đơn: giá đỡ + dây + quả cầu thép" },
+        { "nodeName": "rod", "role": "body", "description": "Cột giá đỡ — tự cao lên theo chiều dài dây để quả cầu luôn ngang tia" },
+        { "nodeName": "string", "role": "body", "description": "Dây treo mảnh, dài chỉnh được 0,20–0,60 m" },
+        { "nodeName": "bob", "role": "sensor", "description": "Quả cầu thép Ø 30 mm — chắn tia hồng ngoại của cổng quang" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Quả cầu thép Ø 30 mm · Dây mảnh · Giá đỡ kim loại", "status": "verified" },
+      "pendulumLength": { "value": 500, "unit": "mm", "status": "verified" },
+      "bobDiameter": { "value": 30, "unit": "mm", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": true,
+      "measuredQuantity": "time",
+      "rangeMin": { "value": 0.89, "unit": "s", "status": "verified" },
+      "rangeMax": { "value": 1.55, "unit": "s", "status": "verified" },
+      "leastCount": { "value": 0.001, "unit": "s", "status": "verified" },
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Chu kỳ lý thuyết T = 2π√(L/g), g = 9,81 m/s² (L = 0,20 m → T ≈ 0,90 s; L = 0,60 m → T ≈ 1,55 s)"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" },
+      { "id": "readScale", "state": "implemented" }
     ],
     "behaviorIds": ["bhv-core-spatial"],
     "validation": {

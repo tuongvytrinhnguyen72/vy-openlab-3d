@@ -11,6 +11,7 @@ import {
   photogateSessionOnEdge,
   photogateSessionReset,
   segmentIntersectsAABB,
+  segmentIntersectsSphere,
   type PhotogateChannel,
   type PhotogateSession,
   type PhotogateTimerCommand,
@@ -51,6 +52,13 @@ export interface PhotogateBlockerEntry {
   max: THREE.Vector3;
   /** Bề rộng chắn sáng đã biết (m) — thanh chắn sáng 0,05 m. */
   widthM?: number | null;
+  /**
+   * Vật chắn dạng hình cầu động (quả cầu con lắc): khi có 2 trường này
+   * thì tia được kiểm tra bằng segmentIntersectsSphere thay vì hộp bao
+   * (quả cầu đu đưa, hộp bao tĩnh của cả giá đỡ sẽ chắn tia giả).
+   */
+  sphereCenter?: THREE.Vector3;
+  sphereRadius?: number;
 }
 
 export interface PhotogateRuntimeData {
@@ -408,6 +416,11 @@ export function getPhotogateTelemetry(
   return telemetryByInstance.get(instanceId);
 }
 
+/** Mọi telemetry cổng quang trong cảnh — bảng con lắc đọc số đo mới nhất. */
+export function getAllPhotogateTelemetries(): PhotogateTelemetry[] {
+  return [...telemetryByInstance.values()];
+}
+
 /**
  * Phiên đo dùng chung theo đồng hồ (không theo từng cổng) cho các chế
  * độ cần NHIỀU cổng hoặc NHIỀU lần chắn mới hoàn tất một lần đo:
@@ -690,6 +703,25 @@ export function stepPhotogateWorld(
     let blockingWidthM: number | null = null;
     if (rt.jackPlugged && timerPowered) {
       for (const b of blockers) {
+        // Quả cầu con lắc: kiểm tra bằng hình cầu động (chính xác hơn
+        // hộp bao — hộp bao tĩnh của cả giá đỡ sẽ chắn tia giả).
+        if (b.sphereCenter !== undefined && b.sphereRadius !== undefined) {
+          _tmpV.copy(b.sphereCenter);
+          if (_tmpV.distanceTo(_beamMid) > 0.8) continue;
+          if (
+            segmentIntersectsSphere(
+              _beamP0,
+              _beamP1,
+              b.sphereCenter,
+              b.sphereRadius,
+            )
+          ) {
+            blocked = true;
+            if (b.widthM) blockingWidthM = b.widthM;
+            break;
+          }
+          continue;
+        }
         _tmpV.set(
           (b.min.x + b.max.x) / 2,
           (b.min.y + b.max.y) / 2,

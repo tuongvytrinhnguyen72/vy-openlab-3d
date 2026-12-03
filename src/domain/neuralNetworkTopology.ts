@@ -1602,6 +1602,24 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     glyphIcon: '💗'
   },
   {
+    id: 'gas-syringe',
+    assetId: 'OL3D-EQP-GSY-0001',
+    nameVi: 'Xi-lanh thu khí 100 mL',
+    nameStudent: 'Xi-lanh thu khí',
+    shortKeyword: 'Xi-lanh khí',
+    nameEn: 'Gas Syringe 100 mL',
+    category: 'G04_VOLUMETRIC',
+    subject: 'chemistry',
+    grades: ['grade8', 'grade9'],
+    ports: [],
+    studentPorts: ['Đầu nối gắn miệng bình', 'Pít-tông trượt theo thể tích khí', 'Vạch chia 10 mL'],
+    description: 'Xi-lanh thủy tinh thu khí dung tích 100 mL: gắn đầu nối vào miệng bình đang sinh khí (Zn + HCl → H₂; CaCO₃ + HCl → CO₂; Na + H₂O → H₂), khí đẩy pít-tông ra ngoài, thể tích khí đọc theo vạch chia 10 mL. Thu hay không là quyền người dùng — khí thoát ra không thu thì mất. Dùng lại cho mọi thí nghiệm sinh khí.',
+    studentTip: 'Chỉ thu khí H₂/CO₂ — không thu khí clo (Cl₂) bằng xi-lanh. Khí H₂ dễ cháy: chỉ đốt thử lượng nhỏ, xa nguồn lửa lớn.',
+    mathFormula: 'V_{\\text{khí}} \\in [0, 100]\\,\\text{ml}',
+    sgkFormula: 'Thu khí sinh ra trong phản ứng bằng xi-lanh',
+    glyphIcon: '💉'
+  },
+  {
     id: 'dc-fuse-1a',
     assetId: 'OL3D-EQP-DC-FUSE-0001',
     nameVi: 'Cầu chì 1A bảo vệ mạch điện (FUSE_IN, FUSE_OUT)',
@@ -2153,6 +2171,26 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     mathFormula: 'v = \\frac{0,05\\,\\text{m}}{\\Delta t}',
     sgkFormula: 'Thanh 5 cm chắn tia đo vận tốc',
     glyphIcon: '🏴'
+  },
+  {
+    id: 'pendulum',
+    assetId: 'OL3D-EQP-PEN-0001',
+    nameVi: 'Quả Lắc Con Lắc Đơn (Đo Chu Kỳ)',
+    nameStudent: 'Quả lắc con lắc',
+    shortKeyword: 'Quả lắc',
+    nameEn: 'Simple Pendulum Bob',
+    category: 'G03_TIME_TEMP',
+    subject: 'physics',
+    // Mạng nơ-ron chỉ có lớp 6–9 (ThcsGrade); quả lắc đi cùng cổng quang
+    // (grade7–9). Bài thí nghiệm gốc là Vật lí 12 — xem textbookRef catalog.
+    grades: ['grade7', 'grade8', 'grade9'],
+    ports: [],
+    studentPorts: ['Quả cầu thép Ø 30 mm', 'Dây treo 0,20–0,60 m'],
+    description: 'Quả lắc con lắc đơn: quả cầu thép Ø 30 mm treo dây mảnh trên giá đỡ, dao động thật theo T = 2π√(L/g), biên độ 6°, tắt dần rất nhẹ; chiều dài dây chỉnh được 0,20–0,60 m. Điểm treo tự nâng theo L để quả cầu lúc đứng yên luôn ngang tầm tia cổng quang — quả cầu chắn tia 2 lần mỗi chu kỳ để đồng hồ ở chế độ T đo chu kỳ.',
+    studentTip: 'Đặt quả cầu vào khe cổng quang rồi xoay quả lắc 90° so với cổng để quả cầu đu vuông góc với tia — đồng hồ chế độ T đo chu kỳ.',
+    mathFormula: 'T = 2\\pi\\sqrt{\\frac{L}{g}}',
+    sgkFormula: 'Chu kỳ con lắc T = 2π√(L/g)',
+    glyphIcon: '🔔'
   },
   {
     id: 'ac-power-strip-220v',
@@ -2818,6 +2856,41 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
     causalRule: 'Rót chất lỏng từ ống đong 100ml sang cốc đong thủy tinh 100ml BOMEX qua chốt bắt dính',
     studentCausal: 'Kéo ống đong bắt dính vào miệng cốc 100ml → Nhập lượng nước muốn rót vào cốc',
     experimentContext: 'Chuyển chất lỏng từ ống đong sang cốc 100ml'
+  },
+
+  // --- KHỚP NỐI NƠ-RON MỚI: XI-LANH THU KHÍ 100ML (TÁI SỬ DỤNG — Q9) ---
+  {
+    id: 'SYN-GSY-BKR100',
+    source: 'gas-syringe',
+    target: 'beaker-bomex-100',
+    type: 'fluid_receptacle',
+    weight: 0.9,
+    signalSpeed: 1.4,
+    causalRule: 'Gắn đầu xi-lanh vào miệng cốc đang sinh khí H₂ (Zn + HCl) — khí đẩy pít-tông ra ngoài, thể tích khí đọc theo vạch chia 10 mL (tối đa 100 mL)',
+    studentCausal: 'Kéo xi-lanh tới miệng cốc đang sủi bọt khí H₂ → Khí đẩy pít-tông ra, đọc thể tích khí theo vạch chia',
+    experimentContext: 'Thu khí hydro từ phản ứng Zn + HCl'
+  },
+  {
+    id: 'SYN-GSY-GBS',
+    source: 'gas-syringe',
+    target: 'glass-basin',
+    type: 'fluid_receptacle',
+    weight: 0.9,
+    signalSpeed: 1.4,
+    causalRule: 'Gắn đầu xi-lanh vào miệng chậu đang sinh khí H₂ (Na + H₂O) — khí đẩy pít-tông, thể tích khí đọc theo vạch chia (tối đa 100 mL)',
+    studentCausal: 'Kéo xi-lanh tới miệng chậu đang sủi bọt khí H₂ → Khí đẩy pít-tông ra, đọc thể tích khí theo vạch chia',
+    experimentContext: 'Thu khí hydro từ phản ứng Natri + Nước'
+  },
+  {
+    id: 'SYN-GSY-ERL',
+    source: 'gas-syringe',
+    target: 'erlenmeyer-flask',
+    type: 'fluid_receptacle',
+    weight: 0.9,
+    signalSpeed: 1.4,
+    causalRule: 'Gắn đầu xi-lanh vào miệng bình nón đang sinh khí CO₂ (CaCO₃ + HCl) — khí đẩy pít-tông, thể tích khí đọc theo vạch chia (tối đa 100 mL)',
+    studentCausal: 'Kéo xi-lanh tới miệng bình nón đang sủi bọt khí CO₂ → Khí đẩy pít-tông ra, đọc thể tích khí theo vạch chia',
+    experimentContext: 'Thu khí carbon dioxide từ phản ứng CaCO₃ + HCl'
   },
   {
     id: 'SYN-BKR100-BAL',
@@ -3903,6 +3976,17 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
     causalRule: 'Thanh chắn sáng 5cm đi qua khe cổng quang điện chắn tia hồng ngoại, đồng hồ tính vận tốc tức thời từ thời gian chắn tia và chiều dài thanh',
     studentCausal: 'Cho thanh chắn sáng 5cm chạy qua cổng quang điện → Đồng hồ tính ra vận tốc!',
     experimentContext: 'Đo vận tốc bằng thanh chắn sáng và cổng quang điện'
+  },
+  {
+    id: 'SYN-PEN-PHG',
+    source: 'pendulum',
+    target: 'photogate',
+    type: 'mechanical_rail',
+    weight: 0.95,
+    signalSpeed: 1.5,
+    causalRule: 'Quả cầu thép của con lắc đơn đu qua khe cổng quang điện, chắn tia hồng ngoại 2 lần trong mỗi chu kỳ; đồng hồ ở chế độ T đo khoảng giữa hai lần chắn rồi nhân đôi ra chu kỳ T = 2π√(L/g)',
+    studentCausal: 'Buông quả lắc đu qua khe cổng quang → Đồng hồ chế độ T đo ra chu kỳ con lắc!',
+    experimentContext: 'Đo chu kỳ con lắc đơn bằng cổng quang điện'
   },
   {
     id: 'SYN-PWR-PSU',

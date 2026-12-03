@@ -78,14 +78,35 @@ import {
   type TubeSolidId,
 } from './three-runtime/hoachat/reactionSimulator';
 import {
+  measurePipetteLiquid,
   measureSolutionPh,
   pourEquivalents,
 } from './three-runtime/phPaper/phPaperEngine';
 import { PH_PAPER_STRIP_COUNT } from './three-runtime/PhPaper3D';
 import {
   litmusColorForPh,
+  solveStoichiometry,
+  vesselStoichFromState,
   type LitmusKind,
+  type StoichInputAmount,
 } from './three-runtime/hoachat/stoichiometry';
+import {
+  effectiveLiquidForReaction,
+  feClProducts,
+  heatCuoh2ToCuo,
+  naClProducts,
+  naH2OSolution,
+  pipetteDrawFromVessel,
+  pipetteHasTrackedMoles,
+  pourTargetBlockedReason,
+  publishLiquidReactionProducts,
+  publishTubeReactionProducts,
+  mergeDissolvedMmol,
+  scaleDissolvedMmol,
+  spoonScoopFromVessel,
+  subtractDissolvedMmol,
+  type VesselCompositionLike,
+} from './three-runtime/hoachat/productReuse';
 import { LITMUS_STRIP_COUNT } from './three-runtime/Litmus3D';
 import {
   NA_CL_REACTION,
@@ -2403,11 +2424,13 @@ export default function App() {
 
       // Pass 2: Sync ALL objects attached inside ANY container (`attachmentSlot === 'inside-vessel'`)
       // Preserves exact local relative position when the parent container moves or rotates (including containers on a balance pan or tripod).
+      // TÁI SỬ DỤNG (Q9): xi-lanh thu khí gắn ở miệng bình (`gas-collect`) cũng theo miệng bình khi bình di chuyển.
       const syncInsideVesselPass = (sourceList: SceneInstance[]): SceneInstance[] =>
         sourceList.map((inst) => {
           if (
             !inst.instanceState.attachedToInstanceId ||
-            inst.instanceState.attachmentSlot !== 'inside-vessel'
+            (inst.instanceState.attachmentSlot !== 'inside-vessel' &&
+              inst.instanceState.attachmentSlot !== 'gas-collect')
           ) {
             return inst;
           }
@@ -2420,6 +2443,37 @@ export default function App() {
           const arch = instAsset?.geometry.proceduralArchetype;
           const pArch = assetsMap.get(parentTarget.assetId)?.geometry
             .proceduralArchetype;
+
+          // Xi-lanh thu khí: nằm ngang trên miệng bình (đầu nối hướng
+          // vào miệng bình), theo bình khi bình di chuyển/xoay.
+          if (inst.instanceState.attachmentSlot === 'gas-collect') {
+            const parentAsset = assetsMap.get(parentTarget.assetId);
+            const parentH =
+              parentAsset?.geometry.boundingBoxM.height ?? 0.09;
+            const pRotY = parentTarget.transform.rotationRad[1] ?? 0;
+            return {
+              ...inst,
+              transform: {
+                ...inst.transform,
+                positionM: [
+                  parentTarget.transform.positionM[0],
+                  Number(
+                    (
+                      (parentTarget.transform.positionM[1] ?? 0) +
+                      parentH +
+                      0.012
+                    ).toFixed(4),
+                  ),
+                  parentTarget.transform.positionM[2],
+                ] as [number, number, number],
+                rotationRad: [
+                  inst.transform.rotationRad[0] ?? 0,
+                  pRotY,
+                  inst.transform.rotationRad[2] ?? 0,
+                ] as [number, number, number],
+              },
+            };
+          }
 
           if (arch === 'thermometer') {
             const parentX = parentTarget.transform.positionM[0];
@@ -2908,6 +2962,54 @@ export default function App() {
             if (cur >= 1) return inst;
             const nextProg = Number(Math.min(1, cur + 0.011).toFixed(3));
             changed = true;
+            // TÁI SỬ DỤNG — khi dung dịch chuyển xong: công bố Cu(NO₃)₂
+            // tạo thành (hút/rót ra được, pH ≈ 4) + AgNO₃ còn dư. Bạc
+            // bám trên dây đồng (không đưa vào ngăn rắn của bình — muốn
+            // múc bạc thì dùng đồng thu hồi qua phản ứng ống nghiệm R14).
+            // Dây đồng chuẩn 3,00 g; AgNO₃ từ phAgMmol đã theo dõi.
+            let wirePublish: Partial<
+              Pick<
+                SceneInstance['instanceState'],
+                | 'vesselDissolvedMmol'
+                | 'phAgMmol'
+                | 'reactionProductsPublished'
+                | 'vesselLastReactionId'
+                | 'vesselLastReactionInputs'
+              >
+            > = {};
+            if (
+              nextProg >= 1 &&
+              !inst.instanceState.reactionProductsPublished
+            ) {
+              try {
+                const agno3Ml = (inst.instanceState.phAgMmol ?? 0) / 0.1;
+                const wireSol = solveStoichiometry('cu-agno3', [
+                  { speciesId: 'cu', amount: 3, unit: 'g' },
+                  { speciesId: 'agno3', amount: agno3Ml, unit: 'mL', concentrationM: 0.1 },
+                ]);
+                const cuNo3Mmol = Number(
+                  ((wireSol.products['cu-no3-2']?.moles ?? 0) * 1000).toFixed(3),
+                );
+                const agExcessMmol = Number(
+                  ((wireSol.excess['agno3']?.moles ?? 0) * 1000).toFixed(3),
+                );
+                wirePublish = {
+                  vesselDissolvedMmol: {
+                    ...(inst.instanceState.vesselDissolvedMmol ?? {}),
+                    ...(cuNo3Mmol > 0.0005 ? { 'cu-no3-2': cuNo3Mmol } : {}),
+                  },
+                  phAgMmol: agExcessMmol,
+                  reactionProductsPublished: true,
+                  vesselLastReactionId: 'cu-agno3',
+                  vesselLastReactionInputs: [
+                    { speciesId: 'cu', amount: 3, unit: 'g' },
+                    { speciesId: 'agno3', amount: agno3Ml, unit: 'mL', concentrationM: 0.1 },
+                  ] as StoichInputAmount[],
+                };
+              } catch {
+                wirePublish = {};
+              }
+            }
             return {
               ...inst,
               instanceState: {
@@ -2918,6 +3020,7 @@ export default function App() {
                 solutionReactionProgress: nextProg,
                 reactionStartedAtMs:
                   nextProg >= 1 ? null : inst.instanceState.reactionStartedAtMs,
+                ...wirePublish,
               },
             };
           }
@@ -2991,7 +3094,7 @@ export default function App() {
             tubeReactionStartMassRef.current.get(inst.instanceId) ??
             inst.instanceState.vesselSolidMassG ??
             0;
-          const dissolving = rx === 'zn-hcl' || rx === 'zn-h2so4' || rx === 'caco3-hcl' || rx === 'caco3-h2so4' || rx === 'zn-br2' || rx === 'naoh-water' || rx === 'naoh-cuso4' || rx === 'naoh-hcl' || rx === 'naoh-h2so4' || rx === 'naoh-br2';
+          const dissolving = rx === 'zn-hcl' || rx === 'zn-h2so4' || rx === 'caco3-hcl' || rx === 'caco3-h2so4' || rx === 'zn-br2' || rx === 'naoh-water' || rx === 'naoh-cuso4' || rx === 'naoh-hcl' || rx === 'naoh-h2so4' || rx === 'naoh-br2' || rx === 'naoh-agno3' || rx === 'cu-agno3' || rx === 'nacl-water' || rx === 'fecl3-water';
           const nextMass = dissolving
             ? Number((startMass * (1 - nextProg)).toFixed(2))
             : inst.instanceState.vesselSolidMassG;
@@ -3018,6 +3121,76 @@ export default function App() {
                   }
                 : {}),
               ...(nextProg >= 1 ? { vesselHeating: false } : {}),
+              // TÁI SỬ DỤNG — công bố sản phẩm đúng 1 lần khi phản ứng
+              // chạy xong: số dư ph*Mmol, chất tan, chất rắn dư, kết tủa
+              // (+ khối lượng) để lần rót/hút/múc sau lấy đúng số mol
+              // thực tế (xem productReuse.ts). Tính từ trạng thái lúc
+              // hoàn tất (startMass từ ref) — không dùng state đã vơi.
+              ...(nextProg >= 1 && !inst.instanceState.reactionProductsPublished
+                ? (publishTubeReactionProducts({
+                    ...inst.instanceState,
+                    reactionProgress: 1,
+                    vesselSolidMassG: nextMass,
+                    vesselReactionStartMassG: startMass,
+                  }) ?? {})
+                : {}),
+            },
+          };
+        });
+        // TÁI SỬ DỤNG (Q9): nạp khí vào xi-lanh thu khí đang gắn ở
+        // miệng bình — theo tiến trình phản ứng (0 → 1) × thể tích khí
+        // lý thuyết (H₂/CO₂, 24,79 L/mol), kẹp 100 mL. Tính từ trạng
+        // thái lúc phản ứng bắt đầu (vesselReactionStartMassG) để thể
+        // tích lý thuyết không vơi theo chất rắn đang tan.
+        const withGasSyringes = nextInstances.map((inst) => {
+          if (
+            inst.instanceState.attachmentSlot !== 'gas-collect' ||
+            !inst.instanceState.attachedToInstanceId
+          ) {
+            return inst;
+          }
+          const vessel = nextInstances.find(
+            (v) => v.instanceId === inst.instanceState.attachedToInstanceId,
+          );
+          if (!vessel) return inst;
+          const prog = vessel.instanceState.reactionProgress ?? 0;
+          if (
+            (vessel.instanceState.vesselGasReaction ?? 'none') === 'none' ||
+            prog <= 0
+          ) {
+            return inst;
+          }
+          let gasType: 'h2' | 'co2' | null = null;
+          let totalMl = 0;
+          try {
+            const sol = vesselStoichFromState(vessel.instanceState);
+            const h2Mol = sol?.solution.products['h2']?.moles ?? 0;
+            const co2Mol = sol?.solution.products['co2']?.moles ?? 0;
+            if (h2Mol > 0) {
+              gasType = 'h2';
+              totalMl = h2Mol * 24790;
+            } else if (co2Mol > 0) {
+              gasType = 'co2';
+              totalMl = co2Mol * 24790;
+            }
+          } catch {
+            gasType = null;
+          }
+          if (!gasType || totalMl <= 0) return inst;
+          const nextMl = Number(Math.min(100, prog * totalMl).toFixed(1));
+          if (
+            inst.instanceState.gasSyringeGasType === gasType &&
+            Math.abs((inst.instanceState.gasSyringeGasMl ?? 0) - nextMl) < 0.5
+          ) {
+            return inst;
+          }
+          changed = true;
+          return {
+            ...inst,
+            instanceState: {
+              ...inst.instanceState,
+              gasSyringeGasType: gasType,
+              gasSyringeGasMl: nextMl,
             },
           };
         });
@@ -3025,7 +3198,7 @@ export default function App() {
         return {
           ...prev,
           sceneRevision: prev.sceneRevision + 1,
-          instances: nextInstances,
+          instances: withGasSyringes,
         };
       });
       if (completed.rx) {
@@ -3085,6 +3258,10 @@ export default function App() {
             if (nextProg >= 1) {
               notifyMsg =
                 '✅ Phản ứng 2Na + Cl₂ → 2NaCl hoàn tất: natri cháy sáng vàng-trắng, khói trắng, tinh thể NaCl trắng bám thành bình. Đợi bình nguội hẳn rồi mới mở bình.';
+              // TÁI SỬ DỤNG — công bố NaCl tạo thành vào bình: tinh thể
+              // NaCl (múc bằng thìa) + khí Cl₂ còn lại (dùng chung bình
+              // với Fe + Cl₂ — lấy từ cl2RemainingMl, mặc định 250 mL).
+              const naClOut = naClProducts(mass, st.cl2RemainingMl ?? 250);
               return {
                 ...inst,
                 instanceState: {
@@ -3093,6 +3270,11 @@ export default function App() {
                   naClReactionRunning: false,
                   naClReactionDone: true,
                   naClCoolStartSec: Date.now() / 1000,
+                  vesselSolidType: 'nacl' as const,
+                  vesselSolidMassG: naClOut.naclMassG,
+                  naclMassG: naClOut.naclMassG,
+                  cl2RemainingMl: naClOut.cl2RemainingMl,
+                  reactionProductsPublished: true,
                 },
               };
             }
@@ -3177,7 +3359,27 @@ export default function App() {
             }
             changed = true;
             const patch = feClInstancePatchFromState(result.state);
-            return { ...inst, instanceState: { ...st, ...patch } };
+            // TÁI SỬ DỤNG — công bố FeCl₃ tạo thành vào bình khi phản ứng
+            // vừa xong: tinh thể FeCl₃ (múc bằng thìa / phun nước hòa
+            // tan) + khí Cl₂ còn lại (dùng chung bình với Na + Cl₂).
+            // Dây sắt chuẩn 1 g (FE_WIRE_MASS_G) — không nhập khối lượng.
+            const feClPublish =
+              result.state.reactionDone && !beforeDone
+                ? (() => {
+                    const feOut = feClProducts(1, st.cl2RemainingMl ?? 250);
+                    return {
+                      vesselSolidType: 'fecl3' as const,
+                      vesselSolidMassG: feOut.feCl3MassG,
+                      feCl3MassG: feOut.feCl3MassG,
+                      cl2RemainingMl: feOut.cl2RemainingMl,
+                      reactionProductsPublished: true,
+                    };
+                  })()
+                : {};
+            return {
+              ...inst,
+              instanceState: { ...st, ...patch, ...feClPublish },
+            };
           }
           feClCoolSecRef.current.delete(inst.instanceId);
           return inst;
@@ -3212,6 +3414,11 @@ export default function App() {
       let notifyMsg: string | null = null;
       setScene((prev) => {
         let changed = false;
+        // TÁI SỬ DỤNG — khi phản ứng vừa xong, công bố dung dịch NaOH
+        // tạo thành vào bình đang dùng (chậu hoặc đĩa) để lấy ra dùng
+        // lại được (pipette/rót). Chậu là instance khác với đĩa (đĩa giữ
+        // state NaH2O) nên công bố ở lượt map thứ hai sau đây.
+        let naH2OPublish: { massG: number; waterMl: number; vessel: 'basin' | 'dish' } | null = null;
         const nextInstances = prev.instances.map((inst) => {
           const st = inst.instanceState;
           if (!inst.visible) return inst;
@@ -3226,15 +3433,210 @@ export default function App() {
             if (result.state.reactionDone && !beforeDone) {
               notifyMsg =
                 '✅ Phản ứng 2Na + 2H₂O → 2NaOH + H₂↑ hoàn tất: natri tan hết, tạo dung dịch NaOH. Đợi dung dịch nguội hẳn rồi mới thu dung dịch.';
+              const massG = result.state.droppedMassG ?? 0;
+              const vessel = result.state.sodiumInVessel ?? 'basin';
+              const waterMl =
+                vessel === 'basin' ? result.state.basinWaterMl : result.state.dishWaterMl;
+              if (massG > 0 && waterMl > 0) {
+                naH2OPublish = { massG, waterMl, vessel };
+              }
             } else if (result.state.cooled && !beforeCooled) {
               notifyMsg =
-                '❄️ Dung dịch đã nguội hẳn — có thể thu dung dịch NaOH vào bình chứa chất thải.';
+                '❄️ Dung dịch đã nguội hẳn — có thể lấy dung dịch NaOH ra dùng lại cho phản ứng khác, hoặc dọn dẹp để đặt lại bàn thí nghiệm.';
             }
             changed = true;
             const patch = naH2OInstancePatchFromState(result.state);
             return { ...inst, instanceState: { ...st, ...patch } };
           }
           return inst;
+        });
+        let outInstances = nextInstances;
+        if (naH2OPublish) {
+          const pub = naH2OPublish as { massG: number; waterMl: number; vessel: 'basin' | 'dish' };
+          const sol = naH2OSolution(pub.massG, pub.waterMl);
+          if (sol) {
+            outInstances = outInstances.map((inst) => {
+              const isTarget =
+                pub.vessel === 'basin'
+                  ? inst.assetId === 'OL3D-EQP-GBS-0001'
+                  : inst.assetId === 'OL3D-EQP-PD-0001' &&
+                    Boolean(inst.instanceState.naH2OReactionDone);
+              if (!isTarget) return inst;
+              return {
+                ...inst,
+                instanceState: {
+                  ...inst.instanceState,
+                  liquidSubstance: 'naoh' as const,
+                  liquidLevelMl: pub.waterMl,
+                  baseLiquidLevelMl: pub.waterMl,
+                  phBaseMmol: sol.naohMmol,
+                  phAcidMmol: 0,
+                  phCuMmol: 0,
+                  phBr2Mmol: 0,
+                  phAgMmol: 0,
+                  vesselDissolvedMmol: { naoh: sol.naohMmol },
+                  naohSourceLabelVi: sol.sourceLabelVi,
+                  reactionProductsPublished: true,
+                  vesselLastReactionId: 'na-h2o',
+                  vesselLastReactionInputs: [
+                    { speciesId: 'na', amount: pub.massG, unit: 'g' },
+                    { speciesId: 'h2o', amount: pub.waterMl, unit: 'mL' },
+                  ],
+                },
+              };
+            });
+          }
+        }
+        // TÁI SỬ DỤNG (Q9): nạp H₂ vào xi-lanh thu khí gắn ở miệng
+        // chậu/đĩa — theo tiến trình phản ứng × thể tích H₂ lý thuyết
+        // (2Na → H₂, 24,79 L/mol; 0,5 g Na → ~270 mL, kẹp 100 mL).
+        // State NaH2O nằm trên đĩa Petri, bình chứa natri có thể là
+        // chậu (mode A) hoặc đĩa (mode B) — chỉ nạp khi xi-lanh gắn
+        // đúng bình đang chứa natri.
+        const naH2ODishState = outInstances.find(
+          (i) =>
+            i.visible &&
+            (i.instanceState.naH2OReactionRunning ||
+              i.instanceState.naH2OReactionDone),
+        );
+        const naH2OProg =
+          naH2ODishState?.instanceState.naH2OReactionProgress ?? 0;
+        const naH2OMassG =
+          naH2ODishState?.instanceState.naH2ODroppedMassG ?? 0;
+        const h2TotalMl =
+          naH2OMassG > 0 ? (naH2OMassG / 23 / 2) * 24790 : 0;
+        if (naH2ODishState && naH2OProg > 0 && h2TotalMl > 0) {
+          const inVessel =
+            naH2ODishState.instanceState.naH2OSodiumInVessel ?? 'basin';
+          outInstances = outInstances.map((inst) => {
+            if (
+              inst.instanceState.attachmentSlot !== 'gas-collect' ||
+              !inst.instanceState.attachedToInstanceId
+            ) {
+              return inst;
+            }
+            const vessel = outInstances.find(
+              (v) => v.instanceId === inst.instanceState.attachedToInstanceId,
+            );
+            if (!vessel) return inst;
+            const vesselKind =
+              vessel.assetId === 'OL3D-EQP-GBS-0001'
+                ? 'basin'
+                : vessel.assetId === 'OL3D-EQP-PD-0001'
+                  ? 'dish'
+                  : null;
+            if (vesselKind !== inVessel) return inst;
+            const nextMl = Number(
+              Math.min(100, naH2OProg * h2TotalMl).toFixed(1),
+            );
+            if (
+              inst.instanceState.gasSyringeGasType === 'h2' &&
+              Math.abs((inst.instanceState.gasSyringeGasMl ?? 0) - nextMl) <
+                0.5
+            ) {
+              return inst;
+            }
+            changed = true;
+            return {
+              ...inst,
+              instanceState: {
+                ...inst.instanceState,
+                gasSyringeGasType: 'h2',
+                gasSyringeGasMl: nextMl,
+              },
+            };
+          });
+        }
+        if (!changed) return prev;
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: outInstances,
+        };
+      });
+      if (notifyMsg) notify(notifyMsg, 'success');
+    }, 125);
+    return () => window.clearInterval(timer);
+  }, [scene.instances, notify]);
+
+  // TÁI SỬ DỤNG (Q6 — Tran chốt làm luôn) — Đun Cu(OH)₂ → CuO + H₂O:
+  // bình có kết tủa Cu(OH)₂ xanh lam đang đun trên đèn cồn đang cháy
+  // thì sau ~6 s kết tủa chuyển thành bột đen CuO (m = m_Cu(OH)₂ ×
+  // 80/98), nước bay hơi. CuO vào ngăn chất rắn (múc bằng thìa được).
+  const cuoh2HeatSecRef = useRef<Map<string, number>>(new Map());
+  useEffect(() => {
+    const targets = scene.instances.filter(
+      (i) =>
+        i.visible &&
+        i.instanceState.vesselHeating &&
+        i.instanceState.vesselPrecipitate === 'cuoh2' &&
+        (i.instanceState.vesselPrecipitateMassG ?? 0) > 0.05,
+    );
+    if (targets.length === 0) return;
+    const burnerLit = scene.instances.some(
+      (i) =>
+        assetsMap.get(i.assetId)?.geometry.proceduralArchetype === 'alcohol-burner' &&
+        Boolean(i.instanceState.isHeating),
+    );
+    if (!burnerLit) return;
+    const timer = window.setInterval(() => {
+      let notifyMsg: string | null = null;
+      setScene((prev) => {
+        let changed = false;
+        const nextInstances = prev.instances.map((inst) => {
+          const st = inst.instanceState;
+          if (
+            !inst.visible ||
+            !st.vesselHeating ||
+            st.vesselPrecipitate !== 'cuoh2' ||
+            (st.vesselPrecipitateMassG ?? 0) <= 0.05
+          ) {
+            cuoh2HeatSecRef.current.delete(inst.instanceId);
+            return inst;
+          }
+          const sec = (cuoh2HeatSecRef.current.get(inst.instanceId) ?? 0) + 0.125;
+          cuoh2HeatSecRef.current.set(inst.instanceId, sec);
+          if (sec < 6) return inst;
+          cuoh2HeatSecRef.current.delete(inst.instanceId);
+          const out = heatCuoh2ToCuo(st.vesselPrecipitateMassG ?? 0);
+          notifyMsg = `🔥 Đun nóng Cu(OH)₂ → CuO + H₂O: kết tủa xanh lam chuyển thành bột đen CuO (${out.cuoMassG.toFixed(2).replace('.', ',')} g), nước bay hơi. CuO nằm trong bình — múc ra bằng thìa được.`;
+          const s1 = st.vesselSolidType ?? 'none';
+          const s2 = st.vesselSecondSolidType ?? 'none';
+          const m1 = st.vesselSolidMassG ?? 0;
+          const m2 = st.vesselSecondSolidMassG ?? 0;
+          let solidPatch: Partial<
+            Pick<
+              SceneInstance['instanceState'],
+              | 'vesselSolidType'
+              | 'vesselSolidMassG'
+              | 'vesselSecondSolidType'
+              | 'vesselSecondSolidMassG'
+            >
+          > = {};
+          if (s1 === 'cuo') {
+            solidPatch = { vesselSolidMassG: Number((m1 + out.cuoMassG).toFixed(2)) };
+          } else if (s2 === 'cuo') {
+            solidPatch = { vesselSecondSolidMassG: Number((m2 + out.cuoMassG).toFixed(2)) };
+          } else if (s1 === 'none') {
+            solidPatch = { vesselSolidType: 'cuo', vesselSolidMassG: out.cuoMassG };
+          } else if (s2 === 'none') {
+            solidPatch = { vesselSecondSolidType: 'cuo', vesselSecondSolidMassG: out.cuoMassG };
+          } else {
+            // Cả 2 ngăn rắn đều đầy (hiếm) — CuO vào ngăn 2 (chất rắn
+            // nhẹ hơn thường là sản phẩm phụ, đã ghi trong thẻ kết quả).
+            solidPatch = { vesselSecondSolidType: 'cuo', vesselSecondSolidMassG: out.cuoMassG };
+          }
+          changed = true;
+          return {
+            ...inst,
+            instanceState: {
+              ...st,
+              vesselPrecipitate: 'none' as const,
+              vesselPrecipitateMassG: 0,
+              vesselHeating: false,
+              ...solidPatch,
+            },
+          };
         });
         if (!changed) return prev;
         return {
@@ -3246,7 +3648,7 @@ export default function App() {
       if (notifyMsg) notify(notifyMsg, 'success');
     }, 125);
     return () => window.clearInterval(timer);
-  }, [scene.instances, notify]);
+  }, [scene.instances, assetsMap, notify]);
 
   // Đun nóng ống nghiệm trên đèn cồn: Zn + S chỉ bắt đầu phản ứng khi có
   // đèn cồn đang cháy trong scene. Nếu chưa bật đèn thì cảnh báo 1 lần
@@ -3454,6 +3856,18 @@ export default function App() {
       const targetAsset = targetInst ? assetsMap.get(targetInst.assetId) : null;
       const targetArch = targetAsset?.geometry.proceduralArchetype;
 
+      // TÁI SỬ DỤNG — chặn đỏ R-1/R-2 (mục 7): KHÔNG rót dung dịch vào
+      // bình khí clo (clo thoát ra / phản ứng không kiểm soát) và KHÔNG
+      // rót vào đèn cồn (cháy). Viewport đã không gợi ý slot này, đây
+      // là phòng thủ tầng 2 (xem pourTargetBlockedReason, test T9).
+      if (slot === 'pour-liquid' && targetInst) {
+        const blockedReason = pourTargetBlockedReason(targetArch);
+        if (blockedReason) {
+          notify(blockedReason, 'error');
+          return;
+        }
+      }
+
       // Calculate liquid transfer amount if slot === 'pour-liquid'
       const draggedHoachatSpec = draggedArch
         ? HOACHAT_BY_ARCHETYPE[draggedArch]
@@ -3466,20 +3880,31 @@ export default function App() {
           : draggedArch === 'beaker-bomex-100' ||
               draggedArch === 'thermal-heating-vessel' ||
               draggedArch === 'evaporating-porcelain-dish' ||
-              draggedArch === 'porcelain-dish'
+              draggedArch === 'porcelain-dish' ||
+              // TÁI SỬ DỤNG: chậu / đĩa bắt đầu rỗng.
+              draggedArch === 'glass-basin' ||
+              draggedArch === 'petri-dish'
             ? 0
             : 40);
       const targetCapMl =
         targetArch === 'overflow-can'
           ? 210
-          : targetAsset?.scientificProperties.capacity?.value ?? 100;
+          : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL (không có
+            // trường capacity trong catalog).
+            targetArch === 'glass-basin'
+            ? 500
+            : targetArch === 'petri-dish'
+              ? 20
+              : targetAsset?.scientificProperties.capacity?.value ?? 100;
       const targetCurBaseMl =
         targetInst?.instanceState.baseLiquidLevelMl ??
         targetInst?.instanceState.liquidLevelMl ??
         (targetArch === 'beaker-bomex-100' ||
         targetArch === 'thermal-heating-vessel' ||
         targetArch === 'evaporating-porcelain-dish' ||
-        targetArch === 'porcelain-dish'
+        targetArch === 'porcelain-dish' ||
+        targetArch === 'glass-basin' ||
+        targetArch === 'petri-dish'
           ? 0
           : targetCapMl * 0.5);
       const defaultPourAmt =
@@ -3523,12 +3948,7 @@ export default function App() {
         draggedInst.instanceState.spoonSolidType !== 'none' &&
         (draggedInst.instanceState.spoonSolidMassG ?? 0) > 0.05;
       const spoonDropSolidType =
-        (draggedInst.instanceState.spoonSolidType ?? 'none') as
-          | 'zn'
-          | 's'
-          | 'caco3'
-          | 'naoh'
-          | 'none';
+        (draggedInst.instanceState.spoonSolidType ?? 'none') as TubeSolidId;
       const spoonDropMassG = isSpoonDropDock
         ? (draggedInst.instanceState.spoonSolidMassG ?? 5.0)
         : 0;
@@ -3641,6 +4061,8 @@ export default function App() {
                 baseMmol: v.phBaseMmol,
                 cuMmol: v.phCuMmol,
                 br2Mmol: v.phBr2Mmol,
+                agMmol: v.phAgMmol,
+                dissolvedMmol: v.vesselDissolvedMmol,
                 gasReaction: v.vesselGasReaction,
                 reactionProgress: prog,
                 solidReactedG: Math.max(0, startMass - curMass),
@@ -3662,7 +4084,9 @@ export default function App() {
           : null;
       // Cách 2: nhỏ 1 giọt dung dịch từ pipette lên mẩu giấy — pH tính
       // từ dung dịch tinh khiết trong pipette (giấy vạn năng + quỳ tím
-      // dùng chung phép đo này).
+      // dùng chung phép đo này). TÁI SỬ DỤNG: pipette hút từ BÌNH thì
+      // dùng số mol thực tế đã theo dõi (pipette*Mmol), không tính lại
+      // từ nồng độ lọ gốc.
       const isLitmusStripDrop =
         slot === 'litmus-strip-drop' &&
         (targetArch === 'litmus-paper-strip-blue' ||
@@ -3673,13 +4097,21 @@ export default function App() {
         draggedArch === 'glass-dropper-pipette' &&
         targetInst &&
         (draggedInst.instanceState.liquidLevelMl ?? 0) > 0.5
-          ? measureSolutionPh({
-              liquid: draggedInst.instanceState.liquidSubstance ?? 'water',
-              liquidMl: Math.max(
-                0.5,
-                draggedInst.instanceState.liquidLevelMl ?? 0,
-              ),
-            })
+          ? measurePipetteLiquid(
+              draggedInst.instanceState.liquidSubstance ?? 'water',
+              Math.max(0.5, draggedInst.instanceState.liquidLevelMl ?? 0),
+              pipetteHasTrackedMoles(draggedInst.instanceState)
+                ? {
+                    acidMmol: draggedInst.instanceState.pipetteAcidMmol,
+                    baseMmol: draggedInst.instanceState.pipetteBaseMmol,
+                    cuMmol: draggedInst.instanceState.pipetteCuMmol,
+                    br2Mmol: draggedInst.instanceState.pipetteBr2Mmol,
+                    agMmol: draggedInst.instanceState.pipetteAgMmol,
+                    dissolvedMmol:
+                      draggedInst.instanceState.pipetteDissolvedMmol,
+                  }
+                : undefined,
+            )
           : null;
       // Giấy quỳ tím — Cách 2: màu quỳ theo pH giọt dung dịch.
       const litmusDropMeasurement =
@@ -3875,6 +4307,7 @@ export default function App() {
                 : {}),
               // Rót dung dịch ra khỏi bình: số mol trong bình nguồn giảm
               // theo tỉ lệ thể tích còn lại (để đo pH sau này vẫn đúng).
+              // TÁI SỬ DỤNG: chất tan cũng vơi theo đúng tỉ lệ.
               ...(slot === 'pour-liquid' &&
               pourAmountMl > 0 &&
               curBaseMl > 0.5
@@ -3909,8 +4342,40 @@ export default function App() {
                           3,
                         ),
                       ),
+                      vesselDissolvedMmol: scaleDissolvedMmol(
+                        inst.instanceState.vesselDissolvedMmol,
+                        remainFrac,
+                      ),
                     };
                   })()
+                : {}),
+              // TÁI SỬ DỤNG: nhỏ 1 giọt từ pipette lên giấy — số mol
+              // thực tế trong pipette cũng vơi 1 mL theo tỉ lệ.
+              ...(slot === 'ph-strip-drop' &&
+              pipetteHasTrackedMoles(inst.instanceState) &&
+              (inst.instanceState.liquidLevelMl ?? 0) > 0.5
+                ? (() => {
+                    const curMl = inst.instanceState.liquidLevelMl ?? 0;
+                    const remainFrac = Math.max(0, (curMl - 1) / curMl);
+                    const r3 = (v: number | undefined) =>
+                      Number(((v ?? 0) * remainFrac).toFixed(3));
+                    return {
+                      pipetteAcidMmol: r3(inst.instanceState.pipetteAcidMmol),
+                      pipetteBaseMmol: r3(inst.instanceState.pipetteBaseMmol),
+                      pipetteCuMmol: r3(inst.instanceState.pipetteCuMmol),
+                      pipetteBr2Mmol: r3(inst.instanceState.pipetteBr2Mmol),
+                      pipetteAgMmol: r3(inst.instanceState.pipetteAgMmol),
+                      pipetteDissolvedMmol: scaleDissolvedMmol(
+                        inst.instanceState.pipetteDissolvedMmol,
+                        remainFrac,
+                      ),
+                    };
+                  })()
+                : {}),
+              // TÁI SỬ DỤNG: bình rót cạn hẳn thì xóa danh tính dung dịch
+              // (lần rót sau vào bình trống tính lại từ đầu).
+              ...(slot === 'pour-liquid' && (nextLiquidMl ?? 0) <= 0.5
+                ? { liquidSubstance: undefined }
                 : {}),
               // Mẩu giấy vừa nhúng vào dung dịch: ghi kết quả đo pH (màu
               // loang trong 0,8 giây ở viewport).
@@ -4090,6 +4555,41 @@ export default function App() {
         // (Zn/CaCO3 + HCl, Zn + CuSO4, Zn + Br2, Zn + S khi đun nóng).
         // Bình có thể chứa 2 chất rắn cùng lúc (ví dụ Zn + S để đun nóng).
         if (isSpoonDropDock && inst.instanceId === targetInstanceId) {
+          const dropLiquidMl = inst.instanceState.liquidLevelMl ?? 0;
+          const dropSub = inst.instanceState.liquidSubstance;
+          // TÁI SỬ DỤNG — viên NaOH rắn thả vào dung dịch HNO₃ (từ R13
+          // vừa đủ) hoặc dung dịch FeCl₃ (từ R16): phản ứng lỏng–lỏng
+          // tức thì (R20/R21), không qua phản ứng ống nghiệm. Viên
+          // NaOH tan ngay (không nằm lại trong ngăn rắn); kết tủa
+          // Fe(OH)₃ (nếu có) được công bố kèm khối lượng.
+          if (
+            spoonDropSolidType === 'naoh' &&
+            (dropSub === 'hno3' || dropSub === 'fecl3') &&
+            dropLiquidMl > 0.5
+          ) {
+            const liqRx: LiquidReactionId =
+              dropSub === 'hno3' ? 'hno3-naoh' : 'fecl3-naoh';
+            const postState = {
+              ...inst.instanceState,
+              phBaseMmol: Number(
+                (
+                  (inst.instanceState.phBaseMmol ?? 0) +
+                  25 * spoonDropMassG
+                ).toFixed(3),
+              ),
+              liquidReaction: liqRx,
+            };
+            const published = publishLiquidReactionProducts(postState);
+            return {
+              ...inst,
+              instanceState: {
+                ...inst.instanceState,
+                phBaseMmol: postState.phBaseMmol,
+                liquidReaction: liqRx,
+                ...(published ?? {}),
+              },
+            };
+          }
           const prevSolidType = inst.instanceState.vesselSolidType ?? 'none';
           const prevSolidMass = inst.instanceState.vesselSolidMassG ?? 0;
           const prevSecondType = inst.instanceState.vesselSecondSolidType ?? 'none';
@@ -4143,11 +4643,26 @@ export default function App() {
                   }
                 : {}),
               // Viên NaOH rắn vào CuSO₄ → kết tủa Cu(OH)₂ xanh lam lắng đáy.
+              // Viên NaOH rắn vào AgNO₃ → kết tủa Ag₂O nâu đen lắng đáy (R22).
               vesselPrecipitate:
                 nextReaction === 'naoh-cuso4'
                   ? 'cuoh2'
-                  : (inst.instanceState.vesselPrecipitate ?? 'none'),
+                  : nextReaction === 'naoh-agno3'
+                    ? 'ag2o'
+                    : (inst.instanceState.vesselPrecipitate ?? 'none'),
               reactionProgress: nextReaction === 'none' ? 0 : 0,
+              // TÁI SỬ DỤNG: phản ứng mới bắt đầu thì lượng chất GỐC đã
+              // lưu cho thẻ Kết Quả không còn đúng nữa — xóa để thẻ suy
+              // lại từ trạng thái hiện tại; khi phản ứng xong, tick sẽ
+              // công bố lại (kèm lượng gốc mới).
+              ...(nextReaction !== 'none' &&
+              nextReaction !== (inst.instanceState.vesselGasReaction ?? 'none')
+                ? {
+                    reactionProductsPublished: false,
+                    vesselLastReactionId: undefined,
+                    vesselLastReactionInputs: undefined,
+                  }
+                : {}),
             },
           };
         }
@@ -4155,14 +4670,21 @@ export default function App() {
         // Pouring target vessel receives liquid (updates its baseLiquidLevelMl and chemical substance + reaction)
         if (slot === 'pour-liquid' && inst.instanceId === targetInstanceId) {
           const nextMl = Number((targetCurBaseMl + pourAmountMl).toFixed(1));
-          const isPouringAgNO3 =
-            draggedArch === 'reagent-bottle-agno3-400' ||
-            draggedInst.instanceState.liquidSubstance === 'agno3' ||
-            draggedInst.instanceState.liquidSubstance === 'cu-no3-2';
           const srcSub = getSourceLiquidSubstanceForArch(
             draggedArch,
             draggedInst.instanceState.liquidSubstance,
           );
+          // TÁI SỬ DỤNG: dung dịch hiệu dụng để giải phản ứng — dung
+          // dịch đã hết acid/base tự do (chỉ còn muối tan) thì không
+          // được giải thành trung hòa giả (xem effectiveLiquidForReaction).
+          const srcSubForReaction = effectiveLiquidForReaction(
+            srcSub,
+            draggedInst.instanceState,
+          );
+          const isPouringAgNO3 =
+            draggedArch === 'reagent-bottle-agno3-400' ||
+            srcSubForReaction === 'agno3' ||
+            srcSubForReaction === 'cu-no3-2';
           // Số mol đương lượng rót vào bình: lấy theo tỉ lệ từ số mol đã
           // theo dõi của bình nguồn (nếu có — hỗn hợp đã trung hòa một
           // phần), nếu không tính từ dung dịch tinh khiết của nguồn
@@ -4194,6 +4716,14 @@ export default function App() {
                   ...pourEquivalents(srcSub, pourAmountMl),
                   ag: srcSub === 'agno3' ? 0.1 * pourAmountMl : 0,
                 };
+          // TÁI SỬ DỤNG: chất tan rót theo cùng tỉ lệ thể tích.
+          const pouredDissolved =
+            srcMoleTotal > 0
+              ? scaleDissolvedMmol(
+                  draggedInst.instanceState.vesselDissolvedMmol,
+                  pourFrac,
+                )
+              : {};
           const prevSubstance = inst.instanceState.liquidSubstance;
           const nextSubstance = isPouringAgNO3
             ? ('agno3' as const)
@@ -4214,60 +4744,102 @@ export default function App() {
           );
           // Phản ứng lỏng – lỏng khi rót trộn 2 dung dịch (AgNO3+HCl → AgCl↓,
           // NaOH+HCl → trung hòa, NaOH+CuSO4 → Cu(OH)2↓). Chỉ xét khi bình
-          // đã có sẵn dung dịch thuốc thử.
+          // đã có sẵn dung dịch thuốc thử. Dùng dung dịch HIỆU DỤNG để
+          // không giải nhầm dung dịch đã hết acid/base (chỉ còn muối).
+          const prevSubForReaction = effectiveLiquidForReaction(
+            prevSubstance,
+            inst.instanceState,
+          );
           const nextLiquidReaction =
             targetCurBaseMl > 0.2 && prevSubstance && prevSubstance !== 'water'
-              ? resolveLiquidReaction(prevSubstance, srcSub)
+              ? resolveLiquidReaction(prevSubForReaction, srcSubForReaction)
               : 'none';
           const nextPrecipitate =
             nextLiquidReaction !== 'none'
               ? LIQUID_REACTIONS[nextLiquidReaction].precipitate
               : (inst.instanceState.vesselPrecipitate ?? 'none');
+          // Trạng thái bình sau khi rót (trước khi công bố sản phẩm
+          // lỏng–lỏng) — để publishLiquidReactionProducts giải từ tổng
+          // số mol đã theo dõi.
+          const mergedState = {
+            ...inst.instanceState,
+            liquidLevelMl: nextMl,
+            baseLiquidLevelMl: nextMl,
+            liquidSubstance: nextSubstance,
+            vesselGasReaction: nextReaction,
+            // Cộng số mol đương lượng vừa rót vào (để đo pH sau này).
+            phAcidMmol: Number(
+              ((inst.instanceState.phAcidMmol ?? 0) + pouredEq.acid).toFixed(
+                3,
+              ),
+            ),
+            phBaseMmol: Number(
+              ((inst.instanceState.phBaseMmol ?? 0) + pouredEq.base).toFixed(
+                3,
+              ),
+            ),
+            phCuMmol: Number(
+              ((inst.instanceState.phCuMmol ?? 0) + pouredEq.cu).toFixed(3),
+            ),
+            phBr2Mmol: Number(
+              ((inst.instanceState.phBr2Mmol ?? 0) + pouredEq.br2).toFixed(
+                3,
+              ),
+            ),
+            phAgMmol: Number(
+              ((inst.instanceState.phAgMmol ?? 0) + pouredEq.ag).toFixed(3),
+            ),
+            vesselDissolvedMmol: mergeDissolvedMmol(
+              inst.instanceState.vesselDissolvedMmol,
+              pouredDissolved,
+            ),
+            // Rót dung dịch NaOH tự điều chế (từ Na + H₂O) sang bình
+            // khác thì nhãn nguồn đi theo (Q11).
+            ...(srcSub === 'naoh' && draggedInst.instanceState.naohSourceLabelVi
+              ? {
+                  naohSourceLabelVi:
+                    draggedInst.instanceState.naohSourceLabelVi,
+                }
+              : {}),
+            reactionProgress:
+              nextReaction !== 'none' &&
+              inst.instanceState.vesselGasReaction !== nextReaction
+                ? 0
+                : (inst.instanceState.reactionProgress ?? 0),
+            liquidReaction:
+              nextLiquidReaction !== 'none'
+                ? nextLiquidReaction
+                : (inst.instanceState.liquidReaction ?? 'none'),
+            vesselPrecipitate: nextPrecipitate,
+            solutionReactionProgress: isPouringAgNO3
+              ? inst.instanceState.solutionReactionProgress ?? 0
+              : targetCurBaseMl <= 0.2
+                ? 0
+                : inst.instanceState.solutionReactionProgress,
+            // TÁI SỬ DỤNG: phản ứng ống nghiệm mới bắt đầu thì lượng
+            // chất GỐC đã lưu cho thẻ Kết Quả không còn đúng nữa — xóa
+            // để thẻ suy lại từ trạng thái hiện tại.
+            ...(nextReaction !== 'none' &&
+            nextReaction !== (inst.instanceState.vesselGasReaction ?? 'none')
+              ? {
+                  reactionProductsPublished: false,
+                  vesselLastReactionId: undefined,
+                  vesselLastReactionInputs: undefined,
+                }
+              : {}),
+          };
+          // TÁI SỬ DỤNG — công bố sản phẩm lỏng–lỏng ngay khi rót trộn
+          // (kết tủa + khối lượng, chất tan, số dư ph*Mmol) để lần
+          // rót/hút/múc sau lấy đúng số mol thực tế.
+          const published =
+            nextLiquidReaction !== 'none'
+              ? publishLiquidReactionProducts(mergedState)
+              : null;
           return {
             ...inst,
             instanceState: {
-              ...inst.instanceState,
-              liquidLevelMl: nextMl,
-              baseLiquidLevelMl: nextMl,
-              liquidSubstance: nextSubstance,
-              vesselGasReaction: nextReaction,
-              // Cộng số mol đương lượng vừa rót vào (để đo pH sau này).
-              phAcidMmol: Number(
-                ((inst.instanceState.phAcidMmol ?? 0) + pouredEq.acid).toFixed(
-                  3,
-                ),
-              ),
-              phBaseMmol: Number(
-                ((inst.instanceState.phBaseMmol ?? 0) + pouredEq.base).toFixed(
-                  3,
-                ),
-              ),
-              phCuMmol: Number(
-                ((inst.instanceState.phCuMmol ?? 0) + pouredEq.cu).toFixed(3),
-              ),
-              phBr2Mmol: Number(
-                ((inst.instanceState.phBr2Mmol ?? 0) + pouredEq.br2).toFixed(
-                  3,
-                ),
-              ),
-              phAgMmol: Number(
-                ((inst.instanceState.phAgMmol ?? 0) + pouredEq.ag).toFixed(3),
-              ),
-              reactionProgress:
-                nextReaction !== 'none' &&
-                inst.instanceState.vesselGasReaction !== nextReaction
-                  ? 0
-                  : (inst.instanceState.reactionProgress ?? 0),
-              liquidReaction:
-                nextLiquidReaction !== 'none'
-                  ? nextLiquidReaction
-                  : (inst.instanceState.liquidReaction ?? 'none'),
-              vesselPrecipitate: nextPrecipitate,
-              solutionReactionProgress: isPouringAgNO3
-                ? inst.instanceState.solutionReactionProgress ?? 0
-                : targetCurBaseMl <= 0.2
-                  ? 0
-                  : inst.instanceState.solutionReactionProgress,
+              ...mergedState,
+              ...(published ?? {}),
             },
           };
         }
@@ -4582,6 +5154,11 @@ export default function App() {
               `⚗️ Phản ứng: 2NaOH + Br₂ → NaBr + NaBrO + H₂O — Dung dịch bromine vàng cam nhạt dần rồi mất màu hoàn toàn!`,
               'success',
             );
+          } else if (rx === 'naoh-agno3') {
+            notify(
+              `⚗️ Phản ứng: 2NaOH + 2AgNO₃ → Ag₂O↓ + 2NaNO₃ + H₂O — Kết tủa nâu đen Ag₂O xuất hiện ngay (AgOH không bền, không phải kết tủa trắng)! Viên NaOH tan, nhiệt độ tăng lên ~40 °C!`,
+              'success',
+            );
           } else {
             const noRx = resolveTubeReaction(
               updatedTarget?.instanceState.vesselSolidType ?? 'none',
@@ -4799,6 +5376,14 @@ export default function App() {
             'success',
           );
         }
+      } else if (slot === 'gas-collect') {
+        // TÁI SỬ DỤNG (Q9): xi-lanh đã gắn vào miệng bình — khí sinh ra
+        // trong phản ứng sẽ được nạp dần vào xi-lanh (tối đa 100 mL).
+        labSoundEngine.play('dock-hover-snap', 0.95);
+        notify(
+          `💉 Đã gắn xi-lanh thu khí vào miệng ${targetAsset?.name.vi ?? 'bình'} — khí sinh ra trong phản ứng sẽ được thu vào xi-lanh (tối đa 100 mL). Kéo xi-lanh ra khỏi bình để tháo.`,
+          'success',
+        );
       } else if (slot === 'dynamometer-hook') {
         const updatedDyn = reconciledInstances.find(
           (i) => i.instanceId === targetInstanceId,
@@ -6025,10 +6610,17 @@ export default function App() {
       if (!targetInst) return;
       const targetAsset = assetsMap.get(targetInst.assetId);
       const targetArch = targetAsset?.geometry.proceduralArchetype;
+      // TÁI SỬ DỤNG (Q2 pha loãng): chậu thủy tinh 500 mL / đĩa Petri
+      // 20 mL không có trường capacity trong catalog (mặc định 100) —
+      // dùng dung tích thật theo archetype.
       const maxCap =
         targetArch === 'overflow-can'
           ? 210
-          : targetAsset?.scientificProperties.capacity?.value ?? 100;
+          : targetArch === 'glass-basin'
+            ? 500
+            : targetArch === 'petri-dish'
+              ? 20
+              : targetAsset?.scientificProperties.capacity?.value ?? 100;
       const curBaseMl =
         targetInst.instanceState.baseLiquidLevelMl ??
         targetInst.instanceState.liquidLevelMl ??
@@ -6268,7 +6860,12 @@ export default function App() {
       const dstCap =
         dstArch === 'overflow-can'
           ? 210
-          : dstAsset?.scientificProperties.capacity?.value ?? 100;
+          : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL.
+            dstArch === 'glass-basin'
+            ? 500
+            : dstArch === 'petri-dish'
+              ? 20
+              : dstAsset?.scientificProperties.capacity?.value ?? 100;
 
       if (deltaVolumeMl > 0.001) {
         setScene((prev) => {
@@ -6294,7 +6891,10 @@ export default function App() {
             curSrcArch === 'beaker-bomex-100' ||
             curSrcArch === 'thermal-heating-vessel' ||
             curSrcArch === 'evaporating-porcelain-dish' ||
-            curSrcArch === 'porcelain-dish'
+            curSrcArch === 'porcelain-dish' ||
+            // TÁI SỬ DỤNG: chậu / đĩa bắt đầu rỗng.
+            curSrcArch === 'glass-basin' ||
+            curSrcArch === 'petri-dish'
               ? 0
               : curSrcArch === 'reagent-bottle-naoh-400' ||
                   curSrcArch === 'reagent-bottle-agno3-400'
@@ -6330,7 +6930,8 @@ export default function App() {
                   baseLiquidLevelMl: nextSrcMl,
                   liquidLevelMl: nextSrcMl,
                   // Số mol trong bình nguồn giảm theo tỉ lệ thể tích còn lại
-                  // (để đo pH sau này vẫn đúng).
+                  // (để đo pH sau này vẫn đúng). TÁI SỬ DỤNG: chất tan
+                  // cũng vơi theo đúng tỉ lệ.
                   phAcidMmol: Number(
                     ((inst.instanceState.phAcidMmol ?? 0) * remainFrac).toFixed(
                       3,
@@ -6356,6 +6957,12 @@ export default function App() {
                       3,
                     ),
                   ),
+                  vesselDissolvedMmol: scaleDissolvedMmol(
+                    inst.instanceState.vesselDissolvedMmol,
+                    remainFrac,
+                  ),
+                  // TÁI SỬ DỤNG: bình rót cạn hẳn thì xóa danh tính dung dịch.
+                  ...(nextSrcMl <= 0.5 ? { liquidSubstance: undefined } : {}),
                 },
               };
             }
@@ -6366,7 +6973,9 @@ export default function App() {
                 (dstArch === 'beaker-bomex-100' ||
                 dstArch === 'thermal-heating-vessel' ||
                 dstArch === 'evaporating-porcelain-dish' ||
-                dstArch === 'porcelain-dish'
+                dstArch === 'porcelain-dish' ||
+                dstArch === 'glass-basin' ||
+                dstArch === 'petri-dish'
                   ? 0
                   : dstCap * 0.5);
               const nextDstBase = Number(
@@ -6374,11 +6983,21 @@ export default function App() {
               );
               const isPouringAgNO3 =
                 curSrcArch === 'reagent-bottle-agno3-400' ||
-                curSrc.instanceState.liquidSubstance === 'agno3' ||
-                curSrc.instanceState.liquidSubstance === 'cu-no3-2';
+                effectiveLiquidForReaction(
+                  curSrc.instanceState.liquidSubstance,
+                  curSrc.instanceState,
+                ) === 'agno3' ||
+                effectiveLiquidForReaction(
+                  curSrc.instanceState.liquidSubstance,
+                  curSrc.instanceState,
+                ) === 'cu-no3-2';
               const srcSub = getSourceLiquidSubstanceForArch(
                 curSrcArch,
                 curSrc.instanceState.liquidSubstance,
+              );
+              const srcSubForReaction = effectiveLiquidForReaction(
+                srcSub,
+                curSrc.instanceState,
               );
               // Số mol đương lượng rót vào bình đích (theo tỉ lệ từ số mol
               // đã theo dõi của bình nguồn, nếu không tính từ dung dịch
@@ -6429,66 +7048,109 @@ export default function App() {
                 nextDstBase,
                 Boolean(inst.instanceState.vesselHeating),
               );
+              // TÁI SỬ DỤNG: dùng dung dịch HIỆU DỤNG để giải phản ứng
+              // lỏng–lỏng (không giải nhầm dung dịch đã hết acid/base).
+              const prevSubForReaction = effectiveLiquidForReaction(
+                prevSubstance,
+                inst.instanceState,
+              );
               const nextLiquidReaction =
                 curDstBase > 0.2 && prevSubstance && prevSubstance !== 'water'
-                  ? resolveLiquidReaction(prevSubstance, srcSub)
+                  ? resolveLiquidReaction(prevSubForReaction, srcSubForReaction)
                   : 'none';
               const nextPrecipitate =
                 nextLiquidReaction !== 'none'
                   ? LIQUID_REACTIONS[nextLiquidReaction].precipitate
                   : (inst.instanceState.vesselPrecipitate ?? 'none');
+              // TÁI SỬ DỤNG: chất tan rót theo cùng tỉ lệ thể tích.
+              const tiltPouredDissolved =
+                srcMoleTotal > 0
+                  ? scaleDissolvedMmol(
+                      curSrc.instanceState.vesselDissolvedMmol,
+                      tiltPourFrac,
+                    )
+                  : {};
               if (dstArch === 'graduated-cylinder') {
                 setInitialVolumeCm3(Number(nextDstBase.toFixed(1)));
               }
+              const mergedDstState = {
+                ...inst.instanceState,
+                baseLiquidLevelMl: nextDstBase,
+                liquidLevelMl: nextDstBase,
+                liquidSubstance: nextSubstance,
+                vesselGasReaction: nextReaction,
+                // Cộng số mol đương lượng vừa rót vào (để đo pH sau này).
+                phAcidMmol: Number(
+                  (
+                    (inst.instanceState.phAcidMmol ?? 0) + tiltPouredEq.acid
+                  ).toFixed(3),
+                ),
+                phBaseMmol: Number(
+                  (
+                    (inst.instanceState.phBaseMmol ?? 0) + tiltPouredEq.base
+                  ).toFixed(3),
+                ),
+                phCuMmol: Number(
+                  (
+                    (inst.instanceState.phCuMmol ?? 0) + tiltPouredEq.cu
+                  ).toFixed(3),
+                ),
+                phBr2Mmol: Number(
+                  (
+                    (inst.instanceState.phBr2Mmol ?? 0) + tiltPouredEq.br2
+                  ).toFixed(3),
+                ),
+                phAgMmol: Number(
+                  (
+                    (inst.instanceState.phAgMmol ?? 0) + tiltPouredEq.ag
+                  ).toFixed(3),
+                ),
+                vesselDissolvedMmol: mergeDissolvedMmol(
+                  inst.instanceState.vesselDissolvedMmol,
+                  tiltPouredDissolved,
+                ),
+                ...(srcSub === 'naoh' && curSrc.instanceState.naohSourceLabelVi
+                  ? {
+                      naohSourceLabelVi:
+                        curSrc.instanceState.naohSourceLabelVi,
+                    }
+                  : {}),
+                reactionProgress:
+                  nextReaction !== 'none' &&
+                  inst.instanceState.vesselGasReaction !== nextReaction
+                    ? 0
+                    : (inst.instanceState.reactionProgress ?? 0),
+                liquidReaction:
+                  nextLiquidReaction !== 'none'
+                    ? nextLiquidReaction
+                    : (inst.instanceState.liquidReaction ?? 'none'),
+                vesselPrecipitate: nextPrecipitate,
+                solutionReactionProgress: isPouringAgNO3
+                  ? inst.instanceState.solutionReactionProgress ?? 0
+                  : curDstBase <= 0.2
+                    ? 0
+                    : inst.instanceState.solutionReactionProgress,
+                ...(nextReaction !== 'none' &&
+                nextReaction !== (inst.instanceState.vesselGasReaction ?? 'none')
+                  ? {
+                      reactionProductsPublished: false,
+                      vesselLastReactionId: undefined,
+                      vesselLastReactionInputs: undefined,
+                    }
+                  : {}),
+              };
+              // TÁI SỬ DỤNG — công bố sản phẩm lỏng–lỏng ngay khi rót
+              // trộn (tính theo TỔNG số mol đã theo dõi — đúng cả khi
+              // rót nghiêng từng chút một).
+              const tiltPublished =
+                nextLiquidReaction !== 'none'
+                  ? publishLiquidReactionProducts(mergedDstState)
+                  : null;
               return {
                 ...inst,
                 instanceState: {
-                  ...inst.instanceState,
-                  baseLiquidLevelMl: nextDstBase,
-                  liquidLevelMl: nextDstBase,
-                  liquidSubstance: nextSubstance,
-                  vesselGasReaction: nextReaction,
-                  // Cộng số mol đương lượng vừa rót vào (để đo pH sau này).
-                  phAcidMmol: Number(
-                    (
-                      (inst.instanceState.phAcidMmol ?? 0) + tiltPouredEq.acid
-                    ).toFixed(3),
-                  ),
-                  phBaseMmol: Number(
-                    (
-                      (inst.instanceState.phBaseMmol ?? 0) + tiltPouredEq.base
-                    ).toFixed(3),
-                  ),
-                  phCuMmol: Number(
-                    (
-                      (inst.instanceState.phCuMmol ?? 0) + tiltPouredEq.cu
-                    ).toFixed(3),
-                  ),
-                  phBr2Mmol: Number(
-                    (
-                      (inst.instanceState.phBr2Mmol ?? 0) + tiltPouredEq.br2
-                    ).toFixed(3),
-                  ),
-                  phAgMmol: Number(
-                    (
-                      (inst.instanceState.phAgMmol ?? 0) + tiltPouredEq.ag
-                    ).toFixed(3),
-                  ),
-                  reactionProgress:
-                    nextReaction !== 'none' &&
-                    inst.instanceState.vesselGasReaction !== nextReaction
-                      ? 0
-                      : (inst.instanceState.reactionProgress ?? 0),
-                  liquidReaction:
-                    nextLiquidReaction !== 'none'
-                      ? nextLiquidReaction
-                      : (inst.instanceState.liquidReaction ?? 'none'),
-                  vesselPrecipitate: nextPrecipitate,
-                  solutionReactionProgress: isPouringAgNO3
-                    ? inst.instanceState.solutionReactionProgress ?? 0
-                    : curDstBase <= 0.2
-                      ? 0
-                      : inst.instanceState.solutionReactionProgress,
+                  ...mergedDstState,
+                  ...(tiltPublished ?? {}),
                 },
               };
             }

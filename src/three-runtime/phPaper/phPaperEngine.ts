@@ -153,13 +153,48 @@ export const PH_EQUIVALENTS_PER_ML: Record<
 > = {
   hcl: { acid: 1.0, base: 0, cu: 0, br2: 0 },
   h2so4: { acid: 2.0, base: 0, cu: 0, br2: 0 },
+  hno3: { acid: 1.0, base: 0, cu: 0, br2: 0 },
   naoh: { acid: 0, base: 0.1, cu: 0, br2: 0 },
   cuso4: { acid: 0, base: 0, cu: 0.69, br2: 0 },
   br2: { acid: 0, base: 0, cu: 0, br2: 0.21 },
   agno3: { acid: 0, base: 0, cu: 0, br2: 0 },
   'cu-no3-2': { acid: 0, base: 0, cu: 0.1, br2: 0 },
+  fecl3: { acid: 0, base: 0, cu: 0, br2: 0 },
+  nacl: { acid: 0, base: 0, cu: 0, br2: 0 },
   water: { acid: 0, base: 0, cu: 0, br2: 0 },
 };
+
+/** pH thủy phân tra cứu theo chất tan (ước tính PTN) — tái sử dụng:
+ *  dùng khi dung dịch không còn acid/base mạnh tự do. Thứ tự ưu tiên
+ *  khi nhiều chất tan cùng có mặt: FeCl₃ > muối kẽm > Cu(NO₃)₂ >
+ *  NaBrO > AgNO₃ > muối trung tính. */
+export const DISSOLVED_HYDROLYSIS_PH: Record<string, number> = {
+  fecl3: 2.5,
+  zncl2: 5,
+  znso4: 5,
+  znbr2: 5,
+  'cu-no3-2': 4,
+  nabro: 10.5,
+  agno3: 5.5,
+  cacl2: 7,
+  na2so4: 7,
+  nacl: 7,
+  nabr: 7,
+};
+
+export const DISSOLVED_HYDROLYSIS_PRIORITY: string[] = [
+  'fecl3',
+  'zncl2',
+  'znso4',
+  'znbr2',
+  'cu-no3-2',
+  'nabro',
+  'agno3',
+  'cacl2',
+  'na2so4',
+  'nacl',
+  'nabr',
+];
 
 /** Đương lượng (mmol) của một lượng dung dịch rót vào bình. */
 export function pourEquivalents(
@@ -179,7 +214,10 @@ export function intrinsicPhOfLiquid(liquid: TubeLiquidId): {
   switch (liquid) {
     case 'hcl':
     case 'h2so4':
+    case 'hno3':
       return { ph: 1, bleaching: false };
+    case 'fecl3':
+      return { ph: 2.5, bleaching: false };
     case 'cuso4':
       return { ph: 4.5, bleaching: false };
     case 'br2':
@@ -215,6 +253,13 @@ export interface PhSolutionInput {
   cuMmol?: number;
   /** Số mol Br₂ trong bình (mmol) — bẫy kiềm + tẩy màu giấy. */
   br2Mmol?: number;
+  /** Số mol Ag⁺ trong bình (mmol) — AgNO₃ dư (R13/R14), thủy phân nhẹ
+   *  cho pH ≈ 5,5 khi không còn acid/base mạnh. */
+  agMmol?: number;
+  /** Các chất đã hòa tan trong dung dịch (id → mmol) — tái sử dụng:
+   *  để suy pH thủy phân của muối chủ đạo (VD: FeCl₃ → pH ≈ 2–3;
+   *  ZnCl₂ → pH ≈ 5) khi không còn acid/base mạnh tự do. */
+  dissolvedMmol?: Record<string, number>;
   /** Phản ứng rắn + lỏng đang diễn ra trong bình (nếu có). */
   gasReaction?: TubeReactionId;
   /** Tiến trình phản ứng rắn + lỏng (0..1). */
@@ -258,6 +303,10 @@ const MOLAR_MASS: Record<string, number> = {
 
 function liquidLabelVi(liquid: TubeLiquidId): string {
   switch (liquid) {
+    case 'hno3':
+      return 'Dung dịch HNO₃ (từ AgNO₃ + HCl)';
+    case 'fecl3':
+      return 'Dung dịch FeCl₃';
     case 'hcl':
       return 'Dung dịch HCl 1 M';
     case 'h2so4':
@@ -286,18 +335,22 @@ export function measureSolutionPh(input: PhSolutionInput): PhMeasurement {
     input.acidMmol !== undefined ||
     input.baseMmol !== undefined ||
     input.cuMmol !== undefined ||
-    input.br2Mmol !== undefined;
+    input.br2Mmol !== undefined ||
+    input.agMmol !== undefined ||
+    input.dissolvedMmol !== undefined;
 
   // --- 1. Số mol khởi điểm: từ theo dõi, hoặc suy ra từ dung dịch tinh khiết.
   let acid = 0;
   let base = 0;
   let cu = 0;
   let br2 = 0;
+  let ag = 0;
   if (hasMoleTracking) {
     acid = input.acidMmol ?? 0;
     base = input.baseMmol ?? 0;
     cu = input.cuMmol ?? 0;
     br2 = input.br2Mmol ?? 0;
+    ag = input.agMmol ?? 0;
   } else {
     const eq = pourEquivalents(input.liquid, totalMl);
     acid = eq.acid;
@@ -323,6 +376,38 @@ export function measureSolutionPh(input: PhSolutionInput): PhMeasurement {
   const baseAfterBr = Math.max(0, baseAfterCu - 2 * br2);
   const br2Remaining = Math.max(0, br2 - baseAfterCu / 2);
   const bleaching = br2Remaining > 0.02;
+
+  // --- 3b. Chất tan chủ đạo (tái sử dụng): khi không còn acid/base
+  // mạnh tự do, pH theo thủy phân của muối hòa tan. Ưu tiên chất có
+  // tính thủy phân mạnh nhất còn lại với lượng đáng kể (> 0,02 mmol).
+  let dominantDissolvedPh: number | null = null;
+  let dominantDissolvedExplanation = '';
+  const dissolved = input.dissolvedMmol;
+  if (dissolved) {
+    for (const id of DISSOLVED_HYDROLYSIS_PRIORITY) {
+      const mmol = dissolved[id] ?? 0;
+      if (mmol > 0.02 && DISSOLVED_HYDROLYSIS_PH[id] !== undefined) {
+        dominantDissolvedPh = DISSOLVED_HYDROLYSIS_PH[id];
+        const formula =
+          id === 'fecl3'
+            ? 'Fe³⁺'
+            : id === 'zncl2' || id === 'znso4' || id === 'znbr2'
+              ? 'Zn²⁺'
+              : id === 'cu-no3-2'
+                ? 'Cu²⁺'
+                : id === 'nabro'
+                  ? 'BrO⁻'
+                  : id === 'agno3'
+                    ? 'Ag⁺'
+                    : 'muối';
+        dominantDissolvedExplanation =
+          dominantDissolvedPh === 7
+            ? 'Dung dịch chỉ còn muối trung tính đã hòa tan — pH = 7.'
+            : `Ion ${formula} thủy phân trong nước — dung dịch có pH ≈ ${dominantDissolvedPh.toString().replace('.', ',')} (ước tính PTN).`;
+        break;
+      }
+    }
+  }
 
   // --- 4. Trung hòa acid – base CÒN DƯ (sau khi Cu²⁺/Br₂ đã bẫy OH⁻).
   const netAcid = acid - baseAfterBr;
@@ -359,6 +444,16 @@ export function measureSolutionPh(input: PhSolutionInput): PhMeasurement {
     phTheoretical = 3.5;
     explanation =
       'Nước bromine có tính acid nhẹ (pH ≈ 3–4) và tính oxi hóa mạnh — giấy chuyển cam nhẹ rồi bị tẩy nhạt dần sang trắng ngà.';
+  } else if (ag > 0.02) {
+    // Chỉ còn Ag⁺ (AgNO₃ dư sau R13/R14): thủy phân rất nhẹ, pH ≈ 5,5.
+    phTheoretical = 5.5;
+    explanation =
+      'Ion Ag⁺ thủy phân rất nhẹ — dung dịch AgNO₃ dư có pH ≈ 5–6.';
+  } else if (dominantDissolvedPh !== null) {
+    // Tái sử dụng: dung dịch chỉ còn muối đã hòa tan (không còn
+    // acid/base mạnh tự do) — pH theo chất tan chủ đạo.
+    phTheoretical = dominantDissolvedPh;
+    explanation = dominantDissolvedExplanation;
   } else if (
     (rx === 'zn-hcl' || rx === 'zn-h2so4') &&
     reactedG > 0 &&
@@ -416,11 +511,34 @@ function trimPh(ph: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
-/** Đo pH của riêng dung dịch trong pipette (dung dịch tinh khiết). */
+/** Đo pH của riêng dung dịch trong pipette.
+ *  `tracked` (tùy chọn): số mol thực tế pipette đang mang khi hút từ
+ *  BÌNH (tái sử dụng — quy tắc vàng: không tính lại từ nồng độ lọ).
+ *  Không có `tracked` → đo dung dịch tinh khiết như cũ. */
 export function measurePipetteLiquid(
   liquid: TubeLiquidId,
   ml: number,
+  tracked?: {
+    acidMmol?: number;
+    baseMmol?: number;
+    cuMmol?: number;
+    br2Mmol?: number;
+    agMmol?: number;
+    dissolvedMmol?: Record<string, number>;
+  },
 ): PhMeasurement {
+  if (tracked) {
+    return measureSolutionPh({
+      liquid,
+      liquidMl: Math.max(0.5, ml),
+      acidMmol: tracked.acidMmol,
+      baseMmol: tracked.baseMmol,
+      cuMmol: tracked.cuMmol,
+      br2Mmol: tracked.br2Mmol,
+      agMmol: tracked.agMmol,
+      dissolvedMmol: tracked.dissolvedMmol,
+    });
+  }
   return measureSolutionPh({ liquid, liquidMl: Math.max(0.5, ml) });
 }
 

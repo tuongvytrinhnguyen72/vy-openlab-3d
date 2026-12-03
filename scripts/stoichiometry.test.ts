@@ -829,13 +829,17 @@ function testLitmusAndPh(): void {
     `ph=${phOf(r13c, 22).toFixed(2)}`,
   );
 
-  // Q6 — engine nhất quán với các engine đã có + bảng phản ứng đủ 17
-  // (R1–R16 + R19 Na + H₂O).
+  // Q6 — engine nhất quán với các engine đã có + bảng phản ứng đủ 22
+  // (R1–R16 + R19 Na + H₂O + R20 HNO₃+NaOH + R21 FeCl₃+NaOH
+  // + R22 NaOH rắn + AgNO₃ + 2 phản ứng hòa tan tái sử dụng
+  // nacl-water / fecl3-water). GHI CHÚ: số 22 gồm cả 4 phản ứng của
+  // agent tái sử dụng đang chạy song song — nếu đợt đó thêm phản ứng
+  // (VD: đun Cu(OH)₂ → CuO, Q6) thì cập nhật lại số này lúc gộp.
   const r15a = sol('na-cl', [g('na', 0.5), ml('cl2', 250)]);
   check(
-    'Q6a. Engine có đủ 17 phản ứng R1–R16 + R19 (không thiếu, không thừa)',
-    Object.keys(STOICH_REACTIONS).length === 17 &&
-      ['zn-hcl', 'zn-h2so4', 'caco3-hcl', 'caco3-h2so4', 'zn-cuso4', 'zn-br2', 'zn-s-heated', 'naoh-water', 'naoh-cuso4', 'naoh-hcl', 'naoh-h2so4', 'naoh-br2', 'agno3-hcl', 'cu-agno3', 'na-cl', 'fe-cl', 'na-h2o'].every(
+    'Q6a. Engine có đủ 22 phản ứng R1–R16 + R19 + R20 + R21 + R22 + hòa tan tái sử dụng (không thiếu, không thừa)',
+    Object.keys(STOICH_REACTIONS).length === 22 &&
+      ['zn-hcl', 'zn-h2so4', 'caco3-hcl', 'caco3-h2so4', 'zn-cuso4', 'zn-br2', 'zn-s-heated', 'naoh-water', 'naoh-cuso4', 'naoh-hcl', 'naoh-h2so4', 'naoh-br2', 'naoh-agno3', 'agno3-hcl', 'cu-agno3', 'na-cl', 'fe-cl', 'hno3-naoh', 'fecl3-naoh', 'nacl-water', 'fecl3-water', 'na-h2o'].every(
         (id) => STOICH_REACTIONS[id] !== undefined,
       ),
     `count=${Object.keys(STOICH_REACTIONS).length}`,
@@ -975,9 +979,9 @@ const LITMUS_CATALOG = [
 function testIntegration(): void {
   console.log('I. Tích hợp: catalog quỳ tím + model 3D + phAgMmol:');
   check(
-    'I1. Catalog có đúng 123 mục (110 thiết bị + 13 mẫu vật) sau khi thêm 4 món quỳ tím + 3 món Na + H₂O',
-    MOCK_EQUIPMENT_ASSETS.length === 123 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 110 &&
+    'I1. Catalog có đúng 125 mục (112 thiết bị + 13 mẫu vật) sau khi thêm 4 món quỳ tím + 3 món Na + H₂O + 1 xi-lanh thu khí GSY-0001 (tái sử dụng) + 1 con lắc PEN-0001 — GHI CHÚ: số này gồm món của 2 agent chạy song song, kiểm lại lúc gộp nếu họ thêm món',
+    MOCK_EQUIPMENT_ASSETS.length === 125 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 112 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );

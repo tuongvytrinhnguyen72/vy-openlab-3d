@@ -21,8 +21,9 @@
  *    nên không thể nhiệt phân đá vôi trong ống nghiệm.
  *  - S + O2 —(t°)→ SO2, Br2 + KI, Br2 + alkene: cần O2 / KI / alkene,
  *    đều không có trong dự án.
- *  - NaOH (rắn) + AgNO3 → Ag2O↓ nâu (AgOH không bền): có phản ứng thật
- *    nhưng chưa bổ sung vì cần mesh kết tủa nâu Ag2O mới trong bình.
+ *  - NaOH (rắn) + AgNO3 → Ag2O↓ nâu đen (AgOH không bền): ĐÃ BỔ SUNG
+ *    (R22 — Tran quyết 2026-12-03 23:21: làm luôn, sát thực tế, đúng
+ *    tính chất hóa học; mesh kết tủa nâu Ag2O trong HoachatBottles3D).
  */
 
 export type TubeReactionId =
@@ -38,9 +39,28 @@ export type TubeReactionId =
   | 'naoh-cuso4'
   | 'naoh-hcl'
   | 'naoh-h2so4'
-  | 'naoh-br2';
+  | 'naoh-br2'
+  | 'naoh-agno3'
+  | 'cu-agno3'
+  | 'nacl-water'
+  | 'fecl3-water';
 
-export type TubeSolidId = 'zn' | 's' | 'caco3' | 'naoh' | 'none';
+export type TubeSolidId =
+  | 'zn'
+  | 's'
+  | 'caco3'
+  | 'naoh'
+  | 'cu'
+  | 'ag'
+  | 'agcl'
+  | 'cuoh2'
+  | 'caso4'
+  | 'zns'
+  | 'nacl'
+  | 'fecl3'
+  | 'feoh3'
+  | 'cuo'
+  | 'none';
 export type TubeLiquidId =
   | 'water'
   | 'hcl'
@@ -50,6 +70,8 @@ export type TubeLiquidId =
   | 'agno3'
   | 'naoh'
   | 'cu-no3-2'
+  | 'hno3'
+  | 'fecl3'
   | undefined;
 
 export interface TubeReactionSpec {
@@ -74,7 +96,7 @@ export interface TubeReactionSpec {
   liquidFromHex: number;
   liquidToHex: number;
   /** Chất rắn cuối cùng còn lại trong bình. */
-  solidEnd: 'zn-nho-dan' | 'tan-het' | 'dong-do-bam-day' | 'zns-trang-xam' | 'caso4-trang-duc' | 'khong-doi';
+  solidEnd: 'zn-nho-dan' | 'tan-het' | 'dong-do-bam-day' | 'zns-trang-xam' | 'caso4-trang-duc' | 'ag2o-nau-den' | 'bac-trang-bam-day' | 'khong-doi';
   /** Lớp bọt trắng mỏng trên mặt thoáng (CaCO3 + HCl). */
   foam: boolean;
   /** Bùng cháy sáng chói + pointLight lóe sáng (Zn + S khi đun). */
@@ -368,6 +390,99 @@ export const TUBE_REACTIONS: Record<Exclude<TubeReactionId, 'none'>, TubeReactio
     smoke: false,
     requiresHeating: false,
   },
+  'naoh-agno3': {
+    id: 'naoh-agno3',
+    equation: '2NaOH + 2AgNO₃ → Ag₂O↓ + 2NaNO₃ + H₂O',
+    nameVi: 'Sodium hydroxide rắn tác dụng với dung dịch silver nitrate',
+    observations: [
+      'Xuất hiện ngay kết tủa nâu đen Ag₂O, vón nhỏ',
+      'Kết tủa nâu đen lơ lửng rồi lắng xuống đáy ống',
+      'AgOH chỉ là chất trung gian không bền — kết tủa thật là Ag₂O, KHÔNG phải màu trắng',
+      'Viên NaOH tan hết, tỏa nhiệt do hòa tan',
+      'Dung dịch phía trên trong suốt, không màu',
+    ],
+    thermal: 'tỏa nhiệt',
+    tempStartC: 25,
+    tempEndC: 40,
+    gas: 'none',
+    bubbleRate: 0,
+    durationSec: 6,
+    liquidFromHex: 0xe8f4fc,
+    liquidToHex: 0xe8f4fc,
+    solidEnd: 'ag2o-nau-den',
+    foam: false,
+    flash: false,
+    smoke: false,
+    requiresHeating: false,
+  },
+  'cu-agno3': {
+    id: 'cu-agno3',
+    equation: 'Cu + 2AgNO₃ → Cu(NO₃)₂ + 2Ag↓',
+    nameVi: 'Đồng đẩy bạc ra khỏi dung dịch silver nitrate (R14 — tái sử dụng)',
+    observations: [
+      'Bề mặt đồng phủ dần lớp bạc xám trắng',
+      'Dung dịch chuyển dần sang xanh lam (Cu(NO₃)₂)',
+      'Lớp bạc xám bám quanh mẫu đồng',
+    ],
+    thermal: 'không đổi rõ rệt',
+    tempStartC: 25,
+    tempEndC: 26,
+    gas: 'none',
+    bubbleRate: 0,
+    durationSec: 10,
+    liquidFromHex: 0xe8f4fc,
+    liquidToHex: 0x60a5fa,
+    solidEnd: 'bac-trang-bam-day',
+    foam: false,
+    flash: false,
+    smoke: false,
+    requiresHeating: false,
+  },
+  'nacl-water': {
+    id: 'nacl-water',
+    equation: 'NaCl (r) → NaCl (dd)',
+    nameVi: 'Natri chloride tan trong nước (tái sử dụng)',
+    observations: [
+      'Muối trắng tan dần trong nước',
+      'Dung dịch trong suốt, không màu, pH = 7',
+    ],
+    thermal: 'không đổi rõ rệt',
+    tempStartC: 25,
+    tempEndC: 25,
+    gas: 'none',
+    bubbleRate: 0,
+    durationSec: 6,
+    liquidFromHex: 0xe8f4fc,
+    liquidToHex: 0xe8f4fc,
+    solidEnd: 'tan-het',
+    foam: false,
+    flash: false,
+    smoke: false,
+    requiresHeating: false,
+  },
+  'fecl3-water': {
+    id: 'fecl3-water',
+    equation: 'FeCl₃ (r) → FeCl₃ (dd)',
+    nameVi: 'Iron(III) chloride tan trong nước (tái sử dụng)',
+    observations: [
+      'Tinh thể nâu đỏ tan dần trong nước',
+      'Dung dịch chuyển sang màu nâu đỏ',
+      'Dung dịch có pH ≈ 2–3 (Fe³⁺ thủy phân mạnh)',
+    ],
+    thermal: 'không đổi rõ rệt',
+    tempStartC: 25,
+    tempEndC: 25,
+    gas: 'none',
+    bubbleRate: 0,
+    durationSec: 6,
+    liquidFromHex: 0xe8f4fc,
+    liquidToHex: 0x9a3412,
+    solidEnd: 'tan-het',
+    foam: false,
+    flash: false,
+    smoke: false,
+    requiresHeating: false,
+  },
 };
 
 /** Thông báo cho các cặp không phản ứng ở điều kiện thường. */
@@ -430,6 +545,17 @@ export function resolveTubeReaction(
     return { reaction: 'naoh-water' };
   }
 
+  // Tái sử dụng — hòa tan sản phẩm rắn trong nước: NaCl (từ R15) và
+  // FeCl₃ (từ R16) tan trong nước tạo dung dịch (không cần đun nóng).
+  if (
+    solids.size === 1 &&
+    liquid === 'water' &&
+    (liquidMl ?? 0) > 0.3
+  ) {
+    if (solids.has('nacl')) return { reaction: 'nacl-water' };
+    if (solids.has('fecl3')) return { reaction: 'fecl3-water' };
+  }
+
   if (!hasLiquid) {
     if (solids.size > 0) {
       // Nước là dung môi: vẫn xét cặp chất rắn + nước (VD: Zn + nước
@@ -464,6 +590,10 @@ export function resolveTubeReaction(
   if (solid === 'naoh' && liquid === 'hcl') return { reaction: 'naoh-hcl' };
   if (solid === 'naoh' && liquid === 'h2so4') return { reaction: 'naoh-h2so4' };
   if (solid === 'naoh' && liquid === 'br2') return { reaction: 'naoh-br2' };
+  if (solid === 'naoh' && liquid === 'agno3') return { reaction: 'naoh-agno3' };
+  // Tái sử dụng (R14): đồng kim loại thu hồi từ Zn + CuSO₄ đẩy bạc ra
+  // khỏi dung dịch AgNO₃ — chạy như phản ứng ống nghiệm bình thường.
+  if (solid === 'cu' && liquid === 'agno3') return { reaction: 'cu-agno3' };
 
   const key = `${solid}+${liquid}`;
   if (solid !== 'none' && notes[key]) {
@@ -606,7 +736,7 @@ export function reactionTemperatureAt(spec: TubeReactionSpec, progress: number):
 /* hạt kết tủa AgCl / Cu(OH)2 đã có sẵn trong companion beaker.       */
 /* ------------------------------------------------------------------ */
 
-export type LiquidReactionId = 'none' | 'agno3-hcl' | 'naoh-hcl' | 'naoh-h2so4' | 'naoh-cuso4';
+export type LiquidReactionId = 'none' | 'agno3-hcl' | 'naoh-hcl' | 'naoh-h2so4' | 'naoh-cuso4' | 'naoh-br2' | 'hno3-naoh' | 'fecl3-naoh';
 
 export interface LiquidReactionSpec {
   id: Exclude<LiquidReactionId, 'none'>;
@@ -617,7 +747,7 @@ export interface LiquidReactionSpec {
   tempStartC: number;
   tempEndC: number;
   /** Kết tủa nhìn thấy được trong bình (nếu có). */
-  precipitate: 'none' | 'agcl' | 'cuoh2';
+  precipitate: 'none' | 'agcl' | 'cuoh2' | 'feoh3';
   durationSec: number;
 }
 
@@ -682,6 +812,51 @@ export const LIQUID_REACTIONS: Record<Exclude<LiquidReactionId, 'none'>, LiquidR
     precipitate: 'cuoh2',
     durationSec: 6,
   },
+  'naoh-br2': {
+    id: 'naoh-br2',
+    equation: '2NaOH + Br₂ → NaBr + NaBrO + H₂O',
+    nameVi: 'Sodium hydroxide làm mất màu dung dịch bromine (R12 — lỏng–lỏng, tái sử dụng)',
+    observations: [
+      'Dung dịch bromine vàng cam nhạt dần rồi mất màu hoàn toàn',
+      'Không có kết tủa, không sủi bọt khí',
+      'Dung dịch sau không màu, tỏa nhiệt nhẹ',
+    ],
+    thermal: 'tỏa nhiệt',
+    tempStartC: 25,
+    tempEndC: 28,
+    precipitate: 'none',
+    durationSec: 5,
+  },
+  'hno3-naoh': {
+    id: 'hno3-naoh',
+    equation: 'HNO₃ + NaOH → NaNO₃ + H₂O',
+    nameVi: 'Nitric acid trung hòa bằng sodium hydroxide (R20 — tái sử dụng)',
+    observations: [
+      'Không có kết tủa, không sủi bọt, không đổi màu',
+      'Dung dịch vẫn trong suốt, không màu',
+      'pH chuyển dần về ~7 (trung tính), tỏa nhiệt nhẹ',
+    ],
+    thermal: 'tỏa nhiệt',
+    tempStartC: 25,
+    tempEndC: 28,
+    precipitate: 'none',
+    durationSec: 4,
+  },
+  'fecl3-naoh': {
+    id: 'fecl3-naoh',
+    equation: 'FeCl₃ + 3NaOH → Fe(OH)₃↓ + 3NaCl',
+    nameVi: 'Iron(III) chloride tác dụng với sodium hydroxide (R21 — tái sử dụng)',
+    observations: [
+      'Xuất hiện ngay kết tủa nâu đỏ Fe(OH)₃',
+      'Kết tủa nâu đỏ lơ lửng rồi lắng xuống đáy',
+      'Dung dịch nâu đỏ nhạt dần',
+    ],
+    thermal: 'không đổi rõ rệt',
+    tempStartC: 25,
+    tempEndC: 26,
+    precipitate: 'feoh3',
+    durationSec: 6,
+  },
 };
 
 /**
@@ -698,6 +873,15 @@ export function resolveLiquidReaction(
   if (pair.has('naoh') && pair.has('hcl')) return 'naoh-hcl';
   if (pair.has('naoh') && pair.has('h2so4')) return 'naoh-h2so4';
   if (pair.has('naoh') && pair.has('cuso4')) return 'naoh-cuso4';
+  // Tái sử dụng (R12 — lỏng–lỏng): dung dịch NaOH (VD từ Na + H₂O)
+  // làm mất màu dung dịch bromine → NaBr + NaBrO + H₂O.
+  if (pair.has('naoh') && pair.has('br2')) return 'naoh-br2';
+  // Tái sử dụng (R20): HNO₃ tạo thành từ R13 (AgNO₃ + HCl vừa đủ)
+  // trung hòa bằng NaOH → NaNO₃ + H₂O.
+  if (pair.has('hno3') && pair.has('naoh')) return 'hno3-naoh';
+  // Tái sử dụng (R21): dung dịch FeCl₃ (từ R16, sau khi phun nước)
+  // + NaOH → kết tủa nâu đỏ Fe(OH)₃.
+  if (pair.has('fecl3') && pair.has('naoh')) return 'fecl3-naoh';
   // AgNO₃ + H₂SO₄: Ag₂SO₄ ít tan nhưng ở nồng độ PTN này không có hiện
   // tượng rõ ở điều kiện thường — KHÔNG bịa kết tủa, trả về 'none'.
   return 'none';

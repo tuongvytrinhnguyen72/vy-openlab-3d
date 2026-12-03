@@ -56,6 +56,7 @@ export const SOLUTION_MOLARITY_M: Record<string, number> = {
   br2: 0.21, // Nước bromine bão hòa thực tế ~0,21 M (nhãn lọ ghi "1 M" là SGK minh họa)
   naoh: 0.1, // Lọ dung dịch NaOH 0,1 M
   agno3: 0.1,
+  hno3: 1, // HNO₃ tạo thành từ R13 (AgNO₃ + HCl vừa đủ) — acid mạnh 1 đương lượng H⁺
   h2o: 55.56, // Nước tinh khiết 1000 g/L ÷ 18 g/mol (dùng cho R19 Na + H₂O)
 };
 
@@ -321,6 +322,26 @@ export const STOICH_REACTIONS: Record<string, StoichReactionDef> = {
     phAtEquivalence: 10.5,
     noteVi: 'Vừa đủ không có nghĩa pH = 7 ở đây — NaBrO là muối của acid yếu nên dung dịch có tính base (pH ≈ 10–11).',
   },
+  'naoh-agno3': {
+    id: 'naoh-agno3',
+    equation: '2NaOH + 2AgNO₃ → Ag₂O↓ + 2NaNO₃ + H₂O',
+    nameVi: 'Sodium hydroxide rắn tác dụng với dung dịch silver nitrate',
+    reactants: [
+      S('naoh', 'NaOH', 40, 2, 'solid'),
+      S('agno3', 'AgNO₃', 170, 2, 'solution', { inputLabel: 'AgNO₃ 0,1 M' }),
+    ],
+    products: [
+      S('ag2o', 'Ag₂O', 232, 1, 'solid'),
+      S('nano3', 'NaNO₃', 85, 2, 'aqueous'),
+      S('h2o', 'H₂O', 18, 1, 'aqueous'),
+    ],
+    kind: 'reaction',
+    phMode: 'from-excess',
+    phAtEquivalence: 7,
+    phWhenSecondExcess: 5.5,
+    noteVi:
+      'AgOH chỉ là chất trung gian không bền (2AgOH → Ag₂O↓ + H₂O ngay ở nhiệt độ phòng) — kết tủa thật là Ag₂O màu nâu đen, KHÔNG phải trắng. Nhiệt tỏa ra chủ yếu do viên NaOH rắn hòa tan (25 → 40 °C, theo đặc tả NaOH). AgNO₃ dư → pH ≈ 5,5 do Ag⁺ thủy phân nhẹ (như R14).',
+  },
   'agno3-hcl': {
     id: 'agno3-hcl',
     equation: 'AgNO₃ + HCl → AgCl↓ + HNO₃',
@@ -384,6 +405,68 @@ export const STOICH_REACTIONS: Record<string, StoichReactionDef> = {
     phMode: 'none-dry',
     phAtEquivalence: null,
     noteVi: 'Phản ứng khí khô — không thử được bằng quỳ tím; sau khi phun nước hòa tan → dung dịch FeCl₃ pH ≈ 2–3. Điểm vừa đủ 0,38 g Fe (tính bằng 24,79 L/mol).',
+  },
+  'hno3-naoh': {
+    id: 'hno3-naoh',
+    equation: 'HNO₃ + NaOH → NaNO₃ + H₂O',
+    nameVi: 'Nitric acid trung hòa bằng sodium hydroxide (R20 — tái sử dụng)',
+    reactants: [
+      S('hno3', 'HNO₃', 63, 1, 'solution', { hEqPerMol: 1, inputLabel: 'HNO₃ (từ R13 vừa đủ)' }),
+      S('naoh', 'NaOH', 40, 1, 'solution', { inputLabel: 'NaOH 0,1 M' }),
+    ],
+    products: [
+      S('nano3', 'NaNO₃', 85, 1, 'aqueous'),
+      S('h2o', 'H₂O', 18, 1, 'aqueous'),
+    ],
+    kind: 'reaction',
+    phMode: 'from-excess',
+    phAtEquivalence: 7,
+    noteVi: 'Trung hòa 1:1. Acid HNO₃ là sản phẩm của R13 (AgNO₃ + HCl vừa đủ) — tái sử dụng sản phẩm (đợt tái sử dụng, R20).',
+  },
+  'fecl3-naoh': {
+    id: 'fecl3-naoh',
+    equation: 'FeCl₃ + 3NaOH → Fe(OH)₃↓ + 3NaCl',
+    nameVi: 'Iron(III) chloride tác dụng với sodium hydroxide (R21 — tái sử dụng)',
+    reactants: [
+      S('fecl3', 'FeCl₃', 162.5, 1, 'solution', { inputLabel: 'FeCl₃ (tự điều chế từ R16)' }),
+      S('naoh', 'NaOH', 40, 3, 'solution', { inputLabel: 'NaOH 0,1 M' }),
+    ],
+    products: [
+      S('feoh3', 'Fe(OH)₃', 107, 1, 'solid'),
+      S('nacl', 'NaCl', 58.5, 3, 'aqueous'),
+    ],
+    kind: 'reaction',
+    phMode: 'from-excess',
+    phAtEquivalence: 7,
+    noteVi: 'Tỉ lệ 1:3. Kết tủa nâu đỏ Fe(OH)₃. FeCl₃ dư → dung dịch còn FeCl₃ (pH ≈ 2–3); NaOH dư → dung dịch còn NaOH (pH > 7). Tái sử dụng sản phẩm (đợt tái sử dụng, R21).',
+  },
+  'nacl-water': {
+    id: 'nacl-water',
+    equation: 'NaCl (r) → NaCl (dd)',
+    nameVi: 'Natri chloride tan trong nước',
+    reactants: [
+      S('nacl', 'NaCl', 58.5, 1, 'solid'),
+      S('h2o', 'H₂O', 18, 0, 'solvent'),
+    ],
+    products: [S('nacl', 'NaCl', 58.5, 1, 'aqueous')],
+    kind: 'dissolution',
+    phMode: 'from-excess',
+    phAtEquivalence: 7,
+    noteVi: 'Hòa tan không có "chất hết" theo tỉ lệ mol — nước là dung môi; NaCl tạo thành từ R15 hòa tan lại trong nước (đợt tái sử dụng).',
+  },
+  'fecl3-water': {
+    id: 'fecl3-water',
+    equation: 'FeCl₃ (r) → FeCl₃ (dd)',
+    nameVi: 'Iron(III) chloride tan trong nước',
+    reactants: [
+      S('fecl3', 'FeCl₃', 162.5, 1, 'solid'),
+      S('h2o', 'H₂O', 18, 0, 'solvent'),
+    ],
+    products: [S('fecl3', 'FeCl₃', 162.5, 1, 'aqueous')],
+    kind: 'dissolution',
+    phMode: 'from-excess',
+    phAtEquivalence: 2.5,
+    noteVi: 'Hòa tan không có "chất hết" theo tỉ lệ mol — nước là dung môi; FeCl₃ tạo thành từ R16 hòa tan lại trong nước (phun nước 10 mL) → dung dịch nâu đỏ pH ≈ 2–3 (đợt tái sử dụng).',
   },
   'na-h2o': {
     id: 'na-h2o',
@@ -561,10 +644,12 @@ export function solveStoichiometry(
   }
 
   if (def.kind === 'dissolution') {
-    // Hòa tan: toàn bộ NaOH tan hết (độ tan ~111 g/100 mL nên 5 g/30 mL
-    // tan hết); không có chất hết theo tỉ lệ mol.
-    const naohMoles = inputMoles['naoh'] ?? 0;
-    const extent = naohMoles;
+    // Hòa tan: toàn bộ chất rắn tan hết (độ tan đủ lớn ở lượng PTN);
+    // không có chất hết theo tỉ lệ mol. Chất rắn là chất phản ứng pha
+    // 'solid' đầu tiên (NaOH cho R8, NaCl/FeCl₃ cho tái sử dụng).
+    const solidReactant = active.find((r) => r.phase === 'solid') ?? active[0];
+    const solidMoles = inputMoles[solidReactant.id] ?? 0;
+    const extent = solidMoles;
     const products: Record<string, StoichAmountResult> = {};
     for (const p of def.products) {
       products[p.id] = toAmountResult(def, p.id, extent * p.coefficient);
@@ -575,7 +660,7 @@ export function solveStoichiometry(
       insufficient: false,
       excess: {},
       products,
-      reactedMoles: { naoh: naohMoles },
+      reactedMoles: { [solidReactant.id]: solidMoles },
       isExact: false,
       extentMoles: extent,
     };
@@ -765,6 +850,17 @@ export function computePostReactionPh(
         'Nước bromine có tính acid nhẹ (pH ≈ 3–4) và tính oxi hóa mạnh — giấy chuyển cam nhẹ rồi bị tẩy nhạt dần sang trắng ngà.',
     };
   }
+  // FeCl₃ dư (R21): Fe³⁺ thủy phân mạnh — dung dịch nâu đỏ pH ≈ 2–3.
+  if ((solution.excess['fecl3']?.moles ?? 0) > 0.00002) {
+    return {
+      ph: 2.5,
+      phDisplay: 2.5,
+      testable: true,
+      bleaching,
+      explanation:
+        'Ion Fe³⁺ thủy phân mạnh trong nước — dung dịch FeCl₃ có pH ≈ 2–3, quỳ xanh hóa đỏ.',
+    };
+  }
   // Không dư acid/base mạnh: pH theo muối tạo thành.
   if (
     def.phWhenSecondExcess !== undefined &&
@@ -850,9 +946,32 @@ export function stoichToPhInput(
   const solidReactedG = solidReactant
     ? (solution.reactedMoles[solidReactant.id] ?? 0) * solidReactant.molarMass
     : 0;
-  const isLiquidReaction = ['agno3-hcl', 'naoh-hcl', 'naoh-h2so4', 'naoh-cuso4'].includes(
+  const isLiquidReaction = ['agno3-hcl', 'naoh-hcl', 'naoh-h2so4', 'naoh-cuso4', 'naoh-br2', 'hno3-naoh', 'fecl3-naoh'].includes(
     solution.reactionId,
-  ) && solution.inputs.every((i) => i.unit === 'mL');
+  ) && solution.inputs.every((i) => i.unit === 'mL' || (solution.reactionId === 'fecl3-naoh' && i.speciesId === 'fecl3' && i.unit === 'mol'));
+  // Các chất tan trong dung dịch sau phản ứng (id → mmol) — để
+  // measureSolutionPh nhận ra chất tan chủ đạo khi tính pH (VD: FeCl₃
+  // dư → pH ≈ 2–3; ZnCl₂ → pH ≈ 5) và để lần rót/hút sau mang đúng
+  // danh tính chất tan (tái sử dụng).
+  const dissolvedMmol: Record<string, number> = {};
+  for (const [id, amt] of Object.entries(solution.products)) {
+    const prod = def.products.find((p) => p.id === id);
+    if (prod?.phase === 'aqueous' && amt.moles > 0.0000001) {
+      dissolvedMmol[id === 'naoh-dissolved' ? 'naoh' : id] = Number(
+        (amt.moles * 1000).toFixed(3),
+      );
+    }
+  }
+  for (const [id, amt] of Object.entries(solution.excess)) {
+    const react = def.reactants.find((r) => r.id === id);
+    if (
+      (react?.phase === 'aqueous' || react?.phase === 'solution') &&
+      amt.moles > 0.0000001 &&
+      !dissolvedMmol[id]
+    ) {
+      dissolvedMmol[id] = Number((amt.moles * 1000).toFixed(3));
+    }
+  }
   return {
     liquid,
     liquidMl: Math.max(1, totalVolumeMl),
@@ -860,6 +979,7 @@ export function stoichToPhInput(
     baseMmol,
     cuMmol,
     br2Mmol,
+    dissolvedMmol: Object.keys(dissolvedMmol).length > 0 ? dissolvedMmol : undefined,
     gasReaction: isLiquidReaction
       ? undefined
       : (solution.reactionId as TubeReactionId),
@@ -1093,6 +1213,9 @@ export interface VesselStateLike {
   phCuMmol?: number;
   phBr2Mmol?: number;
   phAgMmol?: number;
+  /** Các chất đã hòa tan trong dung dịch của bình (id → mmol) —
+   *  tái sử dụng: FeCl₃ (R21), HNO₃ (R20), muối tạo thành... */
+  vesselDissolvedMmol?: Record<string, number>;
 }
 
 export interface VesselStoichResult {
@@ -1107,6 +1230,7 @@ export interface VesselStoichResult {
 const EQ_PER_ML: Record<string, { acid: number; base: number; cu: number; br2: number; ag: number }> = {
   hcl: { acid: 1, base: 0, cu: 0, br2: 0, ag: 0 },
   h2so4: { acid: 2, base: 0, cu: 0, br2: 0, ag: 0 },
+  hno3: { acid: 1, base: 0, cu: 0, br2: 0, ag: 0 },
   naoh: { acid: 0, base: 0.1, cu: 0, br2: 0, ag: 0 },
   cuso4: { acid: 0, base: 0, cu: 0.69, br2: 0, ag: 0 },
   br2: { acid: 0, base: 0, cu: 0, br2: 0.21, ag: 0 },
@@ -1242,6 +1366,24 @@ export function vesselStoichFromState(
     } else if (liqRx === 'naoh-cuso4') {
       inputs.push({ speciesId: 'naoh', amount: (base * 1000) / 0.1, unit: 'mL', concentrationM: 0.1 });
       inputs.push({ speciesId: 'cuso4', amount: (cu * 1000) / 0.69, unit: 'mL', concentrationM: 0.69 });
+    } else if (liqRx === 'hno3-naoh') {
+      // R20: acid HNO₃ là sản phẩm của R13 (theo dõi bằng phAcidMmol
+      // sau khi đã trừ lượng HCl đã phản ứng) + NaOH 0,1 M.
+      inputs.push({ speciesId: 'hno3', amount: (acid * 1000) / 1, unit: 'mL', concentrationM: 1 });
+      inputs.push({ speciesId: 'naoh', amount: (base * 1000) / 0.1, unit: 'mL', concentrationM: 0.1 });
+    } else if (liqRx === 'fecl3-naoh') {
+      // R21: FeCl₃ theo dõi bằng vesselDissolvedMmol (nồng độ thay đổi
+      // theo lượng phun nước — không có "nồng độ lọ" cố định) nên nhập
+      // bằng mol; NaOH 0,1 M như thường.
+      const fecl3Mmol = st.vesselDissolvedMmol?.['fecl3'] ?? 0;
+      inputs.push({ speciesId: 'fecl3', amount: fecl3Mmol / 1000, unit: 'mol' });
+      inputs.push({ speciesId: 'naoh', amount: (base * 1000) / 0.1, unit: 'mL', concentrationM: 0.1 });
+    } else if (liqRx === 'naoh-br2') {
+      // R12 (tái sử dụng): Br₂ theo dõi bằng phBr2Mmol — nồng độ nước
+      // bromine bão hòa 0,21 M (EQ_PER_ML); NaOH 0,1 M.
+      const br2 = (st.phBr2Mmol ?? 0) / 1000;
+      inputs.push({ speciesId: 'naoh', amount: (base * 1000) / 0.1, unit: 'mL', concentrationM: 0.1 });
+      inputs.push({ speciesId: 'br2', amount: (br2 * 1000) / 0.21, unit: 'mL', concentrationM: 0.21 });
     } else {
       return null;
     }
@@ -1338,13 +1480,21 @@ export function buildStoichCardData(
     insufficientNote = `Chưa đủ chất để phản ứng — hãy cho thêm ${missing.join(' và ')}.`;
     step2Line = 'Chưa tính được chất hết / chất dư vì thiếu một chất.';
   } else if (def.kind === 'dissolution') {
-    const n = solution.reactedMoles['naoh'] ?? 0;
+    const solidReactant =
+      def.reactants.find((r) => r.phase === 'solid') ?? def.reactants[0];
+    const n = solution.reactedMoles[solidReactant.id] ?? 0;
     const volumeL = Math.max(0.001, totalVolumeMl / 1000);
-    step2Line = `NaOH tan hết trong nước — không có chất hết theo tỉ lệ mol (nước là dung môi).`;
-    step3Lines = [
-      `[OH⁻] = ${formatMoles(n)} / ${formatMl(totalVolumeMl)} = ${(n / volumeL).toFixed(2).replace('.', ',')} M`,
-    ];
-    step4Lines = ['Không có chất dư — toàn bộ NaOH đã tan.'];
+    const conc = n / volumeL;
+    step2Line = `${solidReactant.formula} tan hết trong nước — không có chất hết theo tỉ lệ mol (nước là dung môi).`;
+    step3Lines =
+      solidReactant.id === 'naoh'
+        ? [
+            `[OH⁻] = ${formatMoles(n)} / ${formatMl(totalVolumeMl)} = ${conc.toFixed(2).replace('.', ',')} M`,
+          ]
+        : [
+            `n(${solidReactant.formula} tan) = ${formatMoles(n)} — nồng độ ≈ ${conc.toFixed(2).replace('.', ',')} M trong ${formatMl(totalVolumeMl)} nước.`,
+          ];
+    step4Lines = [`Không có chất dư — toàn bộ ${solidReactant.formula} đã tan.`];
   } else {
     const ratios = def.reactants
       .filter((r) => r.coefficient > 0)

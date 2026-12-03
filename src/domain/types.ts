@@ -168,6 +168,7 @@ export type ProceduralArchetype =
   | 'ac-power-strip-220v'
   | 'photogate'
   | 'photogate-flag-card'
+  | 'pendulum'
   | 'optical-beam-lamp'
   | 'spring-dynamometer-stb-1n'
   | 'spring-dynamometer-stb-2-5n'
@@ -214,6 +215,8 @@ export type ProceduralArchetype =
   // Thí nghiệm Dây sắt + Clo (2Fe + 3Cl₂ → 2FeCl₃).
   | 'iron-wire-coil'
   | 'wash-bottle'
+  // Tái sử dụng (Q9): xi-lanh thu khí H₂/CO₂ 100 mL.
+  | 'gas-syringe'
   // Thí nghiệm Natri + Nước (2Na + 2H₂O → 2NaOH + H₂↑).
   | 'glass-basin'
   | 'petri-dish'
@@ -284,6 +287,10 @@ export interface ScientificMetadata {
   beamHeight?: QuantityValue;
   /** Bề rộng chắn sáng của thanh chắn sáng (dùng tính v = d / t). */
   blockingWidth?: QuantityValue;
+  /** Chiều dài dây con lắc đơn (mặc định 0,50 m, chỉnh được 0,20–0,60 m). */
+  pendulumLength?: QuantityValue;
+  /** Đường kính quả cầu con lắc (Ø 30 mm — bề rộng chắn tia). */
+  bobDiameter?: QuantityValue;
   temperatureRating?: QuantityValue;
   thermalResistance?: QuantityValue;
   internalCavity?: {
@@ -534,15 +541,15 @@ export interface SceneInstance {
     reactionProgress?: number;
     showIntegratedBalance?: boolean;
     /** Loại dung dịch trong vật chứa (dùng cho mô phỏng phản ứng hóa chất) */
-    liquidSubstance?: 'water' | 'agno3' | 'naoh' | 'cu-no3-2' | 'cuso4' | 'br2' | 'hcl' | 'h2so4';
+    liquidSubstance?: 'water' | 'agno3' | 'naoh' | 'cu-no3-2' | 'cuso4' | 'br2' | 'hcl' | 'h2so4' | 'hno3' | 'fecl3';
     /** Khối lượng chất rắn còn lại trong lọ hóa chất rắn (g) */
     solidMassG?: number;
     /** Chất rắn đang múc trên đầu muỗng thí nghiệm */
-    spoonSolidType?: 'none' | 'zn' | 's' | 'caco3' | 'naoh';
+    spoonSolidType?: 'none' | 'zn' | 's' | 'caco3' | 'naoh' | 'cu' | 'ag' | 'agcl' | 'cuoh2' | 'caso4' | 'zns' | 'nacl' | 'fecl3' | 'feoh3' | 'cuo';
     /** Khối lượng mẫu rắn trên muỗng (g) */
     spoonSolidMassG?: number;
     /** Chất rắn đã cho vào cốc / bát sứ / bình thủy tinh */
-    vesselSolidType?: 'none' | 'zn' | 's' | 'caco3' | 'naoh';
+    vesselSolidType?: 'none' | 'zn' | 's' | 'caco3' | 'naoh' | 'cu' | 'ag' | 'agcl' | 'cuoh2' | 'caso4' | 'zns' | 'nacl' | 'fecl3' | 'feoh3' | 'cuo';
     /** Khối lượng chất rắn nằm trong vật chứa (g) */
     vesselSolidMassG?: number;
     /** Khối lượng chất rắn lúc phản ứng bắt đầu (g) — để tính lượng rắn
@@ -550,17 +557,57 @@ export interface SceneInstance {
      * pH khi acid đã bị Zn/CaCO₃ tiêu thụ một phần hoặc hoàn toàn. */
     vesselReactionStartMassG?: number;
     /** Trạng thái phản ứng sủi bọt khí / kết tủa trong cốc */
-    vesselGasReaction?: 'none' | 'zn-hcl' | 'zn-h2so4' | 'caco3-hcl' | 'caco3-h2so4' | 'zn-cuso4' | 'zn-br2' | 'zn-s-heated' | 'naoh-water' | 'naoh-cuso4' | 'naoh-hcl' | 'naoh-h2so4' | 'naoh-br2';
+    vesselGasReaction?: 'none' | 'zn-hcl' | 'zn-h2so4' | 'caco3-hcl' | 'caco3-h2so4' | 'zn-cuso4' | 'zn-br2' | 'zn-s-heated' | 'naoh-water' | 'naoh-cuso4' | 'naoh-hcl' | 'naoh-h2so4' | 'naoh-br2' | 'naoh-agno3' | 'cu-agno3' | 'nacl-water' | 'fecl3-water';
     /** Chất rắn thứ hai trong bình (ví dụ S khi đã có Zn — cho phản ứng Zn + S) */
-    vesselSecondSolidType?: 'none' | 'zn' | 's' | 'caco3' | 'naoh';
+    vesselSecondSolidType?: 'none' | 'zn' | 's' | 'caco3' | 'naoh' | 'cu' | 'ag' | 'agcl' | 'cuoh2' | 'caso4' | 'zns' | 'nacl' | 'fecl3' | 'feoh3' | 'cuo';
     /** Khối lượng chất rắn thứ hai trong bình (g) */
     vesselSecondSolidMassG?: number;
     /** Bình/ống nghiệm đang được đun trên đèn cồn (kẹp gỗ giữ nghiêng 45°) */
     vesselHeating?: boolean;
-    /** Kết tủa trong bình khi rót trộn 2 dung dịch (AgCl trắng, Cu(OH)2 xanh lam) */
-    vesselPrecipitate?: 'none' | 'agcl' | 'cuoh2';
+    /** Kết tủa trong bình khi rót trộn 2 dung dịch (AgCl trắng, Cu(OH)2 xanh lam, CaSO4 trắng, Fe(OH)3 nâu đỏ, Ag2O nâu đen) */
+    vesselPrecipitate?: 'none' | 'agcl' | 'cuoh2' | 'ag2o' | 'caso4' | 'feoh3';
+    /** Khối lượng kết tủa còn lại trong bình (g) — tái sử dụng: múc ra bằng thìa. */
+    vesselPrecipitateMassG?: number;
     /** Phản ứng lỏng – lỏng khi rót trộn 2 dung dịch trong bình */
-    liquidReaction?: 'none' | 'agno3-hcl' | 'naoh-hcl' | 'naoh-h2so4' | 'naoh-cuso4';
+    liquidReaction?: 'none' | 'agno3-hcl' | 'naoh-hcl' | 'naoh-h2so4' | 'naoh-cuso4' | 'naoh-br2' | 'hno3-naoh' | 'fecl3-naoh';
+    /** Các chất đã hòa tan trong dung dịch của bình (id → mmol) — tái
+     * sử dụng: sổ theo dõi danh tính chất tan (ZnCl₂, Na₂SO₄, FeCl₃,
+     * HNO₃...) để hiển thị + giải phản ứng tiếp theo (R20/R21). */
+    vesselDissolvedMmol?: Record<string, number>;
+    /** Đã công bố sản phẩm của lần phản ứng hiện tại ra instanceState
+     * chưa (tránh công bố trùng khi tick chạy nhiều khung hình). */
+    reactionProductsPublished?: boolean;
+    /** Lượng chất GỐC đã cho vào lần phản ứng vừa công bố — thẻ Kết Quả
+     * giải lại từ lượng gốc này (ph*Mmol sau công bố chỉ còn số dư). */
+    vesselLastReactionId?: string;
+    vesselLastReactionInputs?: Array<{ speciesId: string; amount: number; unit: 'g' | 'mL' | 'mol' }>;
+    /** Nhãn nguồn dung dịch NaOH tự điều chế (Q11) — VD: "NaOH tự điều
+     * chế (từ Na + H₂O, 0,5 g Na, 0,043 M)". */
+    naohSourceLabelVi?: string;
+    /** Khí Cl₂ còn lại trong bình nón (mL) — dùng chung R15/R16, nạp
+     * lại bằng nút "Nạp lại khí Cl₂" (Q10). */
+    cl2RemainingMl?: number;
+    /** Khối lượng NaCl tạo thành trong bình clo (g) — R15. */
+    naclMassG?: number;
+    /** Khối lượng FeCl₃ tạo thành trong bình clo (g) — R16. */
+    feCl3MassG?: number;
+    /** Xi-lanh thu khí (Q9): loại khí đang thu ('none' = xi-lanh trống). */
+    gasSyringeGasType?: 'h2' | 'co2' | 'none';
+    /** Xi-lanh thu khí (Q9): thể tích khí đã thu (mL). */
+    gasSyringeGasMl?: number;
+    /** Số mol thực tế pipette đang mang (khi hút từ BÌNH — quy tắc vàng
+     * mục 1.2: không tính lại từ nồng độ lọ gốc). Khi hút từ lọ thì các
+     * trường này không có (dùng pourEquivalents như cũ). */
+    pipetteAcidMmol?: number;
+    pipetteBaseMmol?: number;
+    pipetteCuMmol?: number;
+    pipetteBr2Mmol?: number;
+    pipetteAgMmol?: number;
+    /** Các chất tan pipette đang mang (id → mmol) — lấy từ bình. */
+    pipetteDissolvedMmol?: Record<string, number>;
+    /** Nhãn nguồn dung dịch trong pipette (VD: "NaOH tự điều chế (từ
+     * Na + H₂O, 0,5 g Na, 0,043 M)"). */
+    pipetteSourceLabelVi?: string;
     /** Tiến trình chuyển màu dung dịch từ không màu sang xanh lam nhạt (0..1) */
     solutionReactionProgress?: number;
     /** Mốc thời gian bắt đầu phản ứng tiếp xúc Cu + AgNO3 (ms) */
@@ -972,6 +1019,9 @@ export interface SceneInstance {
       | 'dyn-stand-slot-2'
       | 'spoon-scoop'
       | 'spoon-drop'
+      | 'pipette-draw'
+      | 'spoon-scoop-vessel'
+      | 'gas-collect'
       | 'ph-strip-dip'
       | 'ph-strip-drop'
       | 'litmus-strip-dip'

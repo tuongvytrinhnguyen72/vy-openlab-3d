@@ -202,6 +202,18 @@ import {
 } from './Photogate3D';
 import { blockerWidthForArchetype } from './photogate/photogateEngine';
 import { PhotogateControls } from '../components/viewport/PhotogateControls';
+// Quả lắc con lắc đơn (đo chu kỳ bằng cổng quang, chế độ T).
+import {
+  getPendulumBobSphere,
+  getPendulumRuntime,
+  getPendulumTelemetry,
+  releasePendulum,
+  setPendulumLength,
+  stepPendulumWorld,
+  stopPendulum,
+  type PendulumWorldEntry,
+} from './Pendulum3D';
+import { PendulumControls } from '../components/viewport/PendulumControls';
 import {
   PH_PAPER_STRIP_COUNT,
   phChartCellLocalPosition,
@@ -371,6 +383,15 @@ import {
   TUBE_REACTIONS,
   resolveTubeReaction,
 } from './hoachat/reactionSimulator';
+import {
+  describePipetteSource,
+  pipetteDrawFromVessel,
+  reuseGateForVessel,
+  scaleDissolvedMmol,
+  solidSpecFor,
+  spoonScoopFromVessel,
+  type RecoveredSolidId,
+} from './hoachat/productReuse';
 import { LaserOpticsControls } from '../components/viewport/LaserOpticsControls';
 import { htmlEquipmentModuleRegistry } from './HtmlEquipmentModuleRegistry';
 import { equipmentImagePreviewController } from './EquipmentImagePreviewController';
@@ -651,6 +672,9 @@ export type PhysicalDockTargetSlot =
   | 'balance-pan'
   | 'inside-vessel'
   | 'pour-liquid'
+  | 'pipette-draw'
+  | 'spoon-scoop-vessel'
+  | 'gas-collect'
   | 'dispenser-outlet'
   | 'dynamometer-hook'
   | 'caliper-jaws'
@@ -1106,7 +1130,7 @@ function computeLiveEquipmentReadout(
   if (arch === 'chemical-lab-spoon') {
     const sType = inst.instanceState.spoonSolidType ?? 'none';
     const sMass = inst.instanceState.spoonSolidMassG ?? 0;
-    const sSpec = sType !== 'none' ? HOACHAT_BY_ID[sType] : null;
+    const sSpec = solidSpecFor(sType);
     return {
       readoutBadge: sSpec ? `🥄 ${sSpec.formula} (${sMass.toFixed(1)} g)` : '🥄 Muỗng trống',
       isDigitalScale: false,
@@ -1315,6 +1339,19 @@ function computeLiveEquipmentReadout(
       isDigitalScale: true,
       interactionHint:
         'Kéo giắc DIN-5 vào ổ A/B ở mặt sau Đồng hồ đo thời gian hiện số • Kéo thanh chắn sáng qua khe để đo thời gian chắn tia',
+    };
+  }
+  // Quả lắc con lắc đơn — dao động thật qua khe cổng quang (chế độ T).
+  if (arch === 'pendulum') {
+    const tel = getPendulumTelemetry(inst.instanceId);
+    const badge = tel
+      ? `Quả lắc · L = ${tel.lengthM.toFixed(2)} m · T ≈ ${tel.periodTheorySec.toFixed(2)} s · ${tel.swinging ? 'Đang dao động' : 'Đứng yên'}`
+      : 'Quả lắc con lắc đơn';
+    return {
+      readoutBadge: badge,
+      isDigitalScale: true,
+      interactionHint:
+        'Đặt quả cầu lúc đứng yên vào trong khe cổng quang • Xoay quả lắc 90° so với cổng để quả cầu đu vuông góc với tia • Chọn chế độ T trên đồng hồ để đo chu kỳ',
     };
   }
   if (isOpticArchetype(arch)) {
@@ -4551,6 +4588,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
    */
   const photogateTimerModeRef = useRef(new Map<string, DigitalTimerMode>());
   const photogateSimTimeRef = useRef<number>(0);
+  // Quả lắc con lắc đơn: đồng hồ thời gian mô phỏng riêng (giây) để
+  // tính góc đu θ(t) — tăng đều mỗi khung hình khi có quả lắc trên bàn.
+  const pendulumSimTimeRef = useRef<number>(0);
   const neuralSynapseBeamGroupRef = useRef<THREE.Group | null>(null);
   const pouringStreamRef = useRef<THREE.Group | null>(null);
   const activePourAnimRef = useRef<{
@@ -4574,7 +4614,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const activeSpoonScoopAnimRef = useRef<{
     spoonId: string;
     jarId: string;
-    solidId: 'zn' | 's' | 'caco3';
+    solidId: RecoveredSolidId;
+    sourceKind: 'jar' | 'vessel';
     jarTitle: string;
     jarAssetId: string;
     jarArchetype: string;
@@ -4590,7 +4631,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   } | null>(null);
   const activeSpoonDropAnimRef = useRef<{
     spoonId: string;
-    solidId: 'zn' | 's' | 'caco3';
+    solidId: RecoveredSolidId;
     massG: number;
     targetX: number;
     targetRimY: number;
@@ -5933,12 +5974,67 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         onUpdateInstanceStateRef.current?.(washBottle.instanceId, {
           feClWaterRemainingMl: result.state.waterRemainingMl,
         });
+        // TÁI SỬ DỤNG: mỗi lần phun +10 mL nước — FeCl₃ rắn hòa tan
+        // thành dung dịch nâu đỏ để dùng lại cho R21 (FeCl₃ + 3NaOH →
+        // Fe(OH)₃↓). Lần phun đầu chuyển toàn bộ FeCl₃ rắn thành chất
+        // tan (M = 162,5); các lần sau chỉ pha loãng thêm (mmol giữ
+        // nguyên, thể tích tăng).
+        const curLiquidMl =
+          flask.instanceState.liquidLevelMl ??
+          flask.instanceState.baseLiquidLevelMl ??
+          0;
+        const hasSolidFeCl3 =
+          flask.instanceState.vesselSolidType === 'fecl3' &&
+          (flask.instanceState.vesselSolidMassG ?? 0) > 0;
+        const feCl3Mmol = hasSolidFeCl3
+          ? Number(
+              (
+                ((flask.instanceState.vesselSolidMassG ?? 0) / 162.5) *
+                1000
+              ).toFixed(3),
+            )
+          : 0;
+        onUpdateInstanceStateRef.current?.(flask.instanceId, {
+          liquidSubstance: 'fecl3',
+          liquidLevelMl: curLiquidMl + 10,
+          baseLiquidLevelMl: curLiquidMl + 10,
+          ...(hasSolidFeCl3
+            ? {
+                vesselSolidType: 'none',
+                vesselSolidMassG: 0,
+                vesselDissolvedMmol: { fecl3: feCl3Mmol },
+              }
+            : {}),
+        });
       }
       if (action.type === 'reset') {
         onUpdateInstanceStateRef.current?.(washBottle.instanceId, {
           feClWaterRemainingMl: 250,
         });
       }
+    }
+    // TÁI SỬ DỤNG: đặt lại thí nghiệm Fe + Cl₂ thì dọn luôn FeCl₃ đã
+    // công bố (rắn hoặc đã hòa tan) khỏi bình clo — kể cả khi không có
+    // bình tia trên bàn.
+    if (action.type === 'reset') {
+      const st = flask.instanceState;
+      onUpdateInstanceStateRef.current?.(flask.instanceId, {
+        ...(st.vesselSolidType === 'fecl3'
+          ? { vesselSolidType: 'none', vesselSolidMassG: 0 }
+          : {}),
+        ...(st.liquidSubstance === 'fecl3'
+          ? {
+              liquidSubstance: undefined,
+              liquidLevelMl: 0,
+              baseLiquidLevelMl: 0,
+              vesselDissolvedMmol: {},
+            }
+          : {}),
+        feCl3MassG: undefined,
+        reactionProductsPublished: false,
+        vesselLastReactionId: undefined,
+        vesselLastReactionInputs: undefined,
+      });
     }
     // Cảnh báo 2 mức (banner đỏ / bảng vàng) + âm thanh.
     const danger = activeFeClRedDanger(result.state);
@@ -6167,6 +6263,22 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const result = naH2OReduce(state, action);
     const patch = naH2OInstancePatchFromState(result.state);
     onUpdateInstanceStateRef.current?.(dish.instanceId, patch);
+    // TÁI SỬ DỤNG (Q8): KHÔNG làm bình chất thải riêng, KHÔNG giữ cờ
+    // solutionDisposed làm trạng thái bền — xử lý chất thải xong thì
+    // RESET BÀN lại (bàn trống hoàn toàn, theo đúng luật reset đã có
+    // — onResetScene dùng emptyBenchScene).
+    if (
+      action.type === 'dispose-solution' &&
+      result.ok &&
+      result.state.solutionDisposed
+    ) {
+      onNotifyRef.current(
+        '🧹 Đã thu dung dịch vào bình chứa chất thải — bàn thí nghiệm được đặt lại trống hoàn toàn để làm thí nghiệm khác.',
+        'success',
+      );
+      onResetScene();
+      return;
+    }
     // Đồng bộ nắp lọ natri (hoạt hình nắp trượt đọc flag trên lọ natri).
     if (
       bottle &&
@@ -8805,7 +8917,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const [spoonScoopModal, setSpoonScoopModal] = useState<{
     spoonId: string;
     jarId: string;
-    solidId: 'zn' | 's' | 'caco3';
+    solidId: RecoveredSolidId;
+    /** 'jar' = múc từ lọ hóa chất rắn; 'vessel' = múc từ bình thí
+     *  nghiệm (kết tủa / chất rắn thu hồi — tái sử dụng). */
+    sourceKind: 'jar' | 'vessel';
     jarTitle: string;
     jarAssetId: string;
     jarArchetype: string;
@@ -8815,7 +8930,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const spoonScoopModalRef = useRef<HTMLDivElement | null>(null);
 
   const executeConfirmedSpoonScoop = useCallback(
-    (spoonId: string, jarId: string, requestedMassG: number) => {
+    (
+      spoonId: string,
+      jarId: string,
+      requestedMassG: number,
+      solidId?: RecoveredSolidId,
+    ) => {
       const jarInst = instancesRef.current.find((i) => i.instanceId === jarId);
       const spoonInst = instancesRef.current.find((i) => i.instanceId === spoonId);
       if (!jarInst || !spoonInst) {
@@ -8825,8 +8945,71 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       const jarAsset = assetsMapRef.current.get(jarInst.assetId);
       const jarArch = jarAsset?.geometry.proceduralArchetype;
       const spec = jarArch ? HOACHAT_BY_ARCHETYPE[jarArch] : undefined;
+      // TÁI SỬ DỤNG — múc từ BÌNH (kết tủa / chất rắn thu hồi): nguồn
+      // không phải lọ hóa chất rắn thì đi nhánh bình (mục 5.4).
       if (!spec || spec.state !== 'solid') {
+        const gate = reuseGateForVessel(jarInst.instanceState, {
+          running: Boolean(jarInst.instanceState.naH2OReactionRunning),
+          done: Boolean(jarInst.instanceState.naH2OReactionDone),
+          cooled: Boolean(jarInst.instanceState.naH2OFlaskCooled),
+        });
+        if (gate) {
+          onNotifyRef.current?.(
+            `⛔ ${gate.messageVi}`,
+            gate.level === 'red' ? 'error' : 'warning',
+          );
+          setSpoonScoopModal(null);
+          return;
+        }
+        const result = spoonScoopFromVessel(
+          jarInst.instanceState,
+          requestedMassG,
+          solidId,
+        );
+        if (!result) {
+          onNotifyRef.current?.(
+            'Bình không còn chất rắn nào để múc.',
+            'warning',
+          );
+          setSpoonScoopModal(null);
+          return;
+        }
+        const rSpec = solidSpecFor(result.solidId);
+        if (result.fromPrecipitate) {
+          onUpdateInstanceStateRef.current?.(jarId, {
+            vesselPrecipitateMassG: result.remainingG,
+            ...(result.remainingG <= 0.05
+              ? { vesselPrecipitate: 'none' as const }
+              : {}),
+          });
+        } else if (
+          jarInst.instanceState.vesselSolidType === result.solidId
+        ) {
+          onUpdateInstanceStateRef.current?.(jarId, {
+            vesselSolidMassG: result.remainingG,
+            ...(result.remainingG <= 0.05
+              ? { vesselSolidType: 'none' as const }
+              : {}),
+          });
+        } else {
+          onUpdateInstanceStateRef.current?.(jarId, {
+            vesselSecondSolidMassG: result.remainingG,
+            ...(result.remainingG <= 0.05
+              ? { vesselSecondSolidType: 'none' as const }
+              : {}),
+          });
+        }
+        onUpdateInstanceStateRef.current?.(spoonId, {
+          spoonSolidType: result.solidId,
+          spoonSolidMassG: result.takeG,
+        });
+        labSoundEngine.play('wood-place', { intensity: 0.85 });
+        onNotifyRef.current?.(
+          `🥄 Đã múc ${result.takeG.toFixed(1)} g ${rSpec?.formula ?? result.solidId} (${rSpec?.nameVi ?? ''}) từ ${(jarInst.customLabel || jarAsset?.name.vi) ?? 'bình'} lên muỗng! Hãy kéo chuột đưa muỗng vào cốc thí nghiệm.`,
+          'success',
+        );
         setSpoonScoopModal(null);
+        requestRenderRef.current();
         return;
       }
       const availG = jarInst.instanceState.solidMassG ?? spec.initialCapacity;
@@ -8853,6 +9036,102 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     [],
   );
 
+  // TÁI SỬ DỤNG — Hộp thoại hút dung dịch từ bình bằng pipette (Q1:
+  // tự chọn, đầy 5 mL hoặc nhập mL; Q3: cả rót + pipette).
+  const [pipetteDrawModal, setPipetteDrawModal] = useState<{
+    pipetteId: string;
+    vesselId: string;
+    vesselTitle: string;
+    vesselAssetId: string;
+    vesselArchetype: string;
+    availableMl: number;
+    sourceLabelVi: string;
+  } | null>(null);
+  const [pipetteInputMl, setPipetteInputMl] = useState<string>('5');
+
+  const executeConfirmedPipetteDraw = useCallback(
+    (pipetteId: string, vesselId: string, requestedMl: number) => {
+      const vesselInst = instancesRef.current.find(
+        (i) => i.instanceId === vesselId,
+      );
+      const pipetteInst = instancesRef.current.find(
+        (i) => i.instanceId === pipetteId,
+      );
+      if (!vesselInst || !pipetteInst) {
+        setPipetteDrawModal(null);
+        return;
+      }
+      // Kiểm tra lại cổng an toàn lúc xác nhận (trạng thái có thể đổi
+      // từ lúc mở khung nhập — VD: phản ứng bắt đầu chạy).
+      const gate = reuseGateForVessel(vesselInst.instanceState, {
+        running: Boolean(vesselInst.instanceState.naH2OReactionRunning),
+        done: Boolean(vesselInst.instanceState.naH2OReactionDone),
+        cooled: Boolean(vesselInst.instanceState.naH2OFlaskCooled),
+      });
+      if (gate) {
+        onNotifyRef.current?.(
+          `⛔ ${gate.messageVi}`,
+          gate.level === 'red' ? 'error' : 'warning',
+        );
+        setPipetteDrawModal(null);
+        return;
+      }
+      const draw = pipetteDrawFromVessel(vesselInst.instanceState, requestedMl);
+      if (!draw) {
+        onNotifyRef.current?.(
+          'Bình đã cạn — không còn dung dịch để hút.',
+          'warning',
+        );
+        setPipetteDrawModal(null);
+        return;
+      }
+      const availMl =
+        vesselInst.instanceState.baseLiquidLevelMl ??
+        vesselInst.instanceState.liquidLevelMl ??
+        0;
+      const remainFrac =
+        availMl > 0.5 ? Math.max(0, (availMl - draw.ml) / availMl) : 1;
+      const r3 = (v: number) => Number((v * remainFrac).toFixed(3));
+      const sourceLabel = describePipetteSource(vesselInst.instanceState);
+      onUpdateInstanceStateRef.current?.(vesselId, {
+        baseLiquidLevelMl: Number((availMl - draw.ml).toFixed(1)),
+        liquidLevelMl: Number((availMl - draw.ml).toFixed(1)),
+        phAcidMmol: r3(vesselInst.instanceState.phAcidMmol ?? 0),
+        phBaseMmol: r3(vesselInst.instanceState.phBaseMmol ?? 0),
+        phCuMmol: r3(vesselInst.instanceState.phCuMmol ?? 0),
+        phBr2Mmol: r3(vesselInst.instanceState.phBr2Mmol ?? 0),
+        phAgMmol: r3(vesselInst.instanceState.phAgMmol ?? 0),
+        vesselDissolvedMmol: scaleDissolvedMmol(
+          vesselInst.instanceState.vesselDissolvedMmol,
+          remainFrac,
+        ),
+        ...(availMl - draw.ml <= 0.5
+          ? { liquidSubstance: undefined }
+          : {}),
+      });
+      onUpdateInstanceStateRef.current?.(pipetteId, {
+        liquidLevelMl: draw.ml,
+        baseLiquidLevelMl: draw.ml,
+        liquidSubstance: draw.liquidSubstance,
+        pipetteAcidMmol: draw.acidMmol,
+        pipetteBaseMmol: draw.baseMmol,
+        pipetteCuMmol: draw.cuMmol,
+        pipetteBr2Mmol: draw.br2Mmol,
+        pipetteAgMmol: draw.agMmol,
+        pipetteDissolvedMmol: draw.dissolvedMmol,
+        pipetteSourceLabelVi: sourceLabel,
+      });
+      labSoundEngine.play('water-pour', { intensity: 0.8 });
+      onNotifyRef.current?.(
+        `💉 Đã hút ${draw.ml.toFixed(1)} mL ${sourceLabel} vào pipette — kéo pipette tới bình khác để nhỏ/rót tiếp.`,
+        'success',
+      );
+      setPipetteDrawModal(null);
+      requestRenderRef.current();
+    },
+    [],
+  );
+
   const executeConfirmedLatchPour = useCallback(
     (sourceId: string, targetId: string, requestedVolumeMl: number) => {
       const srcInst = instancesRef.current.find((i) => i.instanceId === sourceId);
@@ -8874,20 +9153,32 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             : srcArch === 'reagent-bottle-naoh-400' ||
                 srcArch === 'reagent-bottle-agno3-400'
               ? 400
-              : srcHoachatSpec?.state === 'liquid'
-                ? srcHoachatSpec.initialCapacity
-                : srcAsset?.scientificProperties.capacity?.value ?? 100;
+              : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL.
+                srcArch === 'glass-basin'
+                ? 500
+                : srcArch === 'petri-dish'
+                  ? 20
+                  : srcHoachatSpec?.state === 'liquid'
+                    ? srcHoachatSpec.initialCapacity
+                    : srcAsset?.scientificProperties.capacity?.value ?? 100;
       const dstCap =
         dstArch === 'overflow-can'
           ? 210
-          : dstAsset?.scientificProperties.capacity?.value ?? 100;
+          : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL.
+            dstArch === 'glass-basin'
+            ? 500
+            : dstArch === 'petri-dish'
+              ? 20
+              : dstAsset?.scientificProperties.capacity?.value ?? 100;
       const srcCurMl =
         srcInst.instanceState.baseLiquidLevelMl ??
         srcInst.instanceState.liquidLevelMl ??
         (srcArch === 'beaker-bomex-100' ||
         srcArch === 'thermal-heating-vessel' ||
         srcArch === 'evaporating-porcelain-dish' ||
-        srcArch === 'porcelain-dish'
+        srcArch === 'porcelain-dish' ||
+        srcArch === 'glass-basin' ||
+        srcArch === 'petri-dish'
           ? 0
           : srcArch === 'water-dispenser'
             ? 850
@@ -8903,7 +9194,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         (dstArch === 'beaker-bomex-100' ||
         dstArch === 'thermal-heating-vessel' ||
         dstArch === 'evaporating-porcelain-dish' ||
-        dstArch === 'porcelain-dish'
+        dstArch === 'porcelain-dish' ||
+        dstArch === 'glass-basin' ||
+        dstArch === 'petri-dish'
           ? 0
           : dstCap * 0.5);
 
@@ -10944,6 +11237,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   spoonId: finished.spoonId,
                   jarId: finished.jarId,
                   solidId: finished.solidId,
+                  sourceKind: finished.sourceKind,
                   jarTitle: finished.jarTitle,
                   jarAssetId: finished.jarAssetId,
                   jarArchetype: finished.jarArchetype,
@@ -11765,6 +12059,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           const powerOutletEntries: PowerOutletWorldEntry[] = [];
           // Đợt 3.9 — Cổng quang điện (photogate) nối vào đồng hồ MC-964.
           const photogateEntries: PhotogateWorldEntry[] = [];
+          // Quả lắc con lắc đơn — dao động qua khe cổng quang (chế độ T).
+          const pendulumEntries: PendulumWorldEntry[] = [];
           const opticalLampEntries: Array<{
             instance: SceneInstance;
             object: THREE.Object3D;
@@ -11823,6 +12119,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             } else if (arch === 'photogate') {
               // Đợt 3.9 — Cổng quang điện (photogate).
               photogateEntries.push({
+                instanceId: inst.instanceId,
+                group: obj,
+                instance: inst,
+              });
+            } else if (arch === 'pendulum') {
+              // Quả lắc con lắc đơn.
+              pendulumEntries.push({
                 instanceId: inst.instanceId,
                 group: obj,
                 instance: inst,
@@ -12003,6 +12306,21 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             )
           ) {
             needsMoreFrames = true;
+          }
+
+          // Quả lắc con lắc đơn: dao động TRƯỚC khối cổng quang để vị
+          // trí quả cầu trong khung hình này là mới nhất khi tính tia.
+          if (pendulumEntries.length > 0) {
+            pendulumSimTimeRef.current += dt;
+            if (
+              stepPendulumWorld(
+                pendulumEntries,
+                dt,
+                pendulumSimTimeRef.current,
+              )
+            ) {
+              needsMoreFrames = true;
+            }
           }
 
           // Đợt 3.9 — Cổng quang điện: chạy ngay sau stepDigitalTimerWorld
@@ -13271,7 +13589,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         if (
           vArch === 'beaker-bomex-100' ||
           vArch === 'thermal-heating-vessel' ||
-          vArch === 'evaporating-porcelain-dish'
+          vArch === 'evaporating-porcelain-dish' ||
+          // TÁI SỬ DỤNG: chậu thủy tinh / đĩa Petri bắt đầu rỗng.
+          vArch === 'glass-basin' ||
+          vArch === 'petri-dish'
         ) {
           return 0;
         }
@@ -13301,9 +13622,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             : draggedArch === 'reagent-bottle-naoh-400' ||
                 draggedArch === 'reagent-bottle-agno3-400'
               ? 400
-              : draggedHoachat?.state === 'liquid'
-                ? draggedHoachat.initialCapacity
-                : draggedAsset.scientificProperties.capacity?.value ?? 100;
+              : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL (không có
+                // trường capacity trong catalog).
+                draggedArch === 'glass-basin'
+                ? 500
+                : draggedArch === 'petri-dish'
+                  ? 20
+                  : draggedHoachat?.state === 'liquid'
+                    ? draggedHoachat.initialCapacity
+                    : draggedAsset.scientificProperties.capacity?.value ?? 100;
       const draggedCurLiquidMl =
         draggedInst.instanceState.baseLiquidLevelMl ??
         draggedInst.instanceState.liquidLevelMl ??
@@ -13324,6 +13651,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           draggedArch === 'distillation-flask' ||
           draggedArch === 'porcelain-dish' ||
           draggedArch === 'evaporating-porcelain-dish' ||
+          // TÁI SỬ DỤNG: chậu thủy tinh / đĩa Petri rót được dung dịch
+          // NaOH tự điều chế (R19) sang bình khác.
+          draggedArch === 'glass-basin' ||
+          draggedArch === 'petri-dish' ||
           Boolean(customDraggedMod?.moduleControls.canHoldLiquid)) &&
         draggedCurLiquidMl > 0.5;
 
@@ -13337,6 +13668,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         draggedArch === 'porcelain-dish' ||
         draggedArch === 'evaporating-porcelain-dish' ||
         draggedArch === 'distillation-flask' ||
+        // TÁI SỬ DỤNG: chậu / đĩa nhận nước pha loãng (Q2) + nhận dung
+        // dịch rót từ bình khác.
+        draggedArch === 'glass-basin' ||
+        draggedArch === 'petri-dish' ||
         Boolean(customDraggedMod?.moduleControls.canHoldLiquid);
 
       const isWeighableOnScale =
@@ -13390,13 +13725,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             const vesselCap =
               draggedArch === 'overflow-can'
                 ? 210
-                : draggedAsset.scientificProperties.capacity?.value ?? 100;
+                : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL.
+                  draggedArch === 'glass-basin'
+                  ? 500
+                  : draggedArch === 'petri-dish'
+                    ? 20
+                    : draggedAsset.scientificProperties.capacity?.value ?? 100;
             const curMl =
               draggedInst.instanceState.baseLiquidLevelMl ??
               draggedInst.instanceState.liquidLevelMl ??
               (draggedArch === 'beaker-bomex-100' ||
               draggedArch === 'thermal-heating-vessel' ||
-              draggedArch === 'evaporating-porcelain-dish'
+              draggedArch === 'evaporating-porcelain-dish' ||
+              draggedArch === 'glass-basin' ||
+              draggedArch === 'petri-dish'
                 ? 0
                 : vesselCap * 0.5);
             return {
@@ -13423,7 +13765,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             arch === 'erlenmeyer-flask' ||
             arch === 'porcelain-dish' ||
             arch === 'evaporating-porcelain-dish' ||
-            arch === 'distillation-flask')
+            arch === 'distillation-flask' ||
+            // TÁI SỬ DỤNG: kéo bình cấp nước tới chậu / đĩa để pha loãng (Q2).
+            arch === 'glass-basin' ||
+            arch === 'petri-dish')
         ) {
           const dispRotY = draggedInst.transform.rotationRad[1] ?? 0;
           const desiredDispX = Number((ox - Math.cos(dispRotY) * 0.095).toFixed(3));
@@ -13524,9 +13869,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               : arch === 'reagent-bottle-naoh-400' ||
                   arch === 'reagent-bottle-agno3-400'
                 ? 400
-                : otherHoachat?.state === 'liquid'
-                  ? otherHoachat.initialCapacity
-                  : otherAsset.scientificProperties.capacity?.value ?? 100;
+                : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL.
+                  arch === 'glass-basin'
+                  ? 500
+                  : arch === 'petri-dish'
+                    ? 20
+                    : otherHoachat?.state === 'liquid'
+                      ? otherHoachat.initialCapacity
+                      : otherAsset.scientificProperties.capacity?.value ?? 100;
         const otherCurMl =
           other.instanceState.baseLiquidLevelMl ??
           other.instanceState.liquidLevelMl ??
@@ -13541,6 +13891,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           arch === 'porcelain-dish' ||
           arch === 'evaporating-porcelain-dish' ||
           arch === 'distillation-flask' ||
+          // TÁI SỬ DỤNG: chậu / đĩa nhận dung dịch rót + nước pha loãng.
+          arch === 'glass-basin' ||
+          arch === 'petri-dish' ||
           Boolean(otherCustomMod?.moduleControls.canHoldLiquid);
         const otherIsPourableSource =
           (arch === 'beaker-250' ||
@@ -13557,6 +13910,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             arch === 'distillation-flask' ||
             arch === 'porcelain-dish' ||
             arch === 'evaporating-porcelain-dish' ||
+            // TÁI SỬ DỤNG: chậu / đĩa rót được dung dịch tái sử dụng.
+            arch === 'glass-basin' ||
+            arch === 'petri-dish' ||
             Boolean(otherCustomMod?.moduleControls.canHoldLiquid)) &&
           otherCurMl > 0.5;
 
@@ -13602,13 +13958,100 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             (otherIsReceivingVessel || arch === 'watch-glass-dish') &&
             effectivePourDist < 0.175
           ) {
-            const solidSpec = HOACHAT_BY_ID[spoonSolid];
+            const solidSpec = solidSpecFor(spoonSolid);
             const dstH = otherAsset.geometry.boundingBoxM.height ?? 0.09;
             return {
               pos: [ox - 0.072, Number((dstH + 0.024).toFixed(3)), oz],
               targetInstanceId: other.instanceId,
               slot: 'spoon-drop',
               hint: `🧪 Đưa muỗng vào ${otherAsset.name.vi} — Thả chuột để cho ${spoonMass.toFixed(1)} g ${solidSpec?.formula ?? spoonSolid} vào cốc`,
+              snapRingPos: [ox, Number((dstH + 0.002).toFixed(3)), oz],
+            };
+          }
+          // TÁI SỬ DỤNG (mục 5.4): muỗng TRỐNG múc chất rắn / kết tủa
+          // trong bình (Cu thu hồi, AgCl↓, Cu(OH)₂↓, NaCl, FeCl₃...) —
+          // ưu tiên kết tủa → rắn ngăn 1 → rắn ngăn 2.
+          if (
+            (spoonSolid === 'none' || spoonMass <= 0.05) &&
+            otherIsReceivingVessel &&
+            effectivePourDist < 0.175
+          ) {
+            const scoop = spoonScoopFromVessel(other.instanceState, 1e9);
+            if (scoop) {
+              const spec = solidSpecFor(scoop.solidId);
+              const dstH = otherAsset.geometry.boundingBoxM.height ?? 0.09;
+              return {
+                pos: [ox - 0.072, Number((dstH + 0.024).toFixed(3)), oz],
+                targetInstanceId: other.instanceId,
+                slot: 'spoon-scoop-vessel',
+                hint: `🥄 Múc ${scoop.takeG.toFixed(1)} g ${spec?.formula ?? scoop.solidId} (${spec?.nameVi ?? ''}) từ ${otherAsset.name.vi} — Thả chuột để nhập số gam (mặc định 5 g)`,
+                snapRingPos: [ox, Number((dstH + 0.002).toFixed(3)), oz],
+              };
+            }
+          }
+        }
+
+        // TÁI SỬ DỤNG (mục 5.2): pipette TRỐNG hút dung dịch từ bình
+        // đã phản ứng xong (NaOH tự điều chế, ZnCl₂, Cu(NO₃)₂...) —
+        // tối đa 5 mL/lần, mang đúng số mol thực tế của bình.
+        if (
+          draggedArch === 'glass-dropper-pipette' &&
+          (draggedInst.instanceState.liquidLevelMl ?? 0) <= 0.5 &&
+          otherIsReceivingVessel &&
+          otherCurMl > 0.5 &&
+          effectivePourDist < 0.175
+        ) {
+          const gate = reuseGateForVessel(other.instanceState, {
+            running: Boolean(other.instanceState.naH2OReactionRunning),
+            done: Boolean(other.instanceState.naH2OReactionDone),
+            cooled: Boolean(other.instanceState.naH2OFlaskCooled),
+          });
+          if (gate) {
+            return {
+              pos: [
+                Number(THREE.MathUtils.clamp(ox - 0.105, -BENCH_LIMIT_X, BENCH_LIMIT_X).toFixed(3)),
+                0,
+                Number(THREE.MathUtils.clamp(oz + 0.045, -BENCH_LIMIT_Z, BENCH_LIMIT_Z).toFixed(3)),
+              ],
+              targetInstanceId: null,
+              slot: 'bench',
+              hint: `⛔ ${gate.messageVi}`,
+              snapRingPos: [ox, 0.004, oz],
+            };
+          }
+          const dstH = otherAsset.geometry.boundingBoxM.height ?? 0.09;
+          return {
+            pos: [ox, Number((dstH + 0.012).toFixed(3)), oz],
+            targetInstanceId: other.instanceId,
+            slot: 'pipette-draw',
+            hint: `💉 Hút dung dịch từ ${otherAsset.name.vi} (${otherCurMl.toFixed(0)} mL) — Thả chuột để nhập số mL (tối đa 5 mL/lần)`,
+            snapRingPos: [ox, Number((dstH + 0.002).toFixed(3)), oz],
+          };
+        }
+
+        // TÁI SỬ DỤNG (Q9): xi-lanh thu khí gắn vào miệng bình đang
+        // sinh khí (phản ứng ống nghiệm tạo H₂/CO₂, hoặc Na + H₂O) để
+        // thu khí — thu hay không là quyền người dùng.
+        if (
+          draggedArch === 'gas-syringe' &&
+          otherIsReceivingVessel &&
+          effectivePourDist < 0.175
+        ) {
+          const st = other.instanceState;
+          // Chỉ gắn khi khí ĐANG sinh ra (tiến trình < 1) — khí đã
+          // thoát hết thì không thu lại được (mục 1.1).
+          const gasRunning =
+            ((st.vesselGasReaction !== undefined &&
+              st.vesselGasReaction !== 'none' &&
+              (st.reactionProgress ?? 0) < 1) ||
+              Boolean(st.naH2OReactionRunning));
+          if (gasRunning) {
+            const dstH = otherAsset.geometry.boundingBoxM.height ?? 0.09;
+            return {
+              pos: [ox, Number((dstH + 0.02).toFixed(3)), oz],
+              targetInstanceId: other.instanceId,
+              slot: 'gas-collect',
+              hint: `💉 Gắn xi-lanh thu khí vào miệng ${otherAsset.name.vi} — Thả chuột để thu khí đang sinh ra (tối đa 100 mL)`,
               snapRingPos: [ox, Number((dstH + 0.002).toFixed(3)), oz],
             };
           }
@@ -15104,7 +15547,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         if (!inst.visible) continue;
         const asset = assetsMapRef.current.get(inst.assetId);
         const arch = asset?.geometry.proceduralArchetype;
-        if (!arch || arch === 'photogate') continue;
+        // Quả lắc: hộp bao tĩnh của cả giá đỡ sẽ chắn tia giả — chỉ
+        // quả cầu chắn tia, tính riêng bằng hình cầu động ở dưới.
+        if (!arch || arch === 'photogate' || arch === 'pendulum') continue;
         const obj = instanceObjectsRef.current.get(inst.instanceId);
         if (!obj) continue;
         const bb = asset.geometry.boundingBoxM;
@@ -15123,6 +15568,34 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           min: new THREE.Vector3(px - ex, cy - hh, pz - ez),
           max: new THREE.Vector3(px + ex, cy + hh, pz + ez),
           widthM: blockerWidthForArchetype(arch as string),
+        });
+      }
+      // Quả lắc con lắc đơn: chỉ quả cầu chắn tia (hình cầu động theo
+      // góc đu từng khung hình, bề rộng chắn = đường kính quả cầu).
+      for (const inst of instancesRef.current) {
+        if (!inst.visible) continue;
+        const asset = assetsMapRef.current.get(inst.assetId);
+        if (asset?.geometry.proceduralArchetype !== 'pendulum') continue;
+        const obj = instanceObjectsRef.current.get(inst.instanceId);
+        if (!obj) continue;
+        const sphere = getPendulumBobSphere(obj);
+        if (!sphere) continue;
+        const r = sphere.radius;
+        out.push({
+          instanceId: inst.instanceId,
+          min: new THREE.Vector3(
+            sphere.center.x - r,
+            sphere.center.y - r,
+            sphere.center.z - r,
+          ),
+          max: new THREE.Vector3(
+            sphere.center.x + r,
+            sphere.center.y + r,
+            sphere.center.z + r,
+          ),
+          widthM: blockerWidthForArchetype('pendulum'),
+          sphereCenter: sphere.center,
+          sphereRadius: r,
         });
       }
       return out;
@@ -22204,7 +22677,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               vArch === 'beaker-bomex-100' ||
               vArch === 'thermal-heating-vessel' ||
               vArch === 'evaporating-porcelain-dish' ||
-              vArch === 'porcelain-dish'
+              vArch === 'porcelain-dish' ||
+              // TÁI SỬ DỤNG: chậu / đĩa bắt đầu rỗng.
+              vArch === 'glass-basin' ||
+              vArch === 'petri-dish'
             ) {
               return 0;
             }
@@ -22233,9 +22709,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 : draggedArch === 'reagent-bottle-naoh-400' ||
                     draggedArch === 'reagent-bottle-agno3-400'
                   ? 400
-                  : draggedHSpec?.state === 'liquid'
-                    ? draggedHSpec.initialCapacity
-                    : draggedAsset.scientificProperties.capacity?.value ?? 100;
+                  : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL.
+                    draggedArch === 'glass-basin'
+                    ? 500
+                    : draggedArch === 'petri-dish'
+                      ? 20
+                      : draggedHSpec?.state === 'liquid'
+                        ? draggedHSpec.initialCapacity
+                        : draggedAsset.scientificProperties.capacity?.value ?? 100;
           const partnerCap =
             partnerArch === 'overflow-can'
               ? 210
@@ -22244,9 +22725,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 : partnerArch === 'reagent-bottle-naoh-400' ||
                     partnerArch === 'reagent-bottle-agno3-400'
                   ? 400
-                  : partnerHSpec?.state === 'liquid'
-                    ? partnerHSpec.initialCapacity
-                    : partnerAsset?.scientificProperties.capacity?.value ?? 100;
+                  : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL.
+                    partnerArch === 'glass-basin'
+                    ? 500
+                    : partnerArch === 'petri-dish'
+                      ? 20
+                      : partnerHSpec?.state === 'liquid'
+                        ? partnerHSpec.initialCapacity
+                        : partnerAsset?.scientificProperties.capacity?.value ?? 100;
 
           const draggedCurMl =
             draggedInst.instanceState.baseLiquidLevelMl ??
@@ -22452,13 +22938,60 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               activeSpoonScoopAnimRef.current = {
                 spoonId: draggedId,
                 jarId: jarInst.instanceId,
-                solidId: solidSpec.id as 'zn' | 's' | 'caco3',
+                solidId: solidSpec.id as RecoveredSolidId,
+                sourceKind: 'jar',
                 jarTitle: jarInst.customLabel || jarAsset.name.vi,
                 jarAssetId: jarAsset.assetId,
                 jarArchetype: jarArch,
                 jarAvailableG: Number(jarAvailG.toFixed(1)),
                 jarX: ox,
                 jarY: jarH,
+                jarZ: oz,
+                settleX,
+                settleZ,
+                startTimeMs: performance.now(),
+                durationMs: 920,
+                scoopSoundPlayed: false,
+              };
+              labSoundEngine.play('grab-pickup', 0.6);
+            }
+          }
+        } else if (dock.slot === 'spoon-scoop-vessel' && dock.targetInstanceId) {
+          // TÁI SỬ DỤNG (mục 5.4): múc chất rắn / kết tủa từ bình —
+          // dùng chung hiệu ứng + khung nhập gam với múc từ lọ.
+          const vesselInst = instancesRef.current.find(
+            (i) => i.instanceId === dock.targetInstanceId,
+          );
+          const vesselAsset = vesselInst
+            ? assetsMapRef.current.get(vesselInst.assetId)
+            : undefined;
+          const ox = vesselInst?.transform.positionM[0] ?? dock.pos[0];
+          const oz = vesselInst?.transform.positionM[2] ?? dock.pos[2];
+          settleX = Number(
+            THREE.MathUtils.clamp(ox - 0.115, -BENCH_LIMIT_X, BENCH_LIMIT_X).toFixed(3),
+          );
+          settleZ = Number(
+            THREE.MathUtils.clamp(oz + 0.04, -BENCH_LIMIT_Z, BENCH_LIMIT_Z).toFixed(3),
+          );
+          if (vesselInst && vesselAsset) {
+            const scoop = spoonScoopFromVessel(vesselInst.instanceState, 1e9);
+            if (!scoop) {
+              onNotifyRef.current?.('Bình không còn chất rắn nào để múc.', 'warning');
+            } else {
+              const vesselH =
+                vesselAsset.geometry.boundingBoxM.height ?? 0.09;
+              activeSpoonScoopAnimRef.current = {
+                spoonId: draggedId,
+                jarId: vesselInst.instanceId,
+                solidId: scoop.solidId,
+                sourceKind: 'vessel',
+                jarTitle: vesselInst.customLabel || vesselAsset.name.vi,
+                jarAssetId: vesselAsset.assetId,
+                jarArchetype:
+                  vesselAsset.geometry.proceduralArchetype ?? 'beaker-bomex-100',
+                jarAvailableG: Number(scoop.takeG.toFixed(1)),
+                jarX: ox,
+                jarY: vesselH,
                 jarZ: oz,
                 settleX,
                 settleZ,
@@ -22485,9 +23018,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             THREE.MathUtils.clamp(oz + 0.04, -BENCH_LIMIT_Z, BENCH_LIMIT_Z).toFixed(3),
           );
           const sType = (draggedInst.instanceState.spoonSolidType ?? 'none') as
-            | 'zn'
-            | 's'
-            | 'caco3'
+            | RecoveredSolidId
             | 'none';
           const sMass = draggedInst.instanceState.spoonSolidMassG ?? 0;
           if (sType !== 'none' && sMass > 0.05 && vesselAsset) {
@@ -22506,6 +23037,72 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               dropSoundPlayed: false,
             };
           }
+        } else if (dock.slot === 'pipette-draw' && dock.targetInstanceId) {
+          // TÁI SỬ DỤNG (Q1/Q3): pipette hút dung dịch từ bình — mở
+          // khung nhập mL (mặc định min(5, còn lại), chọn nhanh 1/2/5).
+          const vesselInst = instancesRef.current.find(
+            (i) => i.instanceId === dock.targetInstanceId,
+          );
+          const vesselAsset = vesselInst
+            ? assetsMapRef.current.get(vesselInst.assetId)
+            : undefined;
+          const ox = vesselInst?.transform.positionM[0] ?? dock.pos[0];
+          const oz = vesselInst?.transform.positionM[2] ?? dock.pos[2];
+          settleX = Number(
+            THREE.MathUtils.clamp(ox - 0.115, -BENCH_LIMIT_X, BENCH_LIMIT_X).toFixed(3),
+          );
+          settleZ = Number(
+            THREE.MathUtils.clamp(oz + 0.04, -BENCH_LIMIT_Z, BENCH_LIMIT_Z).toFixed(3),
+          );
+          if (vesselInst) {
+            const gate = reuseGateForVessel(vesselInst.instanceState, {
+              running: Boolean(vesselInst.instanceState.naH2OReactionRunning),
+              done: Boolean(vesselInst.instanceState.naH2OReactionDone),
+              cooled: Boolean(vesselInst.instanceState.naH2OFlaskCooled),
+            });
+            if (gate) {
+              onNotifyRef.current?.(
+                `⛔ ${gate.messageVi}`,
+                gate.level === 'red' ? 'error' : 'warning',
+              );
+            } else {
+              const availMl =
+                vesselInst.instanceState.baseLiquidLevelMl ??
+                vesselInst.instanceState.liquidLevelMl ??
+                0;
+              if (availMl <= 0.5) {
+                onNotifyRef.current?.(
+                  'Bình đã cạn — không còn dung dịch để hút.',
+                  'warning',
+                );
+              } else {
+                setPipetteInputMl(
+                  String(Math.min(5, Number(availMl.toFixed(1)))),
+                );
+                setPipetteDrawModal({
+                  pipetteId: draggedId,
+                  vesselId: vesselInst.instanceId,
+                  vesselTitle:
+                    vesselInst.customLabel || vesselAsset?.name.vi || 'bình',
+                  vesselAssetId: vesselAsset?.assetId ?? '',
+                  vesselArchetype:
+                    vesselAsset?.geometry.proceduralArchetype ??
+                    'beaker-bomex-100',
+                  availableMl: Number(availMl.toFixed(1)),
+                  sourceLabelVi: describePipetteSource(
+                    vesselInst.instanceState,
+                  ),
+                });
+                labSoundEngine.play('dock-hover-snap', 0.9);
+              }
+            }
+          }
+        } else if (dock.slot === 'gas-collect' && dock.targetInstanceId) {
+          // TÁI SỬ DỤNG (Q9): gắn xi-lanh vào miệng bình — App giữ
+          // cờ gắn (attachmentSlot 'gas-collect') và nạp khí theo tiến
+          // trình phản ứng (xem handlePhysicalDockInteraction).
+          settleX = dock.pos[0];
+          settleZ = dock.pos[2];
         }
 
         // Nếu người dùng kéo Khay Nước Đá Viên (`ice-cubes-tray`) thả vào Bình thủy tinh chịu nhiệt / Cốc đựng -> Chuyển đá viên vào bình và đặt khay gọn cạnh bình!
@@ -22586,7 +23183,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           : 0.016
                         : dock.slot === 'dynamometer-hook'
                           ? dock.pos[1]
-                          : dock.slot === 'ph-strip-dip' ||
+                          : dock.slot === 'gas-collect'
+                            ? dock.pos[1]
+                            : dock.slot === 'ph-strip-dip' ||
                               dock.slot === 'ph-strip-drop'
                             ? dock.pos[1]
                             : dock.slot === 'caliper-jaws'
@@ -27222,7 +27821,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         {viewMode === 'lab-scene' &&
           spoonScoopModal &&
           (() => {
-            const spec = HOACHAT_BY_ID[spoonScoopModal.solidId];
+            // TÁI SỬ DỤNG: chất rắn thu hồi (Cu, AgCl...) không có trong
+            // HOACHAT_BY_ID — tra bằng solidSpecFor (đủ 14 loại).
+            const spec = solidSpecFor(spoonScoopModal.solidId);
             const parsedMassG = Math.max(
               0,
               Math.min(
@@ -27288,7 +27889,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         {spoonScoopModal.jarTitle}
                       </div>
                       <div className="text-[11px] text-slate-300">
-                        Công thức: <strong className="font-mono text-amber-300">{spec.formula}</strong> · Trong lọ còn:{' '}
+                        Công thức: <strong className="font-mono text-amber-300">{spec?.formula ?? spoonScoopModal.solidId}</strong> · {spoonScoopModal.sourceKind === 'vessel' ? 'Trong bình còn' : 'Trong lọ còn'}:{' '}
                         <strong className="font-mono text-emerald-300">
                           {spoonScoopModal.availableG.toFixed(1)} g
                         </strong>
@@ -27318,6 +27919,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                               spoonScoopModal.spoonId,
                               spoonScoopModal.jarId,
                               parsedMassG,
+                              spoonScoopModal.solidId,
                             );
                           }
                         }}
@@ -27364,7 +27966,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       </strong>
                     </span>
                     <span className="font-mono font-extrabold text-emerald-300">
-                      Còn lại trong lọ: {afterJarG.toFixed(1)} g
+                      Còn lại {spoonScoopModal.sourceKind === 'vessel' ? 'trong bình' : 'trong lọ'}: {afterJarG.toFixed(1)} g
                     </span>
                   </div>
 
@@ -27384,11 +27986,185 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           spoonScoopModal.spoonId,
                           spoonScoopModal.jarId,
                           parsedMassG,
+                          spoonScoopModal.solidId,
                         )
                       }
                       className="px-5 py-2 rounded-[9px] bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-40 border border-white/40 text-slate-950 text-[13.5px] font-extrabold cursor-pointer transition-all shadow-[0_6px_20px_rgba(245,158,11,0.4)]"
                     >
                       OK · Lấy {parsedMassG.toFixed(1)} g
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+        {/* TÁI SỬ DỤNG — KHUNG NHẬP SỐ ML KHI HÚT DUNG DỊCH TỪ BÌNH BẰNG PIPETTE (Q1: tối đa 5 mL/lần) */}
+        {viewMode === 'lab-scene' &&
+          pipetteDrawModal &&
+          (() => {
+            const parsedMl = Math.max(
+              0,
+              Math.min(
+                5,
+                pipetteDrawModal.availableMl,
+                Number(pipetteInputMl) || 0,
+              ),
+            );
+            const afterVesselMl = Math.max(
+              0,
+              Number((pipetteDrawModal.availableMl - parsedMl).toFixed(1)),
+            );
+            const presetMls = [1, 2, 5].filter(
+              (m) => m <= Math.max(1, Math.min(5, pipetteDrawModal.availableMl)),
+            );
+            return (
+              <div
+                onClick={() => setPipetteDrawModal(null)}
+                className="fixed inset-0 z-[85] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-3 pointer-events-auto"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-[400px] rounded-[16px] border-2 border-cyan-400 bg-[#071426]/95 backdrop-blur-2xl text-white p-4 shadow-[0_24px_64px_rgba(0,0,0,0.85)]"
+                >
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/20">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-8 h-8 rounded-[9px] bg-cyan-500/25 border border-cyan-400/70 flex items-center justify-center text-[16px] shrink-0">
+                        💉
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
+                          Pipette hút dung dịch
+                        </div>
+                        <div className="text-[14px] font-extrabold text-white truncate">
+                          Bạn muốn hút bao nhiêu mL?
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPipetteDrawModal(null)}
+                      className="p-1.5 rounded-[8px] bg-white/10 hover:bg-rose-600/80 text-slate-200 hover:text-white cursor-pointer transition-colors"
+                      aria-label="Đóng khung nhập"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="mt-3 flex items-center gap-2.5 p-2.5 rounded-[12px] bg-slate-900/80 border border-white/15">
+                    <div className="w-10 h-10 rounded-[8px] bg-white border border-cyan-300 flex items-center justify-center shrink-0 overflow-hidden">
+                      <EquipmentThumbnailSvg
+                        archetype={
+                          pipetteDrawModal.vesselArchetype as ProceduralArchetype
+                        }
+                        assetId={pipetteDrawModal.vesselAssetId}
+                        className="w-8 h-8"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12.5px] font-extrabold text-white truncate">
+                        {pipetteDrawModal.vesselTitle}
+                      </div>
+                      <div className="text-[11px] text-slate-300">
+                        Dung dịch: <strong className="text-cyan-300">{pipetteDrawModal.sourceLabelVi}</strong> · Trong bình còn:{' '}
+                        <strong className="font-mono text-emerald-300">
+                          {pipetteDrawModal.availableMl.toFixed(1)} mL
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 p-3 rounded-[11px] bg-cyan-950/35 border border-cyan-400/70">
+                    <label className="block text-[12px] font-extrabold text-cyan-200 mb-1.5">
+                      💧 Nhập thể tích muốn hút (tối đa 5 mL/lần — pipette chỉ chứa được 5 mL):
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={0.5}
+                        max={Math.min(5, pipetteDrawModal.availableMl)}
+                        step={0.5}
+                        autoFocus
+                        value={pipetteInputMl}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onChange={(e) => setPipetteInputMl(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && parsedMl > 0.05) {
+                            e.preventDefault();
+                            executeConfirmedPipetteDraw(
+                              pipetteDrawModal.pipetteId,
+                              pipetteDrawModal.vesselId,
+                              parsedMl,
+                            );
+                          }
+                        }}
+                        className="w-full rounded-[8px] bg-slate-950/85 border border-cyan-400/70 focus:border-white px-3 py-2 font-mono text-[18px] font-extrabold text-cyan-200 tabular-nums outline-none"
+                        placeholder="Nhập số mL..."
+                      />
+                      <span className="px-2.5 py-2 rounded-[8px] bg-cyan-500/20 border border-cyan-400/40 font-mono text-[14px] font-extrabold text-cyan-200 shrink-0">
+                        mL
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-2.5">
+                    <div className="text-[11px] font-bold text-slate-300 mb-1.5">
+                      Chọn nhanh:
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {presetMls.map((m) => {
+                        const active = Math.abs(Number(pipetteInputMl) - m) < 0.1;
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setPipetteInputMl(String(m))}
+                            className={`px-2.5 py-1 rounded-[7px] font-mono text-[11.5px] font-extrabold tabular-nums cursor-pointer border transition-colors ${
+                              active
+                                ? 'bg-cyan-500 text-slate-950 border-white shadow-xs'
+                                : 'bg-slate-900/80 text-cyan-100 border-white/25 hover:border-cyan-400 hover:bg-slate-800'
+                            }`}
+                          >
+                            {m} mL
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="mt-3 px-3 py-2 rounded-[9px] bg-slate-900/90 border border-white/15 flex items-center justify-between text-[11.5px]">
+                    <span className="text-slate-300 font-semibold">
+                      Hút vào pipette:{' '}
+                      <strong className="text-cyan-300 font-mono">
+                        +{parsedMl.toFixed(1)} mL
+                      </strong>
+                    </span>
+                    <span className="font-mono font-extrabold text-emerald-300">
+                      Còn lại trong bình: {afterVesselMl.toFixed(1)} mL
+                    </span>
+                  </div>
+
+                  <div className="mt-3.5 pt-2.5 border-t border-white/20 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPipetteDrawModal(null)}
+                      className="px-4 py-2 rounded-[9px] bg-slate-800 hover:bg-slate-700 border border-white/25 text-slate-200 text-[13px] font-extrabold cursor-pointer transition-colors"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={parsedMl <= 0.05}
+                      onClick={() =>
+                        executeConfirmedPipetteDraw(
+                          pipetteDrawModal.pipetteId,
+                          pipetteDrawModal.vesselId,
+                          parsedMl,
+                        )
+                      }
+                      className="px-5 py-2 rounded-[9px] bg-gradient-to-r from-cyan-500 to-sky-500 hover:from-cyan-400 hover:to-sky-400 disabled:opacity-40 border border-white/40 text-slate-950 text-[13.5px] font-extrabold cursor-pointer transition-all shadow-[0_6px_20px_rgba(6,182,212,0.4)]"
+                    >
+                      OK · Hút {parsedMl.toFixed(1)} mL
                     </button>
                   </div>
                 </div>
@@ -29724,6 +30500,54 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       );
                     })()}
 
+                  {/* Quả lắc con lắc đơn — bảng điều khiển chiều dài dây / buông / dừng. */}
+                  {activeAsset.geometry.proceduralArchetype === 'pendulum' &&
+                    (() => {
+                      const tel = getPendulumTelemetry(
+                        activeInstance.instanceId,
+                      );
+                      const getRuntime = () => {
+                        const obj = instanceObjectsRef.current.get(
+                          activeInstance.instanceId,
+                        );
+                        return obj ? getPendulumRuntime(obj) : null;
+                      };
+                      return (
+                        <PendulumControls
+                          instance={activeInstance}
+                          telemetry={tel}
+                          onRelease={() => {
+                            const rt = getRuntime();
+                            if (rt) {
+                              releasePendulum(
+                                rt,
+                                pendulumSimTimeRef.current,
+                              );
+                              requestRenderRef.current();
+                            }
+                          }}
+                          onStop={() => {
+                            const rt = getRuntime();
+                            if (rt) {
+                              stopPendulum(rt);
+                              requestRenderRef.current();
+                            }
+                          }}
+                          onSetLength={(lengthM) => {
+                            const rt = getRuntime();
+                            if (rt) {
+                              setPendulumLength(
+                                rt,
+                                lengthM,
+                                pendulumSimTimeRef.current,
+                              );
+                              requestRenderRef.current();
+                            }
+                          }}
+                        />
+                      );
+                    })()}
+
                   {/* Giấy chỉ thị pH vạn năng — bảng điều khiển tập giấy / mẩu giấy. */}
                   {(activeAsset.geometry.proceduralArchetype ===
                     'ph-paper-booklet' ||
@@ -30170,6 +30994,79 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                                 onClick={() => setClFlaskExpTab('feCl')}
                               >
                                 Sắt + Clo
+                              </button>
+                            </div>
+                            {/* TÁI SỬ DỤNG (Q10): nạp lại khí Cl₂ cho bình
+                                (250 mL) để làm lại thí nghiệm — thao tác
+                                của giáo viên chuẩn bị trước giờ học (học
+                                sinh không tự nạp khí độc). Chỉ nạp được
+                                khi không có phản ứng nào đang chạy. */}
+                            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-2.5 py-2">
+                              <div className="text-[11.5px] leading-snug text-emerald-100">
+                                Khí Cl₂ còn lại:{' '}
+                                <strong className="font-mono">
+                                  {Math.round(
+                                    flaskInstance?.instanceState
+                                      .cl2RemainingMl ?? 250,
+                                  )}{' '}
+                                  / 250 mL
+                                </strong>
+                                <div className="text-[10.5px] text-slate-400">
+                                  Nạp lại để làm lại thí nghiệm (giáo viên
+                                  chuẩn bị trước giờ học).
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={
+                                  Boolean(
+                                    flaskInstance?.instanceState
+                                      .naClReactionRunning ||
+                                      flaskInstance?.instanceState
+                                        .feClReactionRunning,
+                                  )
+                                }
+                                onClick={() => {
+                                  if (!flaskInstance) return;
+                                  onUpdateInstanceStateRef.current?.(
+                                    flaskInstance.instanceId,
+                                    {
+                                      cl2RemainingMl: 250,
+                                      naClReactionRunning: false,
+                                      naClReactionProgress: 0,
+                                      naClReactionDone: false,
+                                      naClFlaskCooled: false,
+                                      naClFlaskCracked: false,
+                                      feClReactionRunning: false,
+                                      feClReactionProgress: 0,
+                                      feClReactionDone: false,
+                                      feClFlaskCooled: false,
+                                      feClDissolved: false,
+                                      feClStepIndex: 0,
+                                      vesselSolidType: 'none',
+                                      vesselSolidMassG: 0,
+                                      liquidSubstance: undefined,
+                                      liquidLevelMl: 0,
+                                      baseLiquidLevelMl: 0,
+                                      vesselDissolvedMmol: {},
+                                      vesselPrecipitate: 'none',
+                                      vesselPrecipitateMassG: 0,
+                                      naclMassG: undefined,
+                                      feCl3MassG: undefined,
+                                      reactionProductsPublished: false,
+                                      vesselLastReactionId: undefined,
+                                      vesselLastReactionInputs: undefined,
+                                    },
+                                  );
+                                  onNotifyRef.current(
+                                    '🧪 Đã nạp lại khí Cl₂ cho bình (250 mL) — sẵn sàng làm lại thí nghiệm Natri + Clo hoặc Sắt + Clo.',
+                                    'success',
+                                  );
+                                  requestRenderRef.current();
+                                }}
+                                className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-[12px] font-extrabold text-white hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                              >
+                                🔄 Nạp lại khí Cl₂
                               </button>
                             </div>
                             {clFlaskExpTab === 'naCl' ? (
@@ -31564,7 +32461,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       const sMass =
                         activeInstance.instanceState.spoonSolidMassG ?? 0;
                       const sSpec =
-                        sType !== 'none' ? HOACHAT_BY_ID[sType] : null;
+                        sType !== 'none' ? solidSpecFor(sType) : null;
                       return (
                         <div className="flex flex-wrap items-center gap-1.5 w-full mt-1 pt-1.5 border-t border-white/15">
                           <span className="px-2 py-0.5 rounded-[7px] bg-slate-900/60 border border-white/20 text-[11px] font-mono text-amber-200">

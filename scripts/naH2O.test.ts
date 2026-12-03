@@ -23,7 +23,7 @@
  *     nghiệm (trạng thái cảnh báo + dung dịch + mẩu natri reset sạch, không
  *     rò sang chế độ kia; nhật ký sự kiện vẫn lưu).
  *  G. Test tích hợp qua model thật: NaH2O3D (chậu, đĩa Petri, lọ
- *     phenolphthalein) + catalog 123 mục + buildProceduralEquipmentGroup +
+ *     phenolphthalein) + catalog 124 mục + buildProceduralEquipmentGroup +
  *     mapping instanceState + danger store.
  */
 
@@ -1038,9 +1038,9 @@ function testIntegration(): void {
   console.log('G. Model 3D + catalog + animation + danger store:');
 
   check(
-    'G1. Catalog có đúng 123 mục (110 thiết bị + 13 mẫu vật) sau khi thêm 3 món mới',
-    MOCK_EQUIPMENT_ASSETS.length === 123 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 110 &&
+    'G1. Catalog có đúng 125 mục (112 thiết bị + 13 mẫu vật) sau khi thêm quả lắc + xi-lanh thu khí + 3 món mới',
+    MOCK_EQUIPMENT_ASSETS.length === 125 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 112 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );

@@ -1819,6 +1819,45 @@ export function buildChemicalSpoonModel(): THREE.Group {
   naohPayload.visible = false;
   payloadRoot.add(naohPayload);
 
+  // Tái sử dụng — chất rắn thu hồi múc bằng thìa từ bình (đống bột nhỏ
+  // theo mẫu sPayloadGeo; màu theo bảng RECOVERED_SOLID_SPECS).
+  const recoveredPayloadColors: Array<[string, number]> = [
+    ['cu', 0xb45309],
+    ['ag', 0xe5e7eb],
+    ['agcl', 0xf8fafc],
+    ['cuoh2', 0x0284c7],
+    ['caso4', 0xf8fafc],
+    ['zns', 0xe7e5e4],
+    ['fecl3', 0x9a3412],
+    ['feoh3', 0x7c2d12],
+    ['cuo', 0x1f2937],
+  ];
+  for (const [id, color] of recoveredPayloadColors) {
+    const mound = new THREE.Mesh(
+      sPayloadGeo,
+      new THREE.MeshStandardMaterial({ color, roughness: 0.92 }),
+    );
+    mound.name = `spoon_payload_${id}`;
+    mound.scale.set(1.32, 0.72, 0.82);
+    mound.position.set(0, -0.0005, 0);
+    mound.visible = false;
+    payloadRoot.add(mound);
+  }
+  // NaCl: tinh thể trắng dạng hạt (giống kẽm).
+  const naclPayload = new THREE.Group();
+  naclPayload.name = 'spoon_payload_nacl';
+  const naclMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.3 });
+  for (let i = 0; i < 8; i++) {
+    const g = new THREE.Mesh(granGeo, naclMat);
+    const a = (i / 8) * Math.PI * 2;
+    const r = i === 0 ? 0 : 0.0036;
+    g.position.set(Math.cos(a) * r * 1.2, 0.0005 + (i === 0 ? 0.0018 : 0), Math.sin(a) * r * 0.8);
+    g.scale.set(1.1, 0.65, 1.0);
+    naclPayload.add(g);
+  }
+  naclPayload.visible = false;
+  payloadRoot.add(naclPayload);
+
   bowlGroup.add(payloadRoot);
   root.add(bowlGroup);
   return root;
@@ -1826,7 +1865,7 @@ export function buildChemicalSpoonModel(): THREE.Group {
 
 export function setSpoonPayloadVisual(
   instanceRoot: THREE.Object3D,
-  solidType: 'zn' | 's' | 'caco3' | 'naoh' | 'none',
+  solidType: string,
   massG = 5,
 ): void {
   const payloadRoot = instanceRoot.getObjectByName('spoon_payload_root');
@@ -1834,21 +1873,22 @@ export function setSpoonPayloadVisual(
     const s = THREE.MathUtils.clamp(0.75 + massG / 16, 0.75, 1.45);
     payloadRoot.scale.set(Math.min(1.22, s), s, Math.min(1.18, s));
   }
-  const znObj = instanceRoot.getObjectByName('spoon_payload_zn');
-  const sObj = instanceRoot.getObjectByName('spoon_payload_s');
-  const caObj = instanceRoot.getObjectByName('spoon_payload_caco3');
-  const naohObj = instanceRoot.getObjectByName('spoon_payload_naoh');
-  if (znObj) znObj.visible = solidType === 'zn';
-  if (sObj) sObj.visible = solidType === 's';
-  if (caObj) caObj.visible = solidType === 'caco3';
-  if (naohObj) naohObj.visible = solidType === 'naoh';
+  // Bật đúng 1 mesh theo loại chất rắn (gồm cả chất rắn thu hồi).
+  const payloadIds = [
+    'zn', 's', 'caco3', 'naoh',
+    'cu', 'ag', 'agcl', 'cuoh2', 'caso4', 'zns', 'nacl', 'fecl3', 'feoh3', 'cuo',
+  ];
+  for (const id of payloadIds) {
+    const obj = instanceRoot.getObjectByName(`spoon_payload_${id}`);
+    if (obj) obj.visible = solidType === id;
+  }
 }
 
 export function applyChemicalSpoonState(
   instanceRoot: THREE.Object3D,
   instance: SceneInstance,
 ): void {
-  const solidType = (instance.instanceState.spoonSolidType ?? 'none') as 'zn' | 's' | 'caco3' | 'naoh' | 'none';
+  const solidType = (instance.instanceState.spoonSolidType ?? 'none') as string;
   const solidMassG = instance.instanceState.spoonSolidMassG ?? 0;
   setSpoonPayloadVisual(instanceRoot, solidType, solidMassG);
 }
@@ -2003,6 +2043,17 @@ export function syncVesselSolidAndReactionFx(
       cuoh2Mesh.scale.set(1.05, 0.42, 1.05);
       grp.add(cuoh2Mesh);
 
+      // Ag2O brown-black precipitate (2NaOH + AgNO3 → Ag2O↓ + 2NaNO3 + H2O)
+      // AgOH chỉ là chất trung gian không bền — kết tủa thật là Ag2O nâu
+      // đen, KHÔNG phải trắng (R22 — Tran quyết 2026-12-03).
+      const ag2oMesh = new THREE.Mesh(
+        moundGeo,
+        new THREE.MeshStandardMaterial({ color: 0x5d3a1a, roughness: 0.9 }),
+      );
+      ag2oMesh.name = 'vessel_solid_ag2o';
+      ag2oMesh.scale.set(1.05, 0.42, 1.05);
+      grp.add(ag2oMesh);
+
       instanceRoot.add(grp);
     }
 
@@ -2044,6 +2095,7 @@ export function syncVesselSolidAndReactionFx(
     const znsMesh = grp.getObjectByName('vessel_solid_zns');
     const agclMesh = grp.getObjectByName('vessel_solid_agcl');
     const cuoh2Mesh = grp.getObjectByName('vessel_solid_cuoh2');
+    const ag2oMesh = grp.getObjectByName('vessel_solid_ag2o');
     const caso4Mesh = grp.getObjectByName('vessel_solid_caso4');
     const naohMesh = grp.getObjectByName('vessel_solid_naoh');
     // Kẽm nhỏ dần khi tan trong HCl / H₂SO₄ / Br2 (theo tiến trình phản ứng).
@@ -2078,6 +2130,9 @@ export function syncVesselSolidAndReactionFx(
     // Kết tủa Cu(OH)₂ xanh lam: hiện khi rót trộn lỏng–lỏng (NaOH + CuSO₄)
     // hoặc khi thả viên NaOH rắn vào dung dịch CuSO₄.
     if (cuoh2Mesh) cuoh2Mesh.visible = precipitate === 'cuoh2' || gasReaction === 'naoh-cuso4';
+    // Kết tủa Ag₂O nâu đen: hiện khi thả viên NaOH rắn vào dung dịch AgNO₃
+    // (gasReaction naoh-agno3) hoặc khi vesselPrecipitate = 'ag2o'.
+    if (ag2oMesh) ag2oMesh.visible = precipitate === 'ag2o' || gasReaction === 'naoh-agno3';
     if (caso4Mesh) {
       caso4Mesh.visible = gasReaction === 'caco3-h2so4' && progress > 0.15;
       if (caso4Mesh.visible) {

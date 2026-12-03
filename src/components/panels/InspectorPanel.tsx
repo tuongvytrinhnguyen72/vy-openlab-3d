@@ -42,7 +42,19 @@ import {
   resolveTubeReaction,
 } from '../../three-runtime/hoachat/reactionSimulator';
 import { pourEquivalents } from '../../three-runtime/phPaper/phPaperEngine';
+import {
+  DISSOLVED_PRODUCT_INFO,
+  REUSE_CHAIN_HINTS,
+  dissolvedConcentrationM,
+  effectiveLiquidForReaction,
+  mergeDissolvedMmol,
+  pipetteHasTrackedMoles,
+  publishLiquidReactionProducts,
+  solidSpecFor,
+  vesselHasReusableContent,
+} from '../../three-runtime/hoachat/productReuse';
 import { ReactionResultCard } from './ReactionResultCard';
+import { VesselCompositionCard } from './VesselCompositionCard';
 
 export type InspectorTabId =
   | 'overview'
@@ -1199,7 +1211,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     {(() => {
                       const sType = selectedInstance.instanceState.spoonSolidType ?? 'none';
                       const sMass = selectedInstance.instanceState.spoonSolidMassG ?? 0;
-                      const solidSpec = sType !== 'none' ? HOACHAT_BY_ID[sType] : null;
+                      const solidSpec = solidSpecFor(sType);
                       return (
                         <div className="p-2 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px]">
                           <div className="flex items-center justify-between">
@@ -1211,7 +1223,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           <div className="text-[10px] text-slate-400">
                             {solidSpec
                               ? 'Kéo muỗng lại gần cốc, bình tam giác hoặc đĩa thủy tinh để đổ hóa chất rắn vào.'
-                              : 'Mở nắp lọ Zn, S hoặc CaCO₃ rồi kéo muỗng lại gần miệng lọ để múc.'}
+                              : 'Mở nắp lọ Zn, S hoặc CaCO₃ rồi kéo muỗng lại gần miệng lọ để múc — hoặc kéo muỗng trống lại gần bình đã phản ứng xong để múc chất rắn/kết tủa thu hồi (Cu, AgCl↓, Cu(OH)₂↓, NaCl…).'}
                           </div>
                           {solidSpec && (
                             <button
@@ -1236,17 +1248,62 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 {selectedAsset.geometry.proceduralArchetype === 'glass-dropper-pipette' && (
                   <div className="space-y-2 pt-1">
                     {(() => {
-                      const sub = selectedInstance.instanceState.liquidSubstance;
-                      const ml = selectedInstance.instanceState.liquidLevelMl ?? 0;
+                      const st = selectedInstance.instanceState;
+                      const sub = st.liquidSubstance;
+                      const ml = st.liquidLevelMl ?? 0;
                       const style =
                         sub && sub !== 'water'
                           ? PIPETTE_LIQUID_STYLE[sub]
                           : undefined;
                       const subLabel =
-                        sub === 'hcl' ? 'HCl' : sub === 'h2so4' ? 'H₂SO₄' : sub === 'cuso4' ? 'CuSO₄' : sub === 'br2' ? 'Br₂' : '';
+                        sub === 'hcl' ? 'HCl' : sub === 'h2so4' ? 'H₂SO₄' : sub === 'cuso4' ? 'CuSO₄' : sub === 'br2' ? 'Br₂' : sub === 'naoh' ? 'NaOH' : sub === 'agno3' ? 'AgNO₃' : sub === 'hno3' ? 'HNO₃' : sub === 'fecl3' ? 'FeCl₃' : sub === 'cu-no3-2' ? 'Cu(NO₃)₂' : '';
                       const cssColor = style
                         ? `#${style.color.toString(16).padStart(6, '0')}`
                         : '#94a3b8';
+                      // TÁI SỬ DỤNG (quy tắc vàng 1.2): pipette mang ĐÚNG
+                      // số mol thực tế — hút từ lọ thì tính theo nồng độ
+                      // lọ (NaOH/AgNO₃ 0,1 M), hút từ bình thì lấy theo
+                      // tỉ lệ từ trạng thái bình (xem khung hút ở viewport).
+                      const tracked = pipetteHasTrackedMoles(st);
+                      const mmolParts: string[] = [];
+                      if ((st.pipetteAcidMmol ?? 0) > 0.0005) mmolParts.push(`${(st.pipetteAcidMmol ?? 0).toFixed(3)} mmol H⁺`);
+                      if ((st.pipetteBaseMmol ?? 0) > 0.0005) mmolParts.push(`${(st.pipetteBaseMmol ?? 0).toFixed(3)} mmol OH⁻`);
+                      if ((st.pipetteCuMmol ?? 0) > 0.0005) mmolParts.push(`${(st.pipetteCuMmol ?? 0).toFixed(3)} mmol Cu²⁺`);
+                      if ((st.pipetteBr2Mmol ?? 0) > 0.0005) mmolParts.push(`${(st.pipetteBr2Mmol ?? 0).toFixed(3)} mmol Br₂`);
+                      if ((st.pipetteAgMmol ?? 0) > 0.0005) mmolParts.push(`${(st.pipetteAgMmol ?? 0).toFixed(3)} mmol Ag⁺`);
+                      const dissolvedParts = Object.entries(
+                        st.pipetteDissolvedMmol ?? {},
+                      )
+                        .filter(([, v]) => (v ?? 0) > 0.0005)
+                        .map(
+                          ([id, v]) =>
+                            `${(v ?? 0).toFixed(2)} mmol ${DISSOLVED_PRODUCT_INFO[id as keyof typeof DISSOLVED_PRODUCT_INFO]?.formula ?? id}`,
+                        );
+                      const fillFromBottle = (
+                        key: 'hcl' | 'h2so4' | 'cuso4' | 'br2' | 'naoh' | 'agno3',
+                      ) => {
+                        const eq = pourEquivalents(key, PIPETTE_MAX_ML);
+                        onUpdateInstanceState(selectedInstance.instanceId, {
+                          liquidSubstance: key,
+                          liquidLevelMl: PIPETTE_MAX_ML,
+                          pipetteAcidMmol: Number(eq.acid.toFixed(3)),
+                          pipetteBaseMmol: Number(eq.base.toFixed(3)),
+                          pipetteCuMmol: Number(eq.cu.toFixed(3)),
+                          pipetteBr2Mmol: Number(eq.br2.toFixed(3)),
+                          // AgNO₃ 0,1 M ≈ 0,1 mmol/mL.
+                          pipetteAgMmol:
+                            key === 'agno3'
+                              ? Number((0.1 * PIPETTE_MAX_ML).toFixed(3))
+                              : 0,
+                          pipetteDissolvedMmol: {},
+                          pipetteSourceLabelVi:
+                            key === 'naoh'
+                              ? 'NaOH (lọ 0,1 M)'
+                              : key === 'agno3'
+                                ? 'AgNO₃ (lọ 0,1 M)'
+                                : undefined,
+                        });
+                      };
                       return (
                         <div className="p-2 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px]">
                           <div className="flex items-center justify-between">
@@ -1255,10 +1312,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                               {style ? `${subLabel} — ${ml.toFixed(1)} mL / ${PIPETTE_MAX_ML} mL` : 'Đang trống'}
                             </span>
                           </div>
+                          {tracked && (
+                            <div className="text-[10px] text-cyan-300 font-mono">
+                              Mang đúng: {[...mmolParts, ...dissolvedParts].join(' · ') || '—'}
+                              {st.pipetteSourceLabelVi ? ` (${st.pipetteSourceLabelVi})` : ''}
+                            </div>
+                          )}
                           <div className="text-[10px] text-slate-400">
                             Chọn dung dịch để hút (tối đa {PIPETTE_MAX_ML} mL). Sau đó chọn bình
                             thí nghiệm rồi bấm “Nhỏ … từ pipette vào bình này” trong panel của
-                            bình, hoặc dùng pipette để nhỏ trực tiếp.
+                            bình, hoặc dùng pipette để nhỏ trực tiếp. Muốn hút dung dịch đã
+                            phản ứng trong bình: kéo pipette lại gần miệng bình để hút.
                           </div>
                           <div className="grid grid-cols-3 gap-1">
                             {(
@@ -1267,17 +1331,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 ['h2so4', 'H₂SO₄'],
                                 ['cuso4', 'CuSO₄'],
                                 ['br2', 'Br₂'],
+                                ['naoh', 'NaOH'],
+                                ['agno3', 'AgNO₃'],
                               ] as const
                             ).map(([key, label]) => (
                               <button
                                 key={key}
                                 type="button"
-                                onClick={() =>
-                                  onUpdateInstanceState(selectedInstance.instanceId, {
-                                    liquidSubstance: key,
-                                    liquidLevelMl: PIPETTE_MAX_ML,
-                                  })
-                                }
+                                onClick={() => fillFromBottle(key)}
                                 className="py-1.5 rounded bg-sky-700/70 hover:bg-sky-600 text-white font-mono font-bold cursor-pointer"
                               >
                                 Hút {label}
@@ -1291,6 +1352,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 onUpdateInstanceState(selectedInstance.instanceId, {
                                   liquidLevelMl: 0,
                                   liquidSubstance: 'water',
+                                  pipetteAcidMmol: 0,
+                                  pipetteBaseMmol: 0,
+                                  pipetteCuMmol: 0,
+                                  pipetteBr2Mmol: 0,
+                                  pipetteAgMmol: 0,
+                                  pipetteDissolvedMmol: {},
+                                  pipetteSourceLabelVi: undefined,
                                 })
                               }
                               className="w-full py-1 text-[11px] bg-slate-800 hover:bg-slate-700 rounded text-slate-200 font-mono"
@@ -1304,12 +1372,70 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </div>
                 )}
 
+                {selectedAsset.geometry.proceduralArchetype === 'gas-syringe' && (
+                  <div className="space-y-2 pt-1">
+                    {(() => {
+                      const gasType = selectedInstance.instanceState.gasSyringeGasType ?? 'none';
+                      const gasMl = selectedInstance.instanceState.gasSyringeGasMl ?? 0;
+                      const gasLabel =
+                        gasType === 'h2'
+                          ? 'H₂ (hydrogen)'
+                          : gasType === 'co2'
+                            ? 'CO₂ (carbon dioxide)'
+                            : 'Chưa có khí';
+                      return (
+                        <div className="p-2 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px]">
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-300">Khí đã thu:</span>
+                            <span className="font-mono font-semibold text-cyan-300">
+                              {gasType === 'none' ? 'Chưa có khí' : `${gasLabel} — ${gasMl.toFixed(1)} mL / 100 mL`}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Kéo xi-lanh lại gần miệng bình đang sinh khí (Zn + acid → H₂,
+                            CaCO₃ + HCl → CO₂, Na + H₂O → H₂) để thu khí. Khí đã thoát ra
+                            ngoài thì không thu lại được.
+                          </div>
+                          {gasType === 'h2' && gasMl > 0.5 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onUpdateInstanceState(selectedInstance.instanceId, {
+                                  gasSyringeGasType: 'none',
+                                  gasSyringeGasMl: 0,
+                                });
+                              }}
+                              className="w-full py-1.5 text-[11px] font-bold rounded bg-orange-500 hover:bg-orange-400 text-slate-950 cursor-pointer"
+                            >
+                              🔥 Đốt khí H₂ (2H₂ + O₂ → 2H₂O — tiếng nổ nhỏ “bốp”)
+                            </button>
+                          )}
+                          {gasType !== 'none' && gasMl > 0.5 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateInstanceState(selectedInstance.instanceId, {
+                                  gasSyringeGasType: 'none',
+                                  gasSyringeGasMl: 0,
+                                })
+                              }
+                              className="w-full py-1 text-[11px] bg-slate-800 hover:bg-slate-700 rounded text-slate-200 font-mono"
+                            >
+                              Xả khí ra ngoài
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
                 {selectedInstance.instanceState.vesselSolidType &&
                   selectedInstance.instanceState.vesselSolidType !== 'none' && (
                     <div className="p-2 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px]">
                       {(() => {
                         const sType = selectedInstance.instanceState.vesselSolidType!;
-                        const solidSpec = HOACHAT_BY_ID[sType];
+                        const solidSpec = solidSpecFor(sType);
                         const rx = selectedInstance.instanceState.vesselGasReaction ?? 'none';
                         return (
                           <>
@@ -1367,6 +1493,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             {rx === 'naoh-br2' && (
                               <div className="text-[10px] text-emerald-300 font-mono">
                                 Phản ứng: 2NaOH + Br₂ → NaBr + NaBrO + H₂O (mất màu dung dịch bromine)
+                              </div>
+                            )}
+                            {rx === 'naoh-agno3' && (
+                              <div className="text-[10px] text-emerald-300 font-mono">
+                                Phản ứng: 2NaOH + 2AgNO₃ → Ag₂O↓ + 2NaNO₃ + H₂O (kết tủa nâu đen Ag₂O, AgOH không bền)
                               </div>
                             )}
                             <button
@@ -1440,6 +1571,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         phCuMmol: 0,
                         phBr2Mmol: 0,
                         phAgMmol: 0,
+                        // TÁI SỬ DỤNG: rửa sạch thì xóa luôn sổ chất tan,
+                        // kết tủa, nhãn nguồn, cờ/lượng gốc đã công bố.
+                        vesselDissolvedMmol: {},
+                        vesselPrecipitateMassG: 0,
+                        naohSourceLabelVi: undefined,
+                        reactionProductsPublished: false,
+                        vesselLastReactionId: undefined,
+                        vesselLastReactionInputs: undefined,
                       });
                     const runSample = (sample: (typeof SAMPLE_EXPERIMENTS)[number]) => {
                       const rx = resolveTubeReaction(
@@ -1481,6 +1620,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         phBr2Mmol: Number(sampleEq.br2.toFixed(3)),
                         // Không mẫu nào dùng AgNO₃ — reset về 0 để không dính số mol cũ.
                         phAgMmol: 0,
+                        // TÁI SỬ DỤNG: mẫu mới thì xóa sổ chất tan, kết
+                        // tủa, nhãn nguồn, cờ/lượng gốc đã công bố.
+                        vesselDissolvedMmol: {},
+                        vesselPrecipitateMassG: 0,
+                        naohSourceLabelVi: undefined,
+                        reactionProductsPublished: false,
+                        vesselLastReactionId: undefined,
+                        vesselLastReactionInputs: undefined,
                       });
                     };
                     const dropFromPipette = () => {
@@ -1488,9 +1635,20 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       const curMl = st.liquidLevelMl ?? 0;
                       const newMl = Number(Math.min(vesselCap, curMl + pipetteMl).toFixed(1));
                       const prevSub = st.liquidSubstance;
+                      // TÁI SỬ DỤNG: dùng dung dịch HIỆU DỤNG để giải
+                      // phản ứng lỏng–lỏng (không giải nhầm dung dịch đã
+                      // hết acid/base — chỉ còn muối tan).
+                      const prevSubForReaction = effectiveLiquidForReaction(
+                        prevSub,
+                        st,
+                      );
+                      const pipSubForReaction = effectiveLiquidForReaction(
+                        pipetteSub,
+                        filledPipette.instanceState,
+                      );
                       const liqRx =
                         curMl > 0.2 && prevSub && prevSub !== 'water'
-                          ? resolveLiquidReaction(prevSub, pipetteSub)
+                          ? resolveLiquidReaction(prevSubForReaction, pipSubForReaction)
                           : 'none';
                       const rx = resolveTubeReaction(
                         st.vesselSolidType ?? 'none',
@@ -1499,32 +1657,64 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         newMl,
                         heating,
                       ).reaction;
-                      // Cộng số mol đương lượng vừa nhỏ từ pipette vào bình
-                      // (để đo pH sau này).
-                      const pipetteEq = pourEquivalents(pipetteSub, pipetteMl);
-                      onUpdateInstanceState(selectedInstance.instanceId, {
+                      // TÁI SỬ DỤNG (quy tắc vàng 1.2): dùng số mol THỰC
+                      // TẾ pipette đang mang khi đã theo dõi (hút từ
+                      // bình tái sử dụng); nếu không tính từ nồng độ lọ
+                      // (HCl 1 mmol/mL, H₂SO₄ 2, NaOH 0,1, CuSO₄ 0,69,
+                      // Br₂ 0,21, AgNO₃ 0,1). Chất tan trong pipette
+                      // chuyển hết sang bình.
+                      const pipSt = filledPipette.instanceState;
+                      const tracked = pipetteHasTrackedMoles(pipSt);
+                      const dropEq = tracked
+                        ? {
+                            acid: pipSt.pipetteAcidMmol ?? 0,
+                            base: pipSt.pipetteBaseMmol ?? 0,
+                            cu: pipSt.pipetteCuMmol ?? 0,
+                            br2: pipSt.pipetteBr2Mmol ?? 0,
+                            ag: pipSt.pipetteAgMmol ?? 0,
+                          }
+                        : {
+                            ...pourEquivalents(pipetteSub, pipetteMl),
+                            ag:
+                              pipetteSub === 'agno3' ? 0.1 * pipetteMl : 0,
+                          };
+                      const dropDissolved = tracked
+                        ? (pipSt.pipetteDissolvedMmol ?? {})
+                        : {};
+                      // Trạng thái bình sau khi nhỏ (trước khi công bố
+                      // sản phẩm lỏng–lỏng) — để publish* giải từ tổng
+                      // số mol đã theo dõi.
+                      const mergedState = {
+                        ...st,
                         liquidLevelMl: newMl,
                         baseLiquidLevelMl: newMl,
-                        liquidSubstance: pipetteSub,
+                        // Khi có phản ứng lỏng–lỏng thì giữ danh tính
+                        // dung dịch cũ (publish có thể đổi lại, VD: R13
+                        // vừa đủ → 'hno3'); không thì nhận danh tính
+                        // dung dịch vừa nhỏ vào.
+                        liquidSubstance:
+                          liqRx !== 'none'
+                            ? (prevSub ?? pipetteSub)
+                            : pipetteSub,
                         vesselGasReaction: rx,
                         phAcidMmol: Number(
-                          ((st.phAcidMmol ?? 0) + pipetteEq.acid).toFixed(3),
+                          ((st.phAcidMmol ?? 0) + dropEq.acid).toFixed(3),
                         ),
                         phBaseMmol: Number(
-                          ((st.phBaseMmol ?? 0) + pipetteEq.base).toFixed(3),
+                          ((st.phBaseMmol ?? 0) + dropEq.base).toFixed(3),
                         ),
                         phCuMmol: Number(
-                          ((st.phCuMmol ?? 0) + pipetteEq.cu).toFixed(3),
+                          ((st.phCuMmol ?? 0) + dropEq.cu).toFixed(3),
                         ),
                         phBr2Mmol: Number(
-                          ((st.phBr2Mmol ?? 0) + pipetteEq.br2).toFixed(3),
+                          ((st.phBr2Mmol ?? 0) + dropEq.br2).toFixed(3),
                         ),
-                        // AgNO₃ 0,1 M ≈ 0,1 mmol/mL (để thẻ định lượng tính R13/R14).
                         phAgMmol: Number(
-                          (
-                            (st.phAgMmol ?? 0) +
-                            (pipetteSub === 'agno3' ? 0.1 * pipetteMl : 0)
-                          ).toFixed(3),
+                          ((st.phAgMmol ?? 0) + dropEq.ag).toFixed(3),
+                        ),
+                        vesselDissolvedMmol: mergeDissolvedMmol(
+                          st.vesselDissolvedMmol,
+                          dropDissolved,
                         ),
                         reactionProgress:
                           rx !== 'none' && st.vesselGasReaction !== rx
@@ -1535,9 +1725,41 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           liqRx !== 'none'
                             ? LIQUID_REACTIONS[liqRx].precipitate
                             : (st.vesselPrecipitate ?? 'none'),
+                        ...(pipetteSub === 'naoh' && pipSt.pipetteSourceLabelVi
+                          ? {
+                              naohSourceLabelVi:
+                                pipSt.pipetteSourceLabelVi,
+                            }
+                          : {}),
+                        ...(rx !== 'none' &&
+                        rx !== (st.vesselGasReaction ?? 'none')
+                          ? {
+                              reactionProductsPublished: false,
+                              vesselLastReactionId: undefined,
+                              vesselLastReactionInputs: undefined,
+                            }
+                          : {}),
+                      };
+                      // TÁI SỬ DỤNG — công bố sản phẩm lỏng–lỏng ngay khi
+                      // nhỏ (R20/R21: kết tủa Fe(OH)₃ + khối lượng, chất
+                      // tan, số dư ph*Mmol).
+                      const published =
+                        liqRx !== 'none'
+                          ? publishLiquidReactionProducts(mergedState)
+                          : null;
+                      onUpdateInstanceState(selectedInstance.instanceId, {
+                        ...mergedState,
+                        ...(published ?? {}),
                       });
                       onUpdateInstanceState(filledPipette.instanceId, {
                         liquidLevelMl: 0,
+                        pipetteAcidMmol: 0,
+                        pipetteBaseMmol: 0,
+                        pipetteCuMmol: 0,
+                        pipetteBr2Mmol: 0,
+                        pipetteAgMmol: 0,
+                        pipetteDissolvedMmol: {},
+                        pipetteSourceLabelVi: undefined,
                       });
                     };
                     return (
@@ -1551,6 +1773,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             onWash={washVessel}
                           />
                         </div>
+                        {/* TÁI SỬ DỤNG (mục 1.4): thành phần còn trong
+                            bình + gợi ý dùng tiếp cho phản ứng nào. */}
+                        <VesselCompositionCard
+                          state={st}
+                          vesselName={selectedAsset.name.vi}
+                        />
                         <div className="p-2 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px]">
                           <div className="font-semibold text-slate-200">
                             🧪 Ống nghiệm mục tiêu — {selectedAsset.name.vi}
