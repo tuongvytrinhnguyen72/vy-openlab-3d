@@ -163,7 +163,7 @@ function testIntegration(): void {
     (a) => a.assetId === 'OL3D-EQP-CHM-H2SO4',
   );
   check('B1. Catalog có lọ H₂SO₄ (OL3D-EQP-CHM-H2SO4, archetype chemical-bottle-h2so4)', h2so4Asset?.geometry.proceduralArchetype === 'chemical-bottle-h2so4', `arch=${h2so4Asset?.geometry.proceduralArchetype}`);
-  check('B2. Catalog có đúng 116 mục (103 thiết bị + 13 mẫu vật)', MOCK_EQUIPMENT_ASSETS.length === 116 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 103, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
+  check('B2. Catalog có đúng 120 mục (107 thiết bị + 13 mẫu vật)', MOCK_EQUIPMENT_ASSETS.length === 120 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 107, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
   check('B3. Lọ HCl cũ vẫn còn trong catalog (không bị thay thế)', MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-CHM-HCL'));
 
   const bottle = buildHoachatBottleModel('chemical-bottle-h2so4');

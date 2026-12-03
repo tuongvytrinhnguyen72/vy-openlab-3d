@@ -11,7 +11,7 @@
  *     đúng id cảnh báo, tắt khi sửa lại đúng, mức đỏ ưu tiên hơn vàng.
  *  C. Test tích hợp qua model thật: NaCl3D (lọ natri, bình clo, tủ hút,
  *     kẹp gắp, muỗng đốt, nút cao su có thìa sắt, nút bần, dao cắt) +
- *     catalog 116 mục + buildProceduralEquipmentGroup + mapping
+ *     catalog 120 mục + buildProceduralEquipmentGroup + mapping
  *     instanceState + danger store.
  */
 
@@ -411,9 +411,9 @@ function testIntegration(): void {
   console.log('D. Model 3D + catalog + animation Natri + Clo:');
 
   check(
-    'D1. Catalog có đúng 116 mục (103 thiết bị + 13 mẫu vật) sau khi thêm 8 món mới',
-    MOCK_EQUIPMENT_ASSETS.length === 116 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 103 &&
+    'D1. Catalog có đúng 120 mục (107 thiết bị + 13 mẫu vật) sau khi thêm 8 món mới',
+    MOCK_EQUIPMENT_ASSETS.length === 120 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 107 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );

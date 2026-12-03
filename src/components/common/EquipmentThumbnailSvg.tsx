@@ -2436,6 +2436,63 @@ export const EquipmentThumbnailSvg: React.FC<EquipmentThumbnailSvgProps> = ({
         </g>
       )}
 
+      {/* Giấy quỳ tím (đợt định lượng) */}
+      {archetype === 'litmus-paper-booklet-blue' && (
+        <g>
+          {/* Tập quỳ xanh: bìa trắng + xấp quỳ xanh song song + dải băng */}
+          <rect x="14" y="26" width="68" height="44" rx="3" fill="#FFFFFF" stroke="#475569" strokeWidth="1.8" />
+          {[20, 26, 32, 38].map((x) => (
+            <rect key={x} x={x} y="32" width="5" height="32" fill="#2563EB" stroke="#1E40AF" strokeWidth="0.8" />
+          ))}
+          <rect x="18" y="46" width="26" height="4" rx="1" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="0.8" />
+          <text x="65" y="52" fill="#2563EB" fontSize="7" fontWeight="bold" textAnchor="middle">
+            QUỲ
+          </text>
+          <text x="65" y="62" fill="#2563EB" fontSize="7" fontWeight="bold" textAnchor="middle">
+            XANH
+          </text>
+        </g>
+      )}
+
+      {archetype === 'litmus-paper-booklet-red' && (
+        <g>
+          {/* Tập quỳ đỏ: bìa trắng + xấp quỳ đỏ song song + dải băng */}
+          <rect x="14" y="26" width="68" height="44" rx="3" fill="#FFFFFF" stroke="#475569" strokeWidth="1.8" />
+          {[20, 26, 32, 38].map((x) => (
+            <rect key={x} x={x} y="32" width="5" height="32" fill="#DC2626" stroke="#991B1B" strokeWidth="0.8" />
+          ))}
+          <rect x="18" y="46" width="26" height="4" rx="1" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="0.8" />
+          <text x="65" y="52" fill="#DC2626" fontSize="7" fontWeight="bold" textAnchor="middle">
+            QUỲ
+          </text>
+          <text x="65" y="62" fill="#DC2626" fontSize="7" fontWeight="bold" textAnchor="middle">
+            ĐỎ
+          </text>
+        </g>
+      )}
+
+      {archetype === 'litmus-paper-strip-blue' && (
+        <g>
+          {/* Mẩu quỳ xanh rời: dải xanh, đầu nhúng hóa đỏ (acid) */}
+          <rect x="16" y="40" width="64" height="14" rx="2" fill="#2563EB" stroke="#1E40AF" strokeWidth="1.4" />
+          <rect x="16" y="40" width="18" height="14" rx="2" fill="#DC2626" stroke="#991B1B" strokeWidth="1" />
+          <text x="48" y="66" fill="#475569" fontSize="6.5" fontWeight="bold" textAnchor="middle">
+            Quỳ xanh → đỏ (acid)
+          </text>
+        </g>
+      )}
+
+      {archetype === 'litmus-paper-strip-red' && (
+        <g>
+          {/* Mẩu quỳ đỏ rời: dải đỏ, đầu nhúng hóa xanh (base) */}
+          <rect x="16" y="40" width="64" height="14" rx="2" fill="#DC2626" stroke="#991B1B" strokeWidth="1.4" />
+          <rect x="16" y="40" width="18" height="14" rx="2" fill="#2563EB" stroke="#1E40AF" strokeWidth="1" />
+          <text x="48" y="66" fill="#475569" fontSize="6.5" fontWeight="bold" textAnchor="middle">
+            Quỳ đỏ → xanh (base)
+          </text>
+        </g>
+      )}
+
       {/* Thí nghiệm Natri + Clo → Muối ăn (2Na + Cl₂ → 2NaCl) */}
       {archetype === 'chemical-bottle-na-metal' && (
         <g>

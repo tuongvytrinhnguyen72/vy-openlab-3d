@@ -7,6 +7,10 @@ import {
   reactionTemperatureAt,
   resolveTubeReaction,
 } from '../../three-runtime/hoachat/reactionSimulator';
+import {
+  buildStoichCardData,
+  vesselStoichFromState,
+} from '../../three-runtime/hoachat/stoichiometry';
 
 interface ReactionResultCardProps {
   /** Bình/ống nghiệm đang chọn. */
@@ -55,6 +59,14 @@ export const ReactionResultCard: React.FC<ReactionResultCardProps> = ({
   const liqSpec = !spec && liquidReaction !== 'none' ? LIQUID_REACTIONS[liquidReaction] : null;
   const tempC = spec ? reactionTemperatureAt(spec, progress) : (liqSpec?.tempEndC ?? 25);
   const done = progress >= 0.999;
+
+  // Định lượng (đợt stoichiometry): suy ra LƯỜI từ trạng thái thực của
+  // bình (chất rắn lúc phản ứng bắt đầu + số mol đã theo dõi khi rót/múc)
+  // để thẻ luôn hiện đúng số người dùng đã nhập — không lưu stoichResult
+  // riêng vào instanceState (tránh lệch khi nhiều đường rót/múc/mẫu cùng
+  // cập nhật bình).
+  const stoich = vesselStoichFromState(st);
+  const stoichCard = stoich ? buildStoichCardData(stoich) : null;
 
   return (
     <div className="rounded-2xl border border-white/25 bg-white/10 backdrop-blur-md shadow-xl p-3 space-y-2 text-slate-100">
@@ -133,6 +145,65 @@ export const ReactionResultCard: React.FC<ReactionResultCardProps> = ({
         <div className="text-[11px] text-amber-200 bg-amber-500/15 border border-amber-300/30 rounded-lg px-2 py-1.5">
           <div className="font-bold">{NO_REACTION_MESSAGE}</div>
           {noRx.note && <div className="text-amber-100/90 mt-0.5">{noRx.note}</div>}
+        </div>
+      )}
+
+      {/* Định lượng — 4 bước tính (SGK): đổi ra mol → chất hết/dư →
+          sản phẩm theo chất hết → chất dư; kèm pH + quỳ tím sau phản ứng. */}
+      {stoichCard && (
+        <div className="rounded-xl border border-amber-300/30 bg-amber-500/10 p-2.5 space-y-1.5">
+          <div className="text-[11px] font-bold text-amber-200">
+            📐 ĐỊNH LƯỢNG — 4 BƯỚC TÍNH
+          </div>
+          <div className="text-[11px] text-slate-200">{stoichCard.inputLine}</div>
+          {stoichCard.insufficientNote ? (
+            <div className="text-[11px] text-amber-200">
+              {stoichCard.insufficientNote}
+            </div>
+          ) : (
+            <>
+              <ol className="text-[11px] text-slate-200 space-y-1 list-decimal pl-4">
+                <li>
+                  <span className="font-semibold text-slate-100">
+                    Đổi ra mol:{' '}
+                  </span>
+                  {stoichCard.step1Lines.join('; ')}
+                </li>
+                <li>
+                  <span className="font-semibold text-slate-100">
+                    Chất hết / chất dư:{' '}
+                  </span>
+                  {stoichCard.step2Line}
+                </li>
+                <li>
+                  <span className="font-semibold text-slate-100">
+                    Sản phẩm (theo chất hết):{' '}
+                  </span>
+                  {stoichCard.step3Lines.join('; ')}
+                </li>
+                <li>
+                  <span className="font-semibold text-slate-100">
+                    Chất dư:{' '}
+                  </span>
+                  {stoichCard.step4Lines.join('; ')}
+                </li>
+              </ol>
+              <div className="text-[11px] text-slate-200">
+                {stoichCard.phLine}
+              </div>
+              <div className="text-[11px] text-slate-200">
+                {stoichCard.litmusLine}
+              </div>
+              {stoichCard.hints.map((h) => (
+                <div
+                  key={h}
+                  className="text-[11px] text-amber-200 bg-amber-500/15 rounded-lg px-2 py-1"
+                >
+                  💡 {h}
+                </div>
+              ))}
+            </>
+          )}
         </div>
       )}
 

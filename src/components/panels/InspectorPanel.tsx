@@ -276,6 +276,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       ),
       phCuMmol: Number(sampleEq.cu.toFixed(3)),
       phBr2Mmol: Number(sampleEq.br2.toFixed(3)),
+      // Không mẫu nào dùng AgNO₃ — reset về 0 để không dính số mol cũ.
+      phAgMmol: 0,
     });
   };
 
@@ -1437,6 +1439,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         phBaseMmol: 0,
                         phCuMmol: 0,
                         phBr2Mmol: 0,
+                        phAgMmol: 0,
                       });
                     const runSample = (sample: (typeof SAMPLE_EXPERIMENTS)[number]) => {
                       const rx = resolveTubeReaction(
@@ -1476,6 +1479,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         ),
                         phCuMmol: Number(sampleEq.cu.toFixed(3)),
                         phBr2Mmol: Number(sampleEq.br2.toFixed(3)),
+                        // Không mẫu nào dùng AgNO₃ — reset về 0 để không dính số mol cũ.
+                        phAgMmol: 0,
                       });
                     };
                     const dropFromPipette = () => {
@@ -1513,6 +1518,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         ),
                         phBr2Mmol: Number(
                           ((st.phBr2Mmol ?? 0) + pipetteEq.br2).toFixed(3),
+                        ),
+                        // AgNO₃ 0,1 M ≈ 0,1 mmol/mL (để thẻ định lượng tính R13/R14).
+                        phAgMmol: Number(
+                          (
+                            (st.phAgMmol ?? 0) +
+                            (pipetteSub === 'agno3' ? 0.1 * pipetteMl : 0)
+                          ).toFixed(3),
                         ),
                         reactionProgress:
                           rx !== 'none' && st.vesselGasReaction !== rx

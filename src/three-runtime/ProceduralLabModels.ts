@@ -72,6 +72,11 @@ import {
   buildPhPaperStripModel,
 } from './PhPaper3D';
 import {
+  applyLitmusBookletState,
+  buildLitmusBookletModel,
+  buildLitmusStripModel,
+} from './Litmus3D';
+import {
   applyNaClToolState,
   buildChlorineFlaskModel,
   buildCombustionSpoonModel,
@@ -4130,6 +4135,32 @@ export function buildProceduralEquipmentGroup(
       break;
     }
 
+    // Giấy quỳ tím (đợt định lượng): tập quỳ xanh / đỏ (xấp 6 mẩu, bấm
+    // để xé) + mẩu quỳ rời để nhúng vào dung dịch / nhỏ giọt.
+    case 'litmus-paper-booklet-blue': {
+      addContactShadow(root, 0.035, 0.025);
+      root.add(buildLitmusBookletModel('blue'));
+      break;
+    }
+
+    case 'litmus-paper-booklet-red': {
+      addContactShadow(root, 0.035, 0.025);
+      root.add(buildLitmusBookletModel('red'));
+      break;
+    }
+
+    case 'litmus-paper-strip-blue': {
+      addContactShadow(root, 0.025, 0.004);
+      root.add(buildLitmusStripModel('blue'));
+      break;
+    }
+
+    case 'litmus-paper-strip-red': {
+      addContactShadow(root, 0.025, 0.004);
+      root.add(buildLitmusStripModel('red'));
+      break;
+    }
+
     // Thí nghiệm Natri + Clo → Muối ăn (2Na + Cl₂ → 2NaCl): lọ natri
     // ngâm dầu, bình khí clo (bình nón), tủ hút, kẹp gắp, muỗng đốt,
     // nút cao su có thìa sắt, nút bần, dao cắt natri.
@@ -5058,6 +5089,14 @@ export function applyInstanceStateToObject3D(
   // và khung khoanh sáng ô pH đúng khi so màu.
   if (arch === 'ph-paper-booklet') {
     applyPhPaperBookletState(instanceRoot, instance);
+  }
+
+  // 27a. Giấy quỳ tím — đồng bộ số mẩu quỳ còn lại trong tập.
+  if (
+    arch === 'litmus-paper-booklet-blue' ||
+    arch === 'litmus-paper-booklet-red'
+  ) {
+    applyLitmusBookletState(instanceRoot, instance);
   }
 
   // 27b. Thí nghiệm Natri + Clo — đồng bộ dụng cụ cầm natri (kẹp gắp

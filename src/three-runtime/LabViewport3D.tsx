@@ -210,6 +210,12 @@ import {
 import { measurePipetteLiquid, pourEquivalents } from './phPaper/phPaperEngine';
 import { PhPaperControls } from '../components/viewport/PhPaperControls';
 import {
+  LITMUS_STRIP_COUNT,
+  stepLitmusStripAnimation,
+} from './Litmus3D';
+import { litmusColorForPh, type LitmusKind } from './hoachat/stoichiometry';
+import { LitmusControls } from '../components/viewport/LitmusControls';
+import {
   buildFumeHoodModel,
   stepFumeHoodAnimation,
   stepNaClFlaskAnimation,
@@ -635,7 +641,9 @@ export type PhysicalDockTargetSlot =
   | 'spoon-scoop'
   | 'spoon-drop'
   | 'ph-strip-dip'
-  | 'ph-strip-drop';
+  | 'ph-strip-drop'
+  | 'litmus-strip-dip'
+  | 'litmus-strip-drop';
 
 export type QuickLabActionType =
   | 'tare-balance'
@@ -1750,6 +1758,7 @@ interface LabViewport3DProps {
   /** Giấy chỉ thị pH vạn năng: xé 1 mẩu giấy từ tập giấy (App tạo instance
       mẩu giấy rời cạnh tập giấy và trừ số giấy còn lại trong tập). */
   onPhPaperTearStrip?: (bookletInstanceId: string) => void;
+  onLitmusTearStrip?: (bookletInstanceId: string) => void;
   /** Thí nghiệm Natri + Clo: đặt thêm dụng cụ từ catalog cạnh 1 instance
       (VD: dao/kẹp/muỗng cạnh lọ natri, đĩa thủy tinh cạnh bình clo). */
   onNaClSpawnEquipment?: (assetId: string, nearInstanceId: string) => void;
@@ -4458,6 +4467,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   onToggleDetailedGuides,
   onOpenAssetDetailModal,
   onPhPaperTearStrip,
+  onLitmusTearStrip,
   onNaClSpawnEquipment,
   onAddAssetToTable,
   onOpenGlobalEquipmentLibrary,
@@ -5433,6 +5443,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   onQuickLabActionRef.current = onQuickLabAction;
   const onPhPaperTearStripRef = useRef(onPhPaperTearStrip);
   onPhPaperTearStripRef.current = onPhPaperTearStrip;
+  const onLitmusTearStripRef = useRef(onLitmusTearStrip);
+  onLitmusTearStripRef.current = onLitmusTearStrip;
   const onNaClSpawnEquipmentRef = useRef(onNaClSpawnEquipment);
   onNaClSpawnEquipmentRef.current = onNaClSpawnEquipment;
   const onUpdateInstanceStateRef = useRef(onUpdateInstanceState);
@@ -11089,6 +11101,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
           // Giấy chỉ thị pH vạn năng: bản lề đóng/mở tập giấy mượt + loang
           // màu đầu mẩu giấy trong 0,8 giây sau khi đo (Br₂ nhạt dần sau đó).
+          // Giấy quỳ tím: loang màu đầu mẩu quỳ tương tự (azolitmin).
           for (const inst of instancesRef.current) {
             if (!inst.visible) continue;
             const asset = assetsMapRef.current.get(inst.assetId);
@@ -11102,6 +11115,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
             if (arch === 'ph-paper-strip') {
               if (stepPhPaperStripAnimation(obj, inst, nowChemSec)) {
+                needsMoreFrames = true;
+              }
+            }
+            if (
+              arch === 'litmus-paper-strip-blue' ||
+              arch === 'litmus-paper-strip-red'
+            ) {
+              if (stepLitmusStripAnimation(obj, inst, nowChemSec)) {
                 needsMoreFrames = true;
               }
             }
@@ -13279,6 +13300,57 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           };
         }
 
+        // Giấy quỳ tím (đợt định lượng) — Cách 1: kéo mẩu quỳ tươi nhúng
+        // nhẹ vào bình/ống nghiệm đang có dung dịch để thử acid / base.
+        if (
+          (draggedArch === 'litmus-paper-strip-blue' ||
+            draggedArch === 'litmus-paper-strip-red') &&
+          draggedInst.instanceState.litmusStripState !== 'measured' &&
+          otherIsReceivingVessel &&
+          otherCurMl > 0.5 &&
+          effectivePourDist < 0.175
+        ) {
+          const dstH = otherAsset.geometry.boundingBoxM.height ?? 0.09;
+          return {
+            pos: [ox, Number((dstH + 0.012).toFixed(3)), oz],
+            targetInstanceId: other.instanceId,
+            slot: 'litmus-strip-dip',
+            hint: `🧪 Nhúng đầu mẩu quỳ vào ${otherAsset.name.vi} — Thả chuột để thử acid / base (màu loang trong 0,8 giây)`,
+            snapRingPos: [ox, Number((dstH + 0.002).toFixed(3)), oz],
+          };
+        }
+
+        // Giấy quỳ tím — Cách 2: kéo pipette đã hút dung dịch tới mẩu
+        // quỳ tươi để nhỏ 1 giọt lên giữa dải quỳ.
+        if (
+          draggedArch === 'glass-dropper-pipette' &&
+          (draggedInst.instanceState.liquidLevelMl ?? 0) > 0.5 &&
+          (arch === 'litmus-paper-strip-blue' ||
+            arch === 'litmus-paper-strip-red') &&
+          other.instanceState.litmusStripState !== 'measured' &&
+          effectivePourDist < 0.175
+        ) {
+          const subLabel =
+            draggedInst.instanceState.liquidSubstance === 'hcl'
+              ? 'HCl 1 M'
+              : draggedInst.instanceState.liquidSubstance === 'h2so4'
+                ? 'H₂SO₄ 1 M'
+                : draggedInst.instanceState.liquidSubstance === 'cuso4'
+                  ? 'CuSO₄ 10%'
+                  : draggedInst.instanceState.liquidSubstance === 'br2'
+                    ? 'Br₂ 1 M'
+                    : draggedInst.instanceState.liquidSubstance === 'naoh'
+                      ? 'NaOH'
+                      : 'dung dịch';
+          return {
+            pos: [ox, 0.02, oz],
+            targetInstanceId: other.instanceId,
+            slot: 'litmus-strip-drop',
+            hint: `💧 Nhỏ 1 giọt ${subLabel} từ pipette lên giữa mẩu quỳ — Thả chuột để thử acid / base (màu loang trong 0,8 giây)`,
+            snapRingPos: [ox, 0.004, oz],
+          };
+        }
+
         if (isPourableSourceVessel && otherIsReceivingVessel) {
           if (effectivePourDist < 0.185) {
             if (
@@ -14450,6 +14522,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         | 'fume-hood-toggle'
         | 'ph-booklet-toggle'
         | 'ph-strip-tear'
+        | 'litmus-strip-tear'
         | 'SLOT_1'
         | 'SLOT_2'
         | 'pascal-piston-1'
@@ -15588,6 +15661,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           | 'fume-hood-toggle'
           | 'ph-booklet-toggle'
           | 'ph-strip-tear'
+          | 'litmus-strip-tear'
           | 'SLOT_1'
           | 'SLOT_2'
           | 'pascal-piston-1'
@@ -15736,6 +15810,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
           if (curr.userData?.phStripTear) {
             detectedSubAction = 'ph-strip-tear';
+          }
+          // Giấy quỳ tím: bấm xấp quỳ màu để xé 1 mẩu quỳ.
+          if (curr.userData?.litmusStripTear) {
+            detectedSubAction = 'litmus-strip-tear';
           }
           if (
             curr.userData?.isPascalWeightItem &&
@@ -21051,6 +21129,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             labSoundEngine.play('dock-hover-snap', 0.9);
             onPhPaperTearStripRef.current?.(tappedInst.instanceId);
           }
+        } else if (tappedInst && tappedGrab.hitSubAction === 'litmus-strip-tear') {
+          // Giấy quỳ tím: bấm xấp quỳ màu để xé 1 mẩu quỳ.
+          const stripsLeft = tappedInst.instanceState.litmusStripsLeft ?? LITMUS_STRIP_COUNT;
+          const kindVi = tappedInst.instanceState.litmusStripColor === 'red' ? 'đỏ' : 'xanh';
+          if (stripsLeft <= 0) {
+            onNotifyRef.current(
+              `⚠️ Tập quỳ ${kindVi} đã hết mẩu quỳ — lấy tập quỳ mới từ tủ thiết bị.`,
+              'warning',
+            );
+          } else {
+            labSoundEngine.play('dock-hover-snap', 0.9);
+            onLitmusTearStripRef.current?.(tappedInst.instanceId);
+          }
         } else if (tappedInst && tappedGrab.hitSubAction === 'alcohol-burner') {
           const nextLit = !tappedInst.instanceState.isHeating;
           onUpdateInstanceStateRef.current?.(tappedInst.instanceId, {
@@ -23619,6 +23710,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       ),
       phCuMmol: Number(sampleEq.cu.toFixed(3)),
       phBr2Mmol: Number(sampleEq.br2.toFixed(3)),
+      // Không mẫu nào dùng AgNO₃ — reset về 0 để không dính số mol cũ.
+      phAgMmol: 0,
     });
     const vesselName =
       sampleTargetVessel.customLabel ||
@@ -29412,6 +29505,130 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                             labSoundEngine.play('ui-toggle', 0.85);
                             onNotify(
                               `🎯 Mẩu giấy pH ≈ ${ph} đã đặt sát ô pH ${cell} trên bảng chuẩn — màu giấy khớp ô số ${cell}.`,
+                              'success',
+                            );
+                            requestRenderRef.current();
+                          }}
+                          canDropFromPipette={Boolean(filledPipette)}
+                          pipetteLiquidLabel={pipetteLiquidLabel}
+                        />
+                      );
+                    })()}
+
+                  {/* Giấy quỳ tím — bảng điều khiển tập quỳ / mẩu quỳ. */}
+                  {([
+                    'litmus-paper-booklet-blue',
+                    'litmus-paper-booklet-red',
+                    'litmus-paper-strip-blue',
+                    'litmus-paper-strip-red',
+                  ] as const).includes(
+                    activeAsset.geometry.proceduralArchetype as
+                      | 'litmus-paper-booklet-blue'
+                      | 'litmus-paper-booklet-red'
+                      | 'litmus-paper-strip-blue'
+                      | 'litmus-paper-strip-red',
+                  ) &&
+                    (() => {
+                      const arch = activeAsset.geometry
+                        .proceduralArchetype as
+                        | 'litmus-paper-booklet-blue'
+                        | 'litmus-paper-booklet-red'
+                        | 'litmus-paper-strip-blue'
+                        | 'litmus-paper-strip-red';
+                      const isBooklet =
+                        arch === 'litmus-paper-booklet-blue' ||
+                        arch === 'litmus-paper-booklet-red';
+                      const kind: LitmusKind =
+                        (activeInstance.instanceState.litmusStripColor ??
+                          (arch.includes('-red') ? 'red' : 'blue')) as LitmusKind;
+                      const filledPipette = instances.find((i) => {
+                        const a = assetsMap.get(i.assetId);
+                        return (
+                          a?.geometry.proceduralArchetype ===
+                            'glass-dropper-pipette' &&
+                          (i.instanceState.liquidLevelMl ?? 0) > 0.5
+                        );
+                      });
+                      const pipetteLiquidLabel = filledPipette
+                        ? filledPipette.instanceState.liquidSubstance ===
+                          'hcl'
+                          ? 'HCl 1 M'
+                          : filledPipette.instanceState.liquidSubstance ===
+                              'h2so4'
+                            ? 'H₂SO₄ 1 M'
+                            : filledPipette.instanceState.liquidSubstance ===
+                                'cuso4'
+                              ? 'CuSO₄ 10%'
+                              : filledPipette.instanceState
+                                    .liquidSubstance === 'br2'
+                                ? 'Br₂ 1 M'
+                                : filledPipette.instanceState
+                                      .liquidSubstance === 'naoh'
+                                  ? 'NaOH'
+                                  : filledPipette.instanceState
+                                        .liquidSubstance === 'agno3'
+                                    ? 'AgNO₃ 0,1 M'
+                                    : 'dung dịch'
+                        : null;
+                      return (
+                        <LitmusControls
+                          instance={activeInstance}
+                          isBooklet={isBooklet}
+                          kind={kind}
+                          onTearStrip={() => {
+                            const stripsLeft =
+                              activeInstance.instanceState.litmusStripsLeft ??
+                              LITMUS_STRIP_COUNT;
+                            if (stripsLeft <= 0) {
+                              onNotify(
+                                '⚠️ Tập quỳ đã hết mẩu quỳ — lấy tập quỳ mới từ tủ thiết bị.',
+                                'warning',
+                              );
+                              return;
+                            }
+                            labSoundEngine.play('dock-hover-snap', 0.9);
+                            onLitmusTearStripRef.current?.(
+                              activeInstance.instanceId,
+                            );
+                          }}
+                          onDropFromPipette={() => {
+                            // Nhỏ 1 giọt dung dịch từ pipette lên giữa mẩu
+                            // quỳ — pH tính từ dung dịch trong pipette
+                            // (dung dịch tinh khiết), màu quỳ theo azolitmin.
+                            if (!filledPipette) return;
+                            const sub =
+                              filledPipette.instanceState.liquidSubstance ??
+                              'water';
+                            const ml =
+                              filledPipette.instanceState.liquidLevelMl ?? 0;
+                            const m = measurePipetteLiquid(sub, ml);
+                            const lit = litmusColorForPh(
+                              m.ph,
+                              kind,
+                              m.bleaching,
+                            );
+                            const nowSec = performance.now() * 0.001;
+                            onUpdateInstanceStateRef.current?.(
+                              activeInstance.instanceId,
+                              {
+                                litmusStripState: 'measured',
+                                litmusMeasuredPh: m.ph,
+                                litmusMeasuredColorHex: lit.colorHex,
+                                litmusMeasuredAtSec: nowSec,
+                                litmusBleaching: lit.state === 'bleached',
+                                litmusMeasuredSourceLabel: `Nhỏ 1 giọt ${m.sourceLabelVi} từ pipette`,
+                                litmusMeasuredExplanation: lit.labelVi,
+                              },
+                            );
+                            onUpdateInstanceStateRef.current?.(
+                              filledPipette.instanceId,
+                              {
+                                liquidLevelMl: Math.max(0, ml - 1),
+                              },
+                            );
+                            labSoundEngine.play('dock-hover-snap', 0.9);
+                            onNotify(
+                              `💧 Đã nhỏ 1 giọt ${m.sourceLabelVi} lên mẩu quỳ — ${lit.labelVi} (${m.phLabel}).`,
                               'success',
                             );
                             requestRenderRef.current();

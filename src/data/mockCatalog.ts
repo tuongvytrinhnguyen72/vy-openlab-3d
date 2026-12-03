@@ -5860,6 +5860,340 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
+    "assetId": "OL3D-EQP-LTM-0001",
+    "slug": "giay-quy-tim-xanh-tap-giay",
+    "name": {
+      "vi": "Giấy quỳ tím xanh (tập giấy)",
+      "en": "Blue Litmus Paper (Booklet)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G10",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "paper",
+    "tags": ["quy-tim", "quy-xanh", "giay-quy", "chi-thi", "acid", "base", "do-ph", "hoa-chat"],
+    "summary": "Tập giấy quỳ tím xanh 7 × 5 cm: xấp 6 mẩu quỳ xanh (#2563EB) giữ bằng dải băng giấy trắng, chia sẵn đường răng cưa thành từng mẩu 5 × 0,8 cm. Bấm vào xấp quỳ để xé 1 mẩu rồi nhúng vào dung dịch — quỳ đổi màu trong 0,8 giây theo cơ chế azolitmin (khoảng đổi màu pH 4,5–8,3): acid → đỏ, base → giữ xanh, trung tính → tím. Br₂ dư tẩy màu quỳ sang trắng ngà.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
+      "chapter": "Acid – Base – pH – Oxide – Muối",
+      "lesson": "Acid – Base — Giấy quỳ tím",
+      "standardFunction": "Phân biệt dung dịch acid / base / trung tính: quỳ xanh hóa đỏ trong môi trường acid (pH ≤ 4,5), giữ màu xanh trong môi trường base (pH ≥ 8,3), chuyển tím ở trung tính (pH = 7). Quỳ chỉ phân biệt acid/base, không cho số pH.",
+      "usageGuidelines": "Bấm vào xấp quỳ xanh (hoặc nút Lấy 1 mẩu quỳ xanh) để xé 1 mẩu. Kéo mẩu quỳ nhúng nhẹ vào ống nghiệm có dung dịch, hoặc đặt quỳ lên mặt bàn rồi dùng pipette nhỏ 1 giọt lên giữa dải. Không dùng quỳ với phản ứng khô (Zn+S) hay phản ứng khí (Na+Cl₂, Fe+Cl₂) khi chưa hòa tan sản phẩm vào nước.",
+      "safetyNote": "Mỗi mẩu quỳ chỉ dùng đo 1 lần — đo xong giữ nguyên màu, xé mẩu mới để đo lại. Không nhúng cả tập quỳ vào dung dịch."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/litmus-paper-booklet-blue@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "litmus-paper-booklet-blue",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.07, "height": 0.012, "depth": 0.05 },
+      "dimensions": {
+        "height": { "value": 12, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 70, "unit": "mm", "status": "verified" },
+        "depth": { "value": 50, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 300,
+      "materialCount": 3,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Tập giấy quỳ xanh (xấp 6 mẩu, dải băng giấy giữ)" },
+        { "nodeName": "strips", "role": "body", "description": "Xấp quỳ xanh song song, chia đường răng cưa (bấm để xé 1 mẩu)" },
+        { "nodeName": "band", "role": "body", "description": "Dải băng giấy trắng giữ xấp quỳ" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Giấy quỳ xanh — azolitmin (xấp 6 mẩu)", "status": "verified" },
+      "referenceMass": { "value": 5, "unit": "g", "status": "verified" },
+      "capacity": { "value": 6, "unit": "mẩu giấy", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": true,
+      "measuredQuantity": "pH",
+      "zeroOffsetSupported": false,
+      "referenceStandard": "KHTN 8 · Quỳ tím — khoảng đổi màu pH 4,5–8,3"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-LTM-0002",
+    "slug": "giay-quy-tim-do-tap-giay",
+    "name": {
+      "vi": "Giấy quỳ tím đỏ (tập giấy)",
+      "en": "Red Litmus Paper (Booklet)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G10",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "paper",
+    "tags": ["quy-tim", "quy-do", "giay-quy", "chi-thi", "acid", "base", "do-ph", "hoa-chat"],
+    "summary": "Tập giấy quỳ tím đỏ 7 × 5 cm: xấp 6 mẩu quỳ đỏ (#DC2626) giữ bằng dải băng giấy trắng, chia sẵn đường răng cưa thành từng mẩu 5 × 0,8 cm. Bấm vào xấp quỳ để xé 1 mẩu rồi nhúng vào dung dịch — quỳ đổi màu trong 0,8 giây theo cơ chế azolitmin (khoảng đổi màu pH 4,5–8,3): base → xanh, acid → giữ đỏ, trung tính → tím. Br₂ dư tẩy màu quỳ sang trắng ngà.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
+      "chapter": "Acid – Base – pH – Oxide – Muối",
+      "lesson": "Acid – Base — Giấy quỳ tím",
+      "standardFunction": "Phân biệt dung dịch acid / base / trung tính: quỳ đỏ hóa xanh trong môi trường base (pH ≥ 8,3), giữ màu đỏ trong môi trường acid (pH ≤ 4,5), chuyển tím ở trung tính (pH = 7). Quỳ chỉ phân biệt acid/base, không cho số pH.",
+      "usageGuidelines": "Bấm vào xấp quỳ đỏ (hoặc nút Lấy 1 mẩu quỳ đỏ) để xé 1 mẩu. Kéo mẩu quỳ nhúng nhẹ vào ống nghiệm có dung dịch, hoặc đặt quỳ lên mặt bàn rồi dùng pipette nhỏ 1 giọt lên giữa dải. Không dùng quỳ với phản ứng khô (Zn+S) hay phản ứng khí (Na+Cl₂, Fe+Cl₂) khi chưa hòa tan sản phẩm vào nước.",
+      "safetyNote": "Mỗi mẩu quỳ chỉ dùng đo 1 lần — đo xong giữ nguyên màu, xé mẩu mới để đo lại. Không nhúng cả tập quỳ vào dung dịch."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/litmus-paper-booklet-red@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "litmus-paper-booklet-red",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.07, "height": 0.012, "depth": 0.05 },
+      "dimensions": {
+        "height": { "value": 12, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 70, "unit": "mm", "status": "verified" },
+        "depth": { "value": 50, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 300,
+      "materialCount": 3,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Tập giấy quỳ đỏ (xấp 6 mẩu, dải băng giấy giữ)" },
+        { "nodeName": "strips", "role": "body", "description": "Xấp quỳ đỏ song song, chia đường răng cưa (bấm để xé 1 mẩu)" },
+        { "nodeName": "band", "role": "body", "description": "Dải băng giấy trắng giữ xấp quỳ" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Giấy quỳ đỏ — azolitmin (xấp 6 mẩu)", "status": "verified" },
+      "referenceMass": { "value": 5, "unit": "g", "status": "verified" },
+      "capacity": { "value": 6, "unit": "mẩu giấy", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": true,
+      "measuredQuantity": "pH",
+      "zeroOffsetSupported": false,
+      "referenceStandard": "KHTN 8 · Quỳ tím — khoảng đổi màu pH 4,5–8,3"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-LTM-0003",
+    "slug": "mau-giay-quy-tim-xanh-5x08-cm",
+    "name": {
+      "vi": "Mẩu giấy quỳ tím xanh · 5 × 0,8 cm",
+      "en": "Blue Litmus Paper Strip · 5 × 0.8 cm"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G10",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "paper",
+    "tags": ["quy-tim", "quy-xanh", "mau-giay-quy", "chi-thi", "acid", "base"],
+    "summary": "Một mẩu giấy quỳ tím xanh 5 × 0,8 cm đã xé ra từ tập quỳ xanh (màu xanh dương khi chưa đo). Kéo mẩu quỳ nhúng nhẹ đầu quỳ vào ống nghiệm có dung dịch, hoặc đặt lên mặt bàn rồi dùng pipette nhỏ 1 giọt lên giữa dải — đầu quỳ đổi màu trong 0,8 giây: acid → đỏ, base → giữ xanh, trung tính → tím.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
+      "chapter": "Acid – Base – pH – Oxide – Muối",
+      "lesson": "Acid – Base — Giấy quỳ tím",
+      "standardFunction": "Thử dung dịch acid / base: quỳ xanh hóa đỏ trong acid (pH ≤ 4,5), giữ xanh trong base (pH ≥ 8,3), tím ở trung tính.",
+      "usageGuidelines": "Kéo mẩu quỳ nhúng nhẹ vào ống nghiệm có dung dịch, hoặc đặt quỳ lên bàn rồi dùng pipette nhỏ 1 giọt lên giữa dải. Mẩu quỳ đã đo giữ nguyên màu — xé mẩu mới để đo lại.",
+      "safetyNote": "Mỗi mẩu quỳ chỉ dùng đo 1 lần."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/litmus-paper-strip-blue@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "litmus-paper-strip-blue",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.05, "height": 0.002, "depth": 0.008 },
+      "dimensions": {
+        "height": { "value": 2, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 50, "unit": "mm", "status": "verified" },
+        "depth": { "value": 8, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 60,
+      "materialCount": 2,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Mẩu giấy quỳ xanh 5 × 0,8 cm" },
+        { "nodeName": "tip", "role": "body", "description": "Đầu quỳ nhúng dung dịch — đổi màu theo acid/base" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Giấy quỳ xanh — azolitmin", "status": "verified" },
+      "referenceMass": { "value": 0.2, "unit": "g", "status": "verified" },
+      "capacity": { "value": 1, "unit": "lần đo", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": true,
+      "measuredQuantity": "pH",
+      "zeroOffsetSupported": false,
+      "referenceStandard": "KHTN 8 · Quỳ tím — khoảng đổi màu pH 4,5–8,3"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-LTM-0004",
+    "slug": "mau-giay-quy-tim-do-5x08-cm",
+    "name": {
+      "vi": "Mẩu giấy quỳ tím đỏ · 5 × 0,8 cm",
+      "en": "Red Litmus Paper Strip · 5 × 0.8 cm"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G10",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "paper",
+    "tags": ["quy-tim", "quy-do", "mau-giay-quy", "chi-thi", "acid", "base"],
+    "summary": "Một mẩu giấy quỳ tím đỏ 5 × 0,8 cm đã xé ra từ tập quỳ đỏ (màu đỏ khi chưa đo). Kéo mẩu quỳ nhúng nhẹ đầu quỳ vào ống nghiệm có dung dịch, hoặc đặt lên mặt bàn rồi dùng pipette nhỏ 1 giọt lên giữa dải — đầu quỳ đổi màu trong 0,8 giây: base → xanh, acid → giữ đỏ, trung tính → tím.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
+      "chapter": "Acid – Base – pH – Oxide – Muối",
+      "lesson": "Acid – Base — Giấy quỳ tím",
+      "standardFunction": "Thử dung dịch acid / base: quỳ đỏ hóa xanh trong base (pH ≥ 8,3), giữ đỏ trong acid (pH ≤ 4,5), tím ở trung tính.",
+      "usageGuidelines": "Kéo mẩu quỳ nhúng nhẹ vào ống nghiệm có dung dịch, hoặc đặt quỳ lên bàn rồi dùng pipette nhỏ 1 giọt lên giữa dải. Mẩu quỳ đã đo giữ nguyên màu — xé mẩu mới để đo lại.",
+      "safetyNote": "Mỗi mẩu quỳ chỉ dùng đo 1 lần."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/litmus-paper-strip-red@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "litmus-paper-strip-red",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.05, "height": 0.002, "depth": 0.008 },
+      "dimensions": {
+        "height": { "value": 2, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 50, "unit": "mm", "status": "verified" },
+        "depth": { "value": 8, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 60,
+      "materialCount": 2,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Mẩu giấy quỳ đỏ 5 × 0,8 cm" },
+        { "nodeName": "tip", "role": "body", "description": "Đầu quỳ nhúng dung dịch — đổi màu theo acid/base" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Giấy quỳ đỏ — azolitmin", "status": "verified" },
+      "referenceMass": { "value": 0.2, "unit": "g", "status": "verified" },
+      "capacity": { "value": 1, "unit": "lần đo", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": true,
+      "measuredQuantity": "pH",
+      "zeroOffsetSupported": false,
+      "referenceStandard": "KHTN 8 · Quỳ tím — khoảng đổi màu pH 4,5–8,3"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
     "assetId": "OL3D-EQP-PIP-0001",
     "slug": "ong-hut-nho-giot-thuy-tinh-dau-bop-cao-su",
     "name": {

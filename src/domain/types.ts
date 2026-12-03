@@ -198,6 +198,10 @@ export type ProceduralArchetype =
   | 'moment-hooked-weight-box'
   | 'ph-paper-booklet'
   | 'ph-paper-strip'
+  | 'litmus-paper-booklet-blue'
+  | 'litmus-paper-booklet-red'
+  | 'litmus-paper-strip-blue'
+  | 'litmus-paper-strip-red'
   // Thí nghiệm Natri + Clo (2Na + Cl₂ → 2NaCl).
   | 'chemical-bottle-na-metal'
   | 'chlorine-flask-erlenmeyer'
@@ -580,11 +584,34 @@ export interface SceneInstance {
      * acid = H⁺ (HCl 1 mmol/mL, H₂SO₄ 2 mmol/mL),
      * base = OH⁻ (NaOH lỏng 0,1 mmol/mL; NaOH rắn 25 mmol/g),
      * cu = Cu²⁺ (CuSO₄ 10% ≈ 0,69 mmol/mL — bẫy kiềm tạo Cu(OH)₂↓),
-     * br2 = Br₂ (nước bromine ≈ 0,21 mmol/mL — bẫy kiềm + tẩy màu giấy). */
+     * br2 = Br₂ (nước bromine ≈ 0,21 mmol/mL — bẫy kiềm + tẩy màu giấy),
+     * ag = Ag⁺ (AgNO₃ 0,1 M ≈ 0,1 mmol/mL — để thẻ định lượng tính R13/R14). */
     phAcidMmol?: number;
     phBaseMmol?: number;
     phCuMmol?: number;
     phBr2Mmol?: number;
+    phAgMmol?: number;
+    // Giấy quỳ tím (tập quỳ xanh / tập quỳ đỏ + mẩu quỳ rời) — đợt định lượng.
+    /** Màu gốc của tập/mẩu quỳ: 'blue' (quỳ xanh) | 'red' (quỳ đỏ). */
+    litmusStripColor?: 'blue' | 'red';
+    /** Số mẩu quỳ còn trong tập (mặc định 6). */
+    litmusStripsLeft?: number;
+    /** Trạng thái mẩu quỳ rời: 'fresh' (chưa đo) | 'measured' (đã đo). */
+    litmusStripState?: 'fresh' | 'measured';
+    /** pH đã đo được (1–14) — null khi chưa đo. */
+    litmusMeasuredPh?: number | null;
+    /** Màu quỳ sau khi đo (hex) — đầu mẩu quỳ loang tới trong 0,8 s. */
+    litmusMeasuredColorHex?: string | null;
+    /** Thời điểm đo (giây, đồng hồ nowChemSec) — để nội suy loang màu. */
+    litmusMeasuredAtSec?: number;
+    /** Quỳ có đang bị tẩy màu (Br₂ còn dư) — nhạt dần sang trắng ngà. */
+    litmusBleaching?: boolean;
+    /** instanceId của tập quỳ mà mẩu quỳ này được xé ra. */
+    litmusSourceBookletId?: string | null;
+    /** Tên dung dịch đã đo (tiếng Việt) — hiện trên thẻ kết quả. */
+    litmusMeasuredSourceLabel?: string | null;
+    /** Kết luận acid/base của quỳ (VD: "Quỳ xanh hóa đỏ — môi trường acid"). */
+    litmusMeasuredExplanation?: string | null;
     // Thí nghiệm Natri + Clo → Muối ăn (2Na + Cl₂ → 2NaCl).
     /** Bước hiện tại của quy trình 8 bước (0..7; 8 = đã xong). */
     naClStepIndex?: number;
@@ -844,7 +871,9 @@ export interface SceneInstance {
       | 'spoon-scoop'
       | 'spoon-drop'
       | 'ph-strip-dip'
-      | 'ph-strip-drop';
+      | 'ph-strip-drop'
+      | 'litmus-strip-dip'
+      | 'litmus-strip-drop';
   };
 }
 
