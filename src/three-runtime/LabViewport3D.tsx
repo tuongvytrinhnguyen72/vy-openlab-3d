@@ -257,6 +257,34 @@ import {
 import { FeClControls } from '../components/viewport/FeClControls';
 import { FeClDangerBanner } from '../components/viewport/FeClDangerBanner';
 import {
+  applyNaH2OBasinState,
+  applyNaH2ODishState,
+  applyNaH2OPhenolphthaleinState,
+  buildGlassBasinModel,
+  buildPetriDishModel,
+  buildPhenolphthaleinBottleModel,
+  stepNaH2OAnimation,
+} from './NaH2O3D';
+import {
+  activeAmberWarning as activeNaH2OAmberWarning,
+  activeRedDanger as activeNaH2ORedDanger,
+  naH2OInstancePatchFromState,
+  naH2OReduce,
+  naH2OStateFromInstance,
+  routeSodiumDrop,
+  selectedPiece,
+  type NaH2OAction,
+} from './naH2O/naH2OEngine';
+import {
+  setNaH2OAlerts,
+  subscribeNaH2ODanger,
+} from './naH2O/naH2ODangerStore';
+import {
+  NaH2OControls,
+  SodiumDropSuggestionCard,
+} from '../components/viewport/NaH2OControls';
+import { NaH2ODangerBanner } from '../components/viewport/NaH2ODangerBanner';
+import {
   computeOpticalLampKnobDragOffset,
   dragOpticalLampKnobAtWorldPoint,
   getOpticalBeamLampRuntime,
@@ -6011,6 +6039,281 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   );
 
   // ===========================================================================
+  // THÍ NGHIỆM NATRI + NƯỚC (2Na + 2H₂O → 2NaOH + H₂↑)
+  // ===========================================================================
+  // Dùng chung lọ natri + dao cắt + kẹp gắp + tủ hút với thí nghiệm Natri
+  // + Clo. Chỉ thêm mới: chậu thủy tinh lớn, đĩa Petri, lọ phenolphthalein.
+  // Trạng thái thí nghiệm sống trên instanceState của ĐĨA PETRI (trường
+  // naH2O*), vì đĩa vừa đựng mẩu natri khô để cắt, vừa là đĩa phản ứng ở
+  // chế độ B — chậu thủy tinh (chế độ A) đọc chung trạng thái đó.
+  // Thả natri vào nước được ĐỊNH TUYẾN theo thí nghiệm đang mở (§2b):
+  // Na + Cl₂ đang mở → nổ đỏ; Na + H₂O đang mở → phản ứng chạy; chưa mở
+  // thí nghiệm nào → thẻ gợi ý mở thí nghiệm (không nổ).
+  const [sodiumDropSuggestion, setSodiumDropSuggestion] = useState(false);
+
+  /** Đĩa Petri đang làm thí nghiệm (instance đầu tiên trên bàn). */
+  const findNaH2ODish = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'petri-dish',
+    ) ?? null;
+
+  /** Chậu thủy tinh trên bàn (nếu có). */
+  const findNaH2OBasin = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'glass-basin',
+    ) ?? null;
+
+  /** Lọ phenolphthalein trên bàn (nếu có). */
+  const findNaH2OPPBottle = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'phenolphthalein-bottle',
+    ) ?? null;
+
+  /** Cân điện tử trên bàn (nếu có) — để hiện khối lượng natri lên LCD. */
+  const findNaH2OBalance = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'electronic-balance',
+    ) ?? null;
+
+  /** Phản ứng Natri + Clo có đang chạy trong bình clo không. */
+  const isNaClReactionRunning = () => {
+    const flask = findNaClFlask();
+    return Boolean(flask?.instanceState.naClReactionRunning);
+  };
+
+  /** Phản ứng Natri + Nước có đang chạy không. */
+  const isNaH2OReactionRunning = () => {
+    const dish = findNaH2ODish();
+    return Boolean(dish?.instanceState.naH2OReactionRunning);
+  };
+
+  /** Đủ dao cắt natri + kẹp gắp dài trên bàn để lấy/cắt natri không. */
+  const naH2OToolsReady = () => {
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    return archs.has('sodium-knife') && archs.has('metal-tongs');
+  };
+
+  /** Tính lại cảnh báo 2 mức từ trạng thái đĩa Petri và ghi vào store
+   *  riêng (store tự chống trùng theo id nên gọi mỗi frame cũng an toàn). */
+  const refreshNaH2ODangerStore = () => {
+    const dish = findNaH2ODish();
+    if (!dish) {
+      setNaH2OAlerts(null, null);
+      return;
+    }
+    const state = naH2OStateFromInstance(
+      dish.instanceState,
+      effectiveNaClHoodOn(),
+      naClSodiumCapOpenSec(),
+    );
+    setNaH2OAlerts(activeNaH2ORedDanger(state), activeNaH2OAmberWarning(state));
+  };
+
+  /**
+   * Điều phối trung tâm thí nghiệm Natri + Nước: dựng NaH2OState từ
+   * instanceState của đĩa Petri (+ tủ hút hiệu dụng + thời gian mở nắp
+   * lọ natri), chạy máy trạng thái naH2OReduce, ghi patch trở lại
+   * instanceState, đồng bộ nắp lọ natri / màn hình LCD cân điện tử, cập
+   * nhật banner cảnh báo 2 mức + thông báo + âm thanh.
+   */
+  const dispatchNaH2OAction = (action: NaH2OAction) => {
+    const dish = findNaH2ODish();
+    if (!dish) {
+      onNotifyRef.current(
+        '⚗️ Chưa có đĩa Petri trên bàn — đặt đĩa Petri lên bàn trước để bắt đầu thí nghiệm Natri + Nước.',
+        'warning',
+      );
+      return;
+    }
+    // Chặn khi phản ứng Natri + Clo / Sắt + Clo đang chạy (dùng chung lọ
+    // natri + kẹp gắp — không làm hai thí nghiệm natri cùng lúc).
+    if (
+      action.type !== 'reset' &&
+      (isNaClReactionRunning() || isFeClReactionRunning())
+    ) {
+      onNotifyRef.current(
+        '⚠️ Phản ứng Natri + Clo / Sắt + Clo đang chạy — đợi phản ứng xong rồi mới làm thí nghiệm Natri + Nước (dùng chung lọ natri).',
+        'warning',
+      );
+      return;
+    }
+    const bottle = findNaClSodiumBottle();
+    const state = naH2OStateFromInstance(
+      dish.instanceState,
+      effectiveNaClHoodOn(),
+      naClSodiumCapOpenSec(),
+    );
+    const result = naH2OReduce(state, action);
+    const patch = naH2OInstancePatchFromState(result.state);
+    onUpdateInstanceStateRef.current?.(dish.instanceId, patch);
+    // Đồng bộ nắp lọ natri (hoạt hình nắp trượt đọc flag trên lọ natri).
+    if (
+      bottle &&
+      (action.type === 'open-sodium-cap' || action.type === 'close-sodium-cap')
+    ) {
+      onUpdateInstanceStateRef.current?.(bottle.instanceId, {
+        naClSodiumCapOpen: result.state.sodiumCapOpen,
+        naClSodiumCapOpenAtSec: result.state.sodiumCapOpen
+          ? performance.now() * 0.001
+          : undefined,
+      });
+    }
+    // Đồng bộ màn hình LCD cân điện tử với mẩu natri đang cân.
+    const balance = findNaH2OBalance();
+    if (balance) {
+      const piece = selectedPiece(result.state);
+      const shown =
+        result.state.sodiumOnBalance && piece?.weighedMassG != null
+          ? piece.weighedMassG
+          : 0;
+      if ((balance.instanceState.measuredMassG ?? 0) !== shown) {
+        onUpdateInstanceStateRef.current?.(balance.instanceId, {
+          measuredMassG: shown,
+        });
+      }
+    }
+    if (result.hint) {
+      onNotifyRef.current(result.hint, result.ok ? 'info' : 'warning');
+    }
+    if (result.danger) {
+      labSoundEngine.play('danger-alarm', 0.9);
+    } else if (result.warning) {
+      labSoundEngine.play('warning-beep', 0.9);
+    } else if (result.stepAdvanced) {
+      labSoundEngine.play('step-complete', 0.85);
+    }
+    refreshNaH2ODangerStore();
+    requestRenderRef.current();
+  };
+
+  /** Đặt các dụng cụ còn thiếu cho thí nghiệm Natri + Nước lên bàn. */
+  const ensureNaH2OTools = () => {
+    const dish = findNaH2ODish();
+    const basin = findNaH2OBasin();
+    // Mốc đặt dụng cụ: đĩa Petri / chậu / lọ natri / bất kỳ dụng cụ nào
+    // đang có trên bàn (spawn cần một instance mốc để tính vị trí).
+    const anchor =
+      dish ??
+      basin ??
+      findNaClSodiumBottle() ??
+      instancesRef.current.find((i) => i.visible) ??
+      null;
+    const nearId = anchor?.instanceId;
+    if (!nearId) {
+      onNotifyRef.current(
+        '⚗️ Bàn thí nghiệm đang trống — mở tủ thiết bị và đặt đĩa Petri (OL3D-EQP-PD-0001) lên bàn để bắt đầu thí nghiệm Natri + Nước.',
+        'warning',
+      );
+      return;
+    }
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    const missing: { assetId: string; label: string }[] = [];
+    if (!archs.has('petri-dish')) {
+      missing.push({ assetId: 'OL3D-EQP-PD-0001', label: 'đĩa Petri' });
+    }
+    if (!archs.has('glass-basin')) {
+      missing.push({ assetId: 'OL3D-EQP-GBS-0001', label: 'chậu thủy tinh' });
+    }
+    if (!archs.has('sodium-knife')) {
+      missing.push({ assetId: 'OL3D-EQP-KNF-0001', label: 'dao cắt natri' });
+    }
+    if (!archs.has('metal-tongs')) {
+      missing.push({ assetId: 'OL3D-EQP-TON-0001', label: 'kẹp gắp kim loại dài' });
+    }
+    if (!archs.has('electronic-balance')) {
+      missing.push({ assetId: 'OL3D-EQP-BAL-0001', label: 'cân điện tử' });
+    }
+    if (!archs.has('wash-bottle')) {
+      missing.push({ assetId: 'OL3D-EQP-WSB-0001', label: 'bình tia' });
+    }
+    if (!archs.has('phenolphthalein-bottle')) {
+      missing.push({ assetId: 'OL3D-EQP-PP-0001', label: 'lọ phenolphthalein' });
+    }
+    if (missing.length === 0) {
+      onNotifyRef.current('✅ Đã đủ dụng cụ cho thí nghiệm Natri + Nước trên bàn.', 'success');
+      return;
+    }
+    for (const m of missing) {
+      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId);
+    }
+    onNotifyRef.current(
+      `🧰 Đã đặt thêm ${missing.map((m) => m.label).join(', ')} lên bàn — giờ bật kính + găng rồi làm theo các bước.`,
+      'info',
+    );
+  };
+
+  /**
+   * Định tuyến sự kiện "thả natri vào nước" theo thí nghiệm đang mở (§2b):
+   * bình clo trên bàn (Na + Cl₂ đang mở) → nổ đỏ qua engine NaCl; đĩa
+   * Petri trên bàn (Na + H₂O đang mở) → thả qua engine NaH2O; chưa mở
+   * thí nghiệm nào → hiện thẻ gợi ý mở thí nghiệm (không nổ).
+   */
+  const handleSodiumDropInWater = () => {
+    const flask = findNaClFlask();
+    const dish = findNaH2ODish();
+    const active = flask ? 'na-cl' : dish ? 'na-h2o' : 'free';
+    const route = routeSodiumDrop(active);
+    if (route === 'explode') {
+      dispatchNaClAction({ type: 'drop-sodium-in-water' });
+    } else if (route === 'react') {
+      dispatchNaH2OAction({
+        type: 'drop-sodium',
+        target: 'basin',
+        lampLit: hasLitAlcoholLamp(),
+      });
+    } else {
+      setSodiumDropSuggestion(true);
+    }
+  };
+
+  /** Mở thí nghiệm Natri + Nước từ thẻ gợi ý: đặt đĩa Petri lên bàn. */
+  const openNaH2OExperimentFromSuggestion = () => {
+    setSodiumDropSuggestion(false);
+    ensureNaH2OTools();
+    onNotifyRef.current(
+      '⚗️ Đã mở thí nghiệm Natri + Nước — bật kính bảo hộ + găng tay rồi làm theo 8 bước trong panel đĩa Petri.',
+      'info',
+    );
+  };
+
+  // Đăng ký theo dõi kho cảnh báo Natri + Nước để panel NaH2OControls cập
+  // nhật khi cảnh báo đổi mức.
+  const [, setNaH2OStoreVersion] = useState(0);
+  useEffect(
+    () =>
+      subscribeNaH2ODanger(() => {
+        setNaH2OStoreVersion((v) => v + 1);
+      }),
+    [],
+  );
+
+  // ===========================================================================
   // BỘ GIẢI MẠCH ĐIỆN 1 CHIỀU (DC CIRCUIT SOLVER ENGINE) & DÂY ĐIỆN 3D BẮP CHUỐI
   // ===========================================================================
 
@@ -8369,6 +8672,21 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           equation: 'Cu + 2AgNO₃ → Cu(NO₃)₂ + 2Ag↓',
           nameVi: 'Đồng tác dụng với dung dịch bạc nitrat',
           progress: st.reactionProgress ?? 0,
+        };
+        if (!best || cand.progress < best.progress) best = cand;
+      }
+      // Phản ứng Natri + Nước (2Na + 2H₂O → 2NaOH + H₂↑): trạng thái sống
+      // trên đĩa Petri (trường naH2O*).
+      if (
+        st.naH2OReactionRunning &&
+        (st.naH2OReactionProgress ?? 0) < 0.999
+      ) {
+        const cand: ActiveReactionInfo = {
+          key: `${inst.instanceId}::na-h2o`,
+          vesselName,
+          equation: '2Na + 2H₂O → 2NaOH + H₂↑',
+          nameVi: 'Natri tác dụng với nước tạo sodium hydroxide và khí hydrogen',
+          progress: st.naH2OReactionProgress ?? 0,
         };
         if (!best || cand.progress < best.progress) best = cand;
       }
@@ -11173,6 +11491,35 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 applyFeClWireState(obj, inst);
               } else if (arch === 'wash-bottle') {
                 applyFeClWashBottleState(obj, inst);
+              } else if (arch === 'glass-basin') {
+                // Thí nghiệm Natri + Nước (chế độ A): chậu đọc trạng thái
+                // từ đĩa Petri (trạng thái sống trên đĩa).
+                const dish = findNaH2ODish();
+                if (dish) {
+                  const st = naH2OStateFromInstance(
+                    dish.instanceState,
+                    effectiveNaClHoodOn(),
+                    naClSodiumCapOpenSec(),
+                  );
+                  applyNaH2OBasinState(obj, st);
+                  if (stepNaH2OAnimation(obj, st, dt, nowChemSec)) {
+                    needsMoreFrames = true;
+                  }
+                }
+              } else if (arch === 'petri-dish') {
+                // Thí nghiệm Natri + Nước (chế độ B + cắt natri): trạng
+                // thái sống trên chính đĩa Petri này.
+                const st = naH2OStateFromInstance(
+                  inst.instanceState,
+                  effectiveNaClHoodOn(),
+                  naClSodiumCapOpenSec(),
+                );
+                applyNaH2ODishState(obj, st);
+                if (stepNaH2OAnimation(obj, st, dt, nowChemSec)) {
+                  needsMoreFrames = true;
+                }
+              } else if (arch === 'phenolphthalein-bottle') {
+                applyNaH2OPhenolphthaleinState(obj);
               } else if (arch === 'fume-hood') {
                 if (
                   stepFumeHoodAnimation(
@@ -11187,6 +11534,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
             refreshNaClDangerStore();
             refreshFeClDangerStore();
+            refreshNaH2ODangerStore();
           }
 
           // Smooth 60FPS kinematics for Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
@@ -21171,6 +21519,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 ? 'close-sodium-cap'
                 : 'open-sodium-cap',
             });
+          } else if (findNaH2ODish()) {
+            // Thí nghiệm Natri + Nước đang mở (đĩa Petri trên bàn): mở/đậy
+            // nắp lọ natri chạy qua máy trạng thái NaH2O để cảnh báo "lọ
+            // natri để mở lâu" bắt đầu tính từ lúc mở nắp.
+            dispatchNaH2OAction({
+              type: tappedInst.instanceState.naClSodiumCapOpen
+                ? 'close-sodium-cap'
+                : 'open-sodium-cap',
+            });
           } else {
             const nextOpen = !Boolean(tappedInst.instanceState.naClSodiumCapOpen);
             onUpdateInstanceStateRef.current?.(tappedInst.instanceId, {
@@ -24141,6 +24498,26 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           lệch khỏi banner Natri + Clo để hai banner không che nhau.
         */}
         <FeClDangerBanner />
+
+        {/*
+          Bảng cảnh báo 2 mức của thí nghiệm Natri + Nước (2Na + 2H₂O →
+          2NaOH + H₂↑): mount không điều kiện ở tầng viewport — hiện bất cứ
+          khi nào có nguy hiểm, không phụ thuộc panel nào đang mở. Đặt
+          lệch khỏi banner Natri + Clo và Sắt + Clo để các banner không
+          che nhau.
+        */}
+        <NaH2ODangerBanner />
+
+        {/*
+          Thẻ gợi ý chế độ tự do (§2b.4): thả natri vào nước khi chưa mở
+          thí nghiệm nào — KHÔNG nổ, chỉ gợi ý mở thí nghiệm Natri + Nước.
+        */}
+        {sodiumDropSuggestion && (
+          <SodiumDropSuggestionCard
+            onOpenExperiment={openNaH2OExperimentFromSuggestion}
+            onClose={() => setSodiumDropSuggestion(false)}
+          />
+        )}
 
         {/*
           Băng-rôn "Đang có phản ứng hóa học!" (đợt sửa 3, việc mới): mount
@@ -29824,6 +30201,46 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       );
                     })()}
 
+                  {/* Chế độ tự do — thả natri vào nước khi chưa mở thí
+                      nghiệm nào (§2b.4): KHÔNG nổ, chỉ hiện thẻ gợi ý mở
+                      thí nghiệm Natri + Nước. Chỉ hiện khi chưa có bình
+                      clo (Na + Cl₂) lẫn đĩa Petri (Na + H₂O) trên bàn. */}
+                  {activeAsset.geometry.proceduralArchetype ===
+                    'chemical-bottle-na-metal' &&
+                    (() => {
+                      const flaskInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype ===
+                            'chlorine-flask-erlenmeyer',
+                        ) ?? null;
+                      const dishInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'petri-dish',
+                        ) ?? null;
+                      if (flaskInstance || dishInstance) return null;
+                      return (
+                        <div className="rounded-lg border border-sky-400/40 bg-sky-950/30 px-3 py-2">
+                          <p className="text-xs leading-relaxed text-sky-100">
+                            💧 Muốn xem natri phản ứng với nước? Trong thí
+                            nghiệm Natri + Clo thì cho natri vào nước là mức
+                            đỏ (nổ) — nhưng có một thí nghiệm riêng, an toàn
+                            và có kiểm soát cho phản ứng này.
+                          </p>
+                          <button
+                            type="button"
+                            className="mt-2 w-full rounded-lg bg-sky-600 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-500"
+                            onClick={handleSodiumDropInWater}
+                          >
+                            Thả mẩu natri vào nước
+                          </button>
+                        </div>
+                      );
+                    })()}
+
                   {/* Thí nghiệm Dây sắt + Clo → Sắt(III) chloride
                       (2Fe + 3Cl₂ → 2FeCl₃): panel chuẩn bị + đốt nóng
                       trên dây sắt cuộn lò xo, panel phun nước trên bình
@@ -29881,6 +30298,83 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           }
                           onReset={() =>
                             dispatchFeClAction({ type: 'reset' })
+                          }
+                        />
+                      );
+                    })()}
+
+                  {/* Thí nghiệm Natri + Nước → Natri hydroxide + H₂
+                      (2Na + 2H₂O → 2NaOH + H₂↑): panel 8 bước, 2 chế độ
+                      trong cùng 1 panel (chậu nước / đĩa Petri +
+                      phenolphthalein). Trạng thái sống trên đĩa Petri. */}
+                  {(['glass-basin', 'petri-dish', 'phenolphthalein-bottle'] as const).includes(
+                    activeAsset.geometry.proceduralArchetype as
+                      | 'glass-basin'
+                      | 'petri-dish'
+                      | 'phenolphthalein-bottle',
+                  ) &&
+                    (() => {
+                      const arch = activeAsset.geometry.proceduralArchetype;
+                      const kind =
+                        arch === 'glass-basin'
+                          ? ('glass-basin' as const)
+                          : arch === 'petri-dish'
+                            ? ('petri-dish' as const)
+                            : ('phenolphthalein-bottle' as const);
+                      const archs = new Set(
+                        instances
+                          .filter((i) => i.visible)
+                          .map(
+                            (i) =>
+                              assetsMap.get(i.assetId)?.geometry
+                                .proceduralArchetype,
+                          ),
+                      );
+                      const dishInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'petri-dish',
+                        ) ?? null;
+                      const basinInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'glass-basin',
+                        ) ?? null;
+                      const sodiumInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'chemical-bottle-na-metal',
+                        ) ?? null;
+                      return (
+                        <NaH2OControls
+                          instance={activeInstance}
+                          kind={kind}
+                          toolTitle={activeAsset.name.vi}
+                          dishInstance={dishInstance}
+                          basinInstance={basinInstance}
+                          sodiumInstance={sodiumInstance}
+                          hoodOn={effectiveNaClHoodOn()}
+                          litLampOnBench={hasLitAlcoholLamp()}
+                          toolsReady={naH2OToolsReady()}
+                          balanceReady={archs.has('electronic-balance')}
+                          washBottleReady={archs.has('wash-bottle')}
+                          ppBottleReady={archs.has('phenolphthalein-bottle')}
+                          basinReady={archs.has('glass-basin')}
+                          dishReady={archs.has('petri-dish')}
+                          onAction={dispatchNaH2OAction}
+                          onToggleHood={toggleNaClDefaultHood}
+                          onEnsureTools={ensureNaH2OTools}
+                          onSpawnEquipment={(assetId) =>
+                            onNaClSpawnEquipmentRef.current?.(
+                              assetId,
+                              activeInstance.instanceId,
+                            )
+                          }
+                          onReset={() =>
+                            dispatchNaH2OAction({ type: 'reset' })
                           }
                         />
                       );

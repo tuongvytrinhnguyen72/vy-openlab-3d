@@ -411,9 +411,9 @@ function testIntegration(): void {
   console.log('D. Model 3D + catalog + animation Natri + Clo:');
 
   check(
-    'D1. Catalog có đúng 120 mục (107 thiết bị + 13 mẫu vật) sau khi thêm 8 món mới',
-    MOCK_EQUIPMENT_ASSETS.length === 120 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 107 &&
+    'D1. Catalog có đúng 123 mục (110 thiết bị + 13 mẫu vật) sau khi thêm 8 món mới + 3 món Na + H₂O',
+    MOCK_EQUIPMENT_ASSETS.length === 123 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 110 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );

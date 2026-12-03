@@ -92,6 +92,11 @@ import {
   buildWashBottleModel,
 } from './FeCl3D';
 import {
+  buildGlassBasinModel,
+  buildPetriDishModel,
+  buildPhenolphthaleinBottleModel,
+} from './NaH2O3D';
+import {
   buildOpticalBeamLampModel,
   syncOpticalBeamLampFromInstanceState,
 } from './OpticalBeamLamp3D';
@@ -4223,6 +4228,26 @@ export function buildProceduralEquipmentGroup(
     case 'wash-bottle': {
       addContactShadow(root, 0.035, 0.09);
       root.add(buildWashBottleModel());
+      break;
+    }
+
+    // Thí nghiệm Natri + Nước (2Na + 2H₂O → 2NaOH + H₂↑): chậu thủy tinh
+    // lớn, đĩa Petri (lớn + nhỏ), lọ phenolphthalein có ống nhỏ giọt.
+    case 'glass-basin': {
+      addContactShadow(root, 0.115, 0.115);
+      root.add(buildGlassBasinModel());
+      break;
+    }
+
+    case 'petri-dish': {
+      addContactShadow(root, 0.08, 0.08);
+      root.add(buildPetriDishModel());
+      break;
+    }
+
+    case 'phenolphthalein-bottle': {
+      addContactShadow(root, 0.02, 0.06);
+      root.add(buildPhenolphthaleinBottleModel());
       break;
     }
 

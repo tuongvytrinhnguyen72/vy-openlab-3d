@@ -92,6 +92,11 @@ import {
   feClStateFromInstance,
 } from './three-runtime/feCl/feClEngine';
 import {
+  naH2OInstancePatchFromState,
+  naH2OReduce,
+  naH2OStateFromInstance,
+} from './three-runtime/naH2O/naH2OEngine';
+import {
   ASSUMED_DEFAULTS as MOMENLUC_ASSUMED_DEFAULTS,
   DEFAULT_VISUAL_LAYERS as MOMENLUC_DEFAULT_VISUAL_LAYERS,
   createInitialMomentWeights,
@@ -3133,6 +3138,60 @@ export default function App() {
             return { ...inst, instanceState: { ...st, ...patch } };
           }
           feClCoolSecRef.current.delete(inst.instanceId);
+          return inst;
+        });
+        if (!changed) return prev;
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: nextInstances,
+        };
+      });
+      if (notifyMsg) notify(notifyMsg, 'success');
+    }, 125);
+    return () => window.clearInterval(timer);
+  }, [scene.instances, notify]);
+
+  // naH2OReduce (action 'tick'). Natri + nước: phản ứng chạy theo thời gian
+  // (6–18 s theo mức định tính của cỡ mẩu) rồi đếm thời gian nguội (10 s)
+  // mới được thu dung dịch. coolSec lưu thẳng vào instanceState (trường
+  // naH2OCoolSec) nên tick chỉ cần dựng state từ instanceState, không cần
+  // ref riêng như FeCl.
+  useEffect(() => {
+    const hasActiveNaH2O = scene.instances.some(
+      (inst) =>
+        inst.visible &&
+        (inst.instanceState.naH2OReactionRunning ||
+          (inst.instanceState.naH2OReactionDone &&
+            !inst.instanceState.naH2OFlaskCooled)),
+    );
+    if (!hasActiveNaH2O) return;
+    const timer = window.setInterval(() => {
+      let notifyMsg: string | null = null;
+      setScene((prev) => {
+        let changed = false;
+        const nextInstances = prev.instances.map((inst) => {
+          const st = inst.instanceState;
+          if (!inst.visible) return inst;
+          if (
+            st.naH2OReactionRunning ||
+            (st.naH2OReactionDone && !st.naH2OFlaskCooled)
+          ) {
+            const beforeDone = Boolean(st.naH2OReactionDone);
+            const beforeCooled = Boolean(st.naH2OFlaskCooled);
+            const state = naH2OStateFromInstance(st, false, 0);
+            const result = naH2OReduce(state, { type: 'tick', dtSec: 0.125 });
+            if (result.state.reactionDone && !beforeDone) {
+              notifyMsg =
+                '✅ Phản ứng 2Na + 2H₂O → 2NaOH + H₂↑ hoàn tất: natri tan hết, tạo dung dịch NaOH. Đợi dung dịch nguội hẳn rồi mới thu dung dịch.';
+            } else if (result.state.cooled && !beforeCooled) {
+              notifyMsg =
+                '❄️ Dung dịch đã nguội hẳn — có thể thu dung dịch NaOH vào bình chứa chất thải.';
+            }
+            changed = true;
+            const patch = naH2OInstancePatchFromState(result.state);
+            return { ...inst, instanceState: { ...st, ...patch } };
+          }
           return inst;
         });
         if (!changed) return prev;

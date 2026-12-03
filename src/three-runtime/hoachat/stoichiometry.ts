@@ -56,6 +56,7 @@ export const SOLUTION_MOLARITY_M: Record<string, number> = {
   br2: 0.21, // Nước bromine bão hòa thực tế ~0,21 M (nhãn lọ ghi "1 M" là SGK minh họa)
   naoh: 0.1, // Lọ dung dịch NaOH 0,1 M
   agno3: 0.1,
+  h2o: 55.56, // Nước tinh khiết 1000 g/L ÷ 18 g/mol (dùng cho R19 Na + H₂O)
 };
 
 /** Thể tích bình nón chứa khí Cl₂ (mL) — dùng chung R15/R16. */
@@ -105,6 +106,9 @@ export interface StoichReactionDef {
   /** Sản phẩm acid mạnh hòa tan (R13 HNO₃): H⁺ của nó tính thêm
    *  vào dung dịch sau phản ứng. */
   acidProduct?: { id: string; hEqPerMol: number };
+  /** Sản phẩm base mạnh hòa tan (R19 NaOH): OH⁻ của nó tính thêm
+   *  vào dung dịch sau phản ứng (đối xứng acidProduct). */
+  baseProduct?: { id: string; ohEqPerMol: number };
   /** pH khi chất thứ hai dư (R14: AgNO₃ dư → 5,5 do Ag⁺ thủy phân nhẹ;
    *  còn lại → phAtEquivalence = 4 do Cu²⁺). */
   phWhenSecondExcess?: number;
@@ -380,6 +384,27 @@ export const STOICH_REACTIONS: Record<string, StoichReactionDef> = {
     phMode: 'none-dry',
     phAtEquivalence: null,
     noteVi: 'Phản ứng khí khô — không thử được bằng quỳ tím; sau khi phun nước hòa tan → dung dịch FeCl₃ pH ≈ 2–3. Điểm vừa đủ 0,38 g Fe (tính bằng 24,79 L/mol).',
+  },
+  'na-h2o': {
+    id: 'na-h2o',
+    equation: '2Na + 2H₂O → 2NaOH + H₂↑',
+    nameVi: 'Natri tác dụng với nước tạo sodium hydroxide và khí hydrogen',
+    reactants: [
+      S('na', 'Na', 23, 2, 'solid'),
+      S('h2o', 'H₂O', 18, 2, 'solvent', {
+        inputLabel: 'Nước (chậu 500 mL / đĩa Petri ~20 mL)',
+      }),
+    ],
+    products: [
+      S('naoh', 'NaOH', 40, 2, 'aqueous'),
+      S('h2', 'H₂', 2, 1, 'gas'),
+    ],
+    kind: 'reaction',
+    phMode: 'from-excess',
+    phAtEquivalence: null,
+    baseProduct: { id: 'naoh', ohEqPerMol: 1 },
+    noteVi:
+      'pH tính từ nồng độ NaOH tạo thành (base mạnh, pH = 14 + log[OH⁻]) — không dùng phAtEquivalence cố định vì pH phụ thuộc lượng Na và thể tích nước. OH⁻ đến từ sản phẩm NaOH (qua baseProduct), KHÔNG phải từ chất dư. Nước nhập bằng mL, đổi ra mol bằng nồng độ nước tinh khiết 55,56 M (1000/18). Trong chậu 500 mL, nước LUÔN dư, Na LUÔN hết — điểm vừa đủ 0,39 mL nước / 0,5 g Na chỉ đạt được trên giấy lọc thấm nước (SGK).',
   },
 };
 
@@ -680,6 +705,12 @@ export function computePostReactionPh(
     const prod = solution.products[def.acidProduct.id];
     if (prod) hEq += prod.moles * def.acidProduct.hEqPerMol;
   }
+  // Sản phẩm base mạnh hòa tan (R19 NaOH): OH⁻ tính thêm (đối xứng
+  // acidProduct — NaOH là sản phẩm, không phải chất dư).
+  if (def.baseProduct) {
+    const prod = solution.products[def.baseProduct.id];
+    if (prod) ohEq += prod.moles * def.baseProduct.ohEqPerMol;
+  }
 
   // Bẫy OH⁻ bởi Cu²⁺ rồi Br₂ (giữ đúng thứ tự phPaperEngine.ts).
   const baseAfterCu = Math.max(0, ohEq - 2 * cuMol);
@@ -800,6 +831,10 @@ export function stoichToPhInput(
   if (def.acidProduct) {
     const prod = solution.products[def.acidProduct.id];
     if (prod) acidMmol += prod.moles * def.acidProduct.hEqPerMol * 1000;
+  }
+  if (def.baseProduct) {
+    const prod = solution.products[def.baseProduct.id];
+    if (prod) baseMmol += prod.moles * def.baseProduct.ohEqPerMol * 1000;
   }
   // Dung dịch chính (để ghi nhãn + suy pH khi chưa theo dõi số mol):
   // chất lỏng đầu tiên trong các chất đã cho vào (bỏ NaOH lỏng vì nó

@@ -10945,6 +10945,255 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "license": "CC BY-NC-SA 4.0",
       "redistributionAllowed": true
     }
+  },
+  {
+    "assetId": "OL3D-EQP-GBS-0001",
+    "slug": "chau-thuy-tinh-lon-500ml",
+    "name": {
+      "vi": "Chậu thủy tinh lớn (500 mL)",
+      "en": "Large Glass Basin (500 mL)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "glass",
+    "tags": ["chau-thuy-tinh", "glass-basin", "chau-nuoc", "hoa-chat", "natri-nuoc"],
+    "summary": "Chậu/bát thủy tinh borosilicate rộng, nông, đáy phẳng, Ø ~20–25 cm, chứa ~500 mL nước (mực nước ~3–4 cm), không vòi rót (đúng video 1). Dùng cho thí nghiệm Natri tác dụng với nước (2Na + 2H₂O → 2NaOH + H₂↑) — mẩu natri nổi, chạy trên mặt nước trong chậu. Dùng lại cho mọi thí nghiệm cần chậu nước (thu khí qua nước, làm nguội, ngâm rửa, bể nước đá sau này).",
+    "textbookRef": {
+      "bookTitle": "KHTN 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Bài 18: Tính chất chung của kim loại — Thí nghiệm 4: Natri tác dụng với nước",
+      "standardFunction": "Chứa nước để thả mẩu natri và quan sát phản ứng (nổi, chạy, nóng chảy, bắt lửa, khói trắng).",
+      "usageGuidelines": "Đặt vững trên mặt bàn, đổ nước máy 500 mL (mực nước ~3–4 cm). Đứng xa ra khi thả mẩu natri to; không cúi mặt sát chậu khi phản ứng đang chạy.",
+      "safetyNote": "Dung dịch sau phản ứng là NaOH nóng, ăn mòn — thu vào bình chứa chất thải, không đổ bừa ra bàn hay vào bồn rửa."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/glass-basin@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "glass-basin",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.23, "height": 0.09, "depth": 0.23 },
+      "dimensions": {
+        "height": { "value": 90, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 230, "unit": "mm", "status": "verified" },
+        "depth": { "value": 230, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 900,
+      "materialCount": 3,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Chậu thủy tinh borosilicate rộng, nông, đáy phẳng" },
+        { "nodeName": "basin_water", "role": "liquid_surface", "description": "Nước trong chậu (mực nước theo lượng đã đổ)" },
+        { "nodeName": "sodium_ball", "role": "body", "description": "Viên natri nóng chảy chạy trên mặt nước (hiện khi phản ứng)" },
+        { "nodeName": "flame", "role": "body", "description": "Ngọn lửa vàng cam của H₂ đang cháy (mẩu vừa/to)" },
+        { "nodeName": "smoke", "role": "body", "description": "Khói/hơi trắng bốc lên (mẩu to)" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Thủy tinh borosilicate", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Chậu thủy tinh PTN Ø 230 mm"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-PD-0001",
+    "slug": "dia-petri-thuy-tinh",
+    "name": {
+      "vi": "Đĩa Petri thủy tinh",
+      "en": "Glass Petri Dish"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "glass",
+    "tags": ["dia-petri", "petri-dish", "dia-thuy-tinh", "hoa-chat", "natri-nuoc"],
+    "summary": "Đĩa thủy tinh borosilicate nông, có nắp đậy lỏng (nắp hơi lớn hơn đáy), 2 cỡ trong một bộ: đĩa lớn Ø ~15 cm (đĩa phản ứng, chứa ~20 mL nước — video 2) và đĩa nhỏ Ø ~9 cm (đựng các mẩu natri khô trước khi thả + đặt khối natri để cắt — video 1). Dùng cho thí nghiệm Natri tác dụng với nước (chế độ B: đĩa Petri + phenolphthalein, chuẩn SGK). Dùng lại cho mọi thao tác đựng mẫu, đậy cốc/bình, nuôi cấy, làm bay hơi sau này.",
+    "textbookRef": {
+      "bookTitle": "KHTN 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Bài 18: Tính chất chung của kim loại — Thí nghiệm 4: Natri tác dụng với nước (phiên bản đĩa Petri + phenolphthalein)",
+      "standardFunction": "Đĩa lớn chứa ~20 mL nước + phenolphthalein để thả mẩu natri và xem vệt hồng lan theo mẩu đang chạy; đĩa nhỏ đựng mẩu natri khô và làm mặt cắt natri.",
+      "usageGuidelines": "Đĩa lớn: thêm ~20 mL nước bằng bình tia, nhỏ 2–3 giọt phenolphthalein rồi thả mẩu natri nhỏ (0,1–0,2 g). Đĩa nhỏ: đặt khối natri lên đĩa, nhấn giữ dao và kéo để cắt — vị trí cắt quyết định kích thước mẩu.",
+      "safetyNote": "Đĩa Petri nông, mở — không thả natri vào đĩa có nắp đậy kín. Dung dịch sau phản ứng là NaOH, thu vào bình chứa chất thải."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/petri-dish@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "petri-dish",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.15, "height": 0.025, "depth": 0.15 },
+      "dimensions": {
+        "height": { "value": 25, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 150, "unit": "mm", "status": "verified" },
+        "depth": { "value": 150, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 800,
+      "materialCount": 3,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Đĩa Petri thủy tinh lớn Ø 15 cm, có nắp đậy lỏng" },
+        { "nodeName": "dish_water", "role": "liquid_surface", "description": "Nước trong đĩa Petri (~20 mL)" },
+        { "nodeName": "small_dish", "role": "body", "description": "Đĩa Petri nhỏ Ø 9 cm đựng mẩu natri khô / khối natri để cắt" },
+        { "nodeName": "sodium_block", "role": "body", "description": "Khối natri trên đĩa nhỏ (mặt ngoài xỉn, mặt cắt mới trắng bạc)" },
+        { "nodeName": "sodium_ball", "role": "body", "description": "Viên natri nóng chảy chạy trên mặt nước trong đĩa (hiện khi phản ứng)" },
+        { "nodeName": "pink_trail", "role": "body", "description": "Vệt hồng phenolphthalein lan theo mẩu natri đang chạy" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Thủy tinh borosilicate", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Đĩa Petri PTN 150 mm / 90 mm"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-PP-0001",
+    "slug": "lo-phenolphthalein-30ml",
+    "name": {
+      "vi": "Lọ phenolphthalein 30 mL (có ống nhỏ giọt)",
+      "en": "Phenolphthalein Solution 30 mL (Dropper Bottle)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "plastic",
+    "tags": ["phenolphthalein", "chi-thi", "indicator", "hoa-chat", "natri-nuoc", "acid-base"],
+    "summary": "Lọ nhỏ giọt trong suốt 30 mL, nắp có ống nhỏ giọt/pipet cắm trong chai, nhãn \"Phenolphthalein 1% in isopropyl alcohol solution — pH indicator 8–10\", dải cam \"FLAMMABLE\" (dung dịch trong cồn, dễ cháy) — làm theo mẫu Home Science Tools \"Phenolphthalein Solution, 30 mL\" (Tran chốt 18:49 +07). Phenolphthalein là chất chỉ thị acid–base TỔNG QUÁT: vùng chuyển màu pH 8,2–10, chuyển hồng với MỌI base có pH > 8,2, không riêng NaOH — dùng lại cho mọi phép thử acid–base (chuẩn độ, trung hòa, thử dung dịch base bất kỳ).",
+    "textbookRef": {
+      "bookTitle": "KHTN 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Bài 18: Tính chất chung của kim loại — Thí nghiệm 4: Natri tác dụng với nước (dung dịch làm phenolphthalein chuyển hồng)",
+      "standardFunction": "Nhỏ 2–3 giọt vào nước trong đĩa Petri trước khi thả natri (nước vẫn không màu, pH < 8,2); sau phản ứng, vệt nước sau lưng mẩu natri chuyển hồng rồi cả đĩa chuyển hồng đậm — chứng tỏ tạo dung dịch kiềm NaOH.",
+      "usageGuidelines": "Nhỏ 2–3 giọt vào nước trung tính (không màu). Phenolphthalein chỉ cho biết dung dịch có tính base (pH > 8,2), KHÔNG cho biết đó là base nào; không dùng màu để suy ra pH chính xác.",
+      "safetyNote": "Dung dịch trong cồn isopropyl, dễ cháy (dải cam FLAMMABLE) — để xa nguồn lửa. Không nhỏ vào mắt."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/phenolphthalein-bottle@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "phenolphthalein-bottle",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.04, "height": 0.12, "depth": 0.04 },
+      "dimensions": {
+        "height": { "value": 120, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 40, "unit": "mm", "status": "verified" },
+        "depth": { "value": 40, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 700,
+      "materialCount": 4,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Lọ nhỏ giọt trong suốt 30 mL, nắp có ống nhỏ giọt" },
+        { "nodeName": "pp_liquid", "role": "liquid_surface", "description": "Dung dịch phenolphthalein 1% trong cồn (không màu)" },
+        { "nodeName": "dropper", "role": "connector", "description": "Ống nhỏ giọt/pipet cắm trong chai" },
+        { "nodeName": "label", "role": "body", "description": "Nhãn Phenolphthalein 1% + dải cam FLAMMABLE" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Nhựa trong + dung dịch phenolphthalein 1% trong cồn isopropyl", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Home Science Tools Phenolphthalein Solution, 30 mL"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
   }
 ];
 

@@ -213,7 +213,11 @@ export type ProceduralArchetype =
   | 'sodium-knife'
   // Thí nghiệm Dây sắt + Clo (2Fe + 3Cl₂ → 2FeCl₃).
   | 'iron-wire-coil'
-  | 'wash-bottle';
+  | 'wash-bottle'
+  // Thí nghiệm Natri + Nước (2Na + 2H₂O → 2NaOH + H₂↑).
+  | 'glass-basin'
+  | 'petri-dish'
+  | 'phenolphthalein-bottle';
 
 export interface QuantityValue {
   value: number;
@@ -730,6 +734,96 @@ export interface SceneInstance {
     feClFlammablesNear?: boolean;
     /** Dây sắt đang ở trong bình clo (ẩn dây trên bàn, hiện dây trong bình). */
     feClWireInFlask?: boolean;
+    // Thí nghiệm Natri + Nước (2Na + 2H₂O → 2NaOH + H₂↑) — trạng thái sống
+    // trên instance của ĐĨA PETRI (đĩa vừa đựng mẩu natri khô để cắt, vừa
+    // là đĩa phản ứng ở chế độ B). Xem naH2OEngine.ts.
+    naH2OStepIndex?: number;
+    /** Kính bảo hộ đã bật trong giao diện. */
+    naH2OGogglesOn?: boolean;
+    /** Găng tay đã bật trong giao diện. */
+    naH2OGlovesOn?: boolean;
+    /** Chế độ: 'basin' = chậu nước 500 mL; 'dish' = đĩa Petri ~20 mL + phenolphthalein. */
+    naH2OMode?: 'basin' | 'dish';
+    /** Nước trong chậu (mL) — 0 = chưa đổ, 500 = đã đổ. */
+    naH2OBasinWaterMl?: number;
+    /** Nước trong đĩa Petri lớn (mL) — 0 = chưa thêm, 20 = đã thêm. */
+    naH2ODishWaterMl?: number;
+    /** Số giọt phenolphthalein đã nhỏ vào đĩa Petri (chế độ B). */
+    naH2OPpDrops?: number;
+    /** Nắp lọ natri đang mở (đồng bộ với lọ natri qua naClSodiumCapOpen). */
+    naH2OSodiumCapOpen?: boolean;
+    /** Mốc giờ (giây) lúc mở nắp lọ natri. */
+    naH2OSodiumCapOpenAtSec?: number;
+    /** Khối natri đã lấy ra đặt lên đĩa Petri nhỏ để cắt. */
+    naH2OBlockOnDish?: boolean;
+    /** Chiều dài thỏi natri còn lại (mm) — giảm dần sau mỗi lần cắt. */
+    naH2OBlockRemainingMm?: number;
+    /** Đã cắt bỏ lớp oxit xỉn (mặt cắt mới trắng bạc) chưa. */
+    naH2OOxideRemoved?: boolean;
+    /** Các mẩu natri đã cắt, nằm trên đĩa Petri nhỏ. */
+    naH2OCutPieces?: import('../three-runtime/naH2O/naH2OEngine').NaH2OCutPiece[];
+    /** Tổng số mẩu đã cắt từ đầu thí nghiệm (đếm đơn điệu tăng — id mẩu piece-N không bị trùng sau khi mẩu đã thả bị xóa). */
+    naH2OPiecesCutTotal?: number;
+    /** Mẩu đang chọn để dùng (id trong naH2OCutPieces). */
+    naH2OSelectedPieceId?: string | null;
+    /** Mẩu đang chọn đã cân xong chưa. */
+    naH2OSodiumWeighed?: boolean;
+    /** Mẩu đang đặt trên đĩa cân (để hiện số trên màn hình LCD + 3D). */
+    naH2OSodiumOnBalance?: boolean;
+    /** Đã xác nhận thẻ cảnh báo toàn màn hình cho mẩu ≥ 2 g chưa. */
+    naH2OLargePieceConfirmed?: boolean;
+    /** Đã thả mẩu natri vào nước chưa. */
+    naH2OSodiumDropped?: boolean;
+    /** Khối lượng (g) của mẩu vừa thả — giữ lại sau khi mẩu tan hết. */
+    naH2ODroppedMassG?: number | null;
+    /** Mẩu đang phản ứng trong dụng cụ nào. */
+    naH2OSodiumInVessel?: 'basin' | 'dish' | null;
+    /** Phản ứng natri + nước đang chạy. */
+    naH2OReactionRunning?: boolean;
+    /** Tiến trình phản ứng (0..1). */
+    naH2OReactionProgress?: number;
+    /** Số giây tích lũy từ lúc bắt đầu phản ứng. */
+    naH2OReactionElapsedSec?: number;
+    /** Thời lượng phản ứng của lần chạy này (giây, theo mức định tính). */
+    naH2OReactionDurationSec?: number;
+    /** Phản ứng đã xong (natri tan hết). */
+    naH2OReactionDone?: boolean;
+    /** Số giây tích lũy từ lúc phản ứng xong (để tính đã nguội chưa). */
+    naH2OCoolSec?: number;
+    /** Dung dịch đã nguội hẳn sau phản ứng. */
+    naH2OFlaskCooled?: boolean;
+    /** Đã thử dung dịch sau phản ứng (phenolphthalein / quỳ tím / giấy pH). */
+    naH2OSolutionTested?: boolean;
+    /** Đã nhỏ phenolphthalein vào chậu sau phản ứng (chế độ A). */
+    naH2OPpAddedAfter?: boolean;
+    /** Đã thử bằng giấy quỳ tím sau phản ứng. */
+    naH2OLitmusTested?: boolean;
+    /** Đã thử bằng giấy pH sau phản ứng. */
+    naH2OPhTested?: boolean;
+    /** Đã thu dung dịch NaOH vào bình chứa chất thải. */
+    naH2OSolutionDisposed?: boolean;
+    /** Đã dọn dẹp xong — thí nghiệm hoàn thành. */
+    naH2OCleanedUp?: boolean;
+    /** Mô phỏng đang TẠM DỪNG vì tắt đồ bảo hộ giữa chừng. */
+    naH2OPaused?: boolean;
+    /** Đã thử cầm trực tiếp natri bằng con trỏ chuột (mức đỏ). */
+    naH2OGrabbedBare?: boolean;
+    /** Mẩu natri rơi ra ngoài chậu, lên mặt bàn (khóa thí nghiệm). */
+    naH2OSodiumFellOut?: boolean;
+    /** Đã thử thả natri vào dụng cụ đậy kín (mức đỏ). */
+    naH2ODroppedClosedAttempt?: boolean;
+    /** Đã thử bấm "Xem gần" khi mẩu to đang cháy (mức đỏ). */
+    naH2OZoomCloseAttempt?: boolean;
+    /** Đã thử thả natri khi đèn cồn đang cháy ngay cạnh chậu (mức đỏ). */
+    naH2OLampLitNearAttempt?: boolean;
+    /** Đã đổ dung dịch NaOH bừa bãi (mức đỏ). */
+    naH2ODisposedWrong?: boolean;
+    /** Lúc thả mẩu thì mẩu chưa thấm dầu (phản ứng chạy yếu/không đều). */
+    naH2OOilNotBlottedAtDrop?: boolean;
+    /** Đã thử dùng thỏi natri chưa cắt lớp oxit (mức vàng). */
+    naH2OOxideNotRemovedAttempt?: boolean;
+    /** Nhật ký sự kiện (học tập / xem lại sau). */
+    naH2OEventLog?: string[];
     // Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
     filterColor?: 'none' | 'red' | 'green' | 'blue' | 'yellow' | 'cyan' | 'magenta';
     filterPosition?: 'after-prism' | 'before-prism';

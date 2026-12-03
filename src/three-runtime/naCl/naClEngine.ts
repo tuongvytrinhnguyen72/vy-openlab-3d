@@ -199,7 +199,7 @@ export const NA_CL_DANGERS: Record<NaClDangerId, NaClDangerSpec> = {
     title: '⛔ NGUY HIỂM: Natri gặp nước sẽ NỔ!',
     message:
       'Natri + nước → NaOH + H₂↑, tỏa nhiệt rất mạnh, khí H₂ bắt cháy gây nổ và bắn dung dịch kiềm nóng. Tuyệt đối không cho natri vào nước.',
-    fix: 'Natri chỉ được cho vào bình khí clo khô. Bấm "Làm lại" để bắt đầu lại thí nghiệm với mẩu natri mới.',
+    fix: 'Natri chỉ được cho vào bình khí clo khô. Bấm "Làm lại" để bắt đầu lại thí nghiệm với mẩu natri mới. Muốn xem natri phản ứng với nước một cách an toàn, mở thí nghiệm Natri + Nước.',
   },
   'na-grab-bare-cursor': {
     id: 'na-grab-bare-cursor',

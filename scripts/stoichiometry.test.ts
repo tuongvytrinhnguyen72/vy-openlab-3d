@@ -829,12 +829,13 @@ function testLitmusAndPh(): void {
     `ph=${phOf(r13c, 22).toFixed(2)}`,
   );
 
-  // Q6 — engine nhất quán với các engine đã có + bảng phản ứng đủ 16.
+  // Q6 — engine nhất quán với các engine đã có + bảng phản ứng đủ 17
+  // (R1–R16 + R19 Na + H₂O).
   const r15a = sol('na-cl', [g('na', 0.5), ml('cl2', 250)]);
   check(
-    'Q6a. Engine có đủ 16 phản ứng R1–R16 (không thiếu, không thừa)',
-    Object.keys(STOICH_REACTIONS).length === 16 &&
-      ['zn-hcl', 'zn-h2so4', 'caco3-hcl', 'caco3-h2so4', 'zn-cuso4', 'zn-br2', 'zn-s-heated', 'naoh-water', 'naoh-cuso4', 'naoh-hcl', 'naoh-h2so4', 'naoh-br2', 'agno3-hcl', 'cu-agno3', 'na-cl', 'fe-cl'].every(
+    'Q6a. Engine có đủ 17 phản ứng R1–R16 + R19 (không thiếu, không thừa)',
+    Object.keys(STOICH_REACTIONS).length === 17 &&
+      ['zn-hcl', 'zn-h2so4', 'caco3-hcl', 'caco3-h2so4', 'zn-cuso4', 'zn-br2', 'zn-s-heated', 'naoh-water', 'naoh-cuso4', 'naoh-hcl', 'naoh-h2so4', 'naoh-br2', 'agno3-hcl', 'cu-agno3', 'na-cl', 'fe-cl', 'na-h2o'].every(
         (id) => STOICH_REACTIONS[id] !== undefined,
       ),
     `count=${Object.keys(STOICH_REACTIONS).length}`,
@@ -974,9 +975,9 @@ const LITMUS_CATALOG = [
 function testIntegration(): void {
   console.log('I. Tích hợp: catalog quỳ tím + model 3D + phAgMmol:');
   check(
-    'I1. Catalog có đúng 120 mục (107 thiết bị + 13 mẫu vật) sau khi thêm 4 món quỳ tím',
-    MOCK_EQUIPMENT_ASSETS.length === 120 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 107 &&
+    'I1. Catalog có đúng 123 mục (110 thiết bị + 13 mẫu vật) sau khi thêm 4 món quỳ tím + 3 món Na + H₂O',
+    MOCK_EQUIPMENT_ASSETS.length === 123 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 110 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );
