@@ -1258,65 +1258,77 @@ export const StudentEquipmentSidebar: React.FC<StudentEquipmentSidebarProps> = (
             <span>Xem ảnh thực tế (240×240)</span>
           </button>
 
-          {onOpenPhotoUpdaterForAsset && (
-            <button
-              type="button"
-              onClick={() => {
-                const target = contextMenu.asset;
-                setContextMenu(null);
-                onOpenPhotoUpdaterForAsset(target);
-              }}
-              className="w-full px-2.5 py-2 rounded-[8px] bg-amber-500/25 hover:bg-amber-500/40 border border-amber-300/75 text-left text-[13px] font-extrabold text-[#FDE047] flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              <Camera className="w-4 h-4 text-[#FDE047] shrink-0" />
-              <span>Cập nhật hình ảnh thật</span>
-            </button>
-          )}
+          {/* Nhóm Quản trị — gom 4 thao tác quản trị vào lưới 2×2 gọn (thay cho 4 hàng full-width xếp chồng như trước); mọi chức năng giữ nguyên, chỉ thu gọn cách hiển thị */}
+          <div className="pt-1">
+            <div className="px-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-300/80">
+              Quản trị
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              {onOpenPhotoUpdaterForAsset && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = contextMenu.asset;
+                    setContextMenu(null);
+                    onOpenPhotoUpdaterForAsset(target);
+                  }}
+                  className="px-1.5 py-1.5 rounded-[7px] bg-amber-500/25 hover:bg-amber-500/40 border border-amber-300/75 text-[11px] font-extrabold text-[#FDE047] flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                  title="Cập nhật hình ảnh thật"
+                >
+                  <Camera className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />
+                  <span>Cập nhật ảnh</span>
+                </button>
+              )}
 
-          {onInspectAssetDetail && (
-            <button
-              type="button"
-              onClick={() => {
-                const target = contextMenu.asset;
-                setContextMenu(null);
-                onInspectAssetDetail(target, true);
-              }}
-              className="w-full px-2.5 py-2 rounded-[8px] hover:bg-[#1E6BFF]/75 text-left text-[13px] font-extrabold text-white flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              <Wrench className="w-4 h-4 text-amber-300 shrink-0" />
-              <span>Sửa thông số & Cài đặt</span>
-            </button>
-          )}
+              {onInspectAssetDetail && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = contextMenu.asset;
+                    setContextMenu(null);
+                    onInspectAssetDetail(target, true);
+                  }}
+                  className="px-1.5 py-1.5 rounded-[7px] hover:bg-[#1E6BFF]/75 border border-white/20 text-[11px] font-extrabold text-white flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                  title="Sửa thông số & Cài đặt"
+                >
+                  <Wrench className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>Sửa thông số</span>
+                </button>
+              )}
 
-          {onOpenHtmlUpdaterForAsset && (
-            <button
-              type="button"
-              onClick={() => {
-                const target = contextMenu.asset;
-                setContextMenu(null);
-                onOpenHtmlUpdaterForAsset(target);
-              }}
-              className="w-full px-2.5 py-2 rounded-[8px] bg-emerald-950/65 hover:bg-emerald-900/75 border border-emerald-400/80 text-left text-[13px] font-extrabold text-[#6EE7B7] flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              <FileCode className="w-4 h-4 text-[#34D399] shrink-0" />
-              <span>Cập nhật .HTML</span>
-            </button>
-          )}
+              {onOpenHtmlUpdaterForAsset && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = contextMenu.asset;
+                    setContextMenu(null);
+                    onOpenHtmlUpdaterForAsset(target);
+                  }}
+                  className="px-1.5 py-1.5 rounded-[7px] bg-emerald-950/65 hover:bg-emerald-900/75 border border-emerald-400/80 text-[11px] font-extrabold text-[#6EE7B7] flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                  title="Cập nhật .HTML"
+                >
+                  <FileCode className="w-3.5 h-3.5 text-[#34D399] shrink-0" />
+                  <span>Cập nhật .HTML</span>
+                </button>
+              )}
 
-          {onInspectAssetDetail && (
-            <button
-              type="button"
-              onClick={() => {
-                const target = contextMenu.asset;
-                setContextMenu(null);
-                onInspectAssetDetail(target, false);
-              }}
-              className="w-full px-2.5 py-1.5 rounded-[8px] hover:bg-white/15 text-left text-[13px] font-extrabold text-white flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              <Info className="w-4 h-4 text-[#7DD3FC] shrink-0" />
-              <span>Hồ sơ chi tiết 5 nguồn</span>
-            </button>
-          )}
+              {onInspectAssetDetail && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = contextMenu.asset;
+                    setContextMenu(null);
+                    onInspectAssetDetail(target, false);
+                  }}
+                  className="px-1.5 py-1.5 rounded-[7px] hover:bg-white/15 border border-white/20 text-[11px] font-extrabold text-white flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                  title="Hồ sơ chi tiết 5 nguồn"
+                >
+                  <Info className="w-3.5 h-3.5 text-[#7DD3FC] shrink-0" />
+                  <span>Hồ sơ chi tiết</span>
+                </button>
+              )}
+            </div>
+          </div>
 
           <button
             type="button"

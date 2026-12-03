@@ -286,22 +286,19 @@ export const EquipmentPreviewPanel: React.FC<EquipmentPreviewPanelProps> = ({
             </span>
           </div>
         ) : (
-          /* Trạng thái "Chưa có ảnh thực tế" — chữ trắng đậm rõ trên nền tối của khung ảnh */
-          <div className="w-full h-full bg-[#0A1324] text-white p-4 flex flex-col items-center justify-center text-center gap-2">
-            <div className="w-12 h-12 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-slate-200">
-              <ImageOff className="w-6 h-6" />
+          /* Trạng thái "Chưa có ảnh thực tế" — gọn như khung ảnh của thiết bị cũ: chỉ 1 dòng + nút cập nhật nhỏ, không dòng giải thích dài */
+          <div className="w-full h-full bg-[#0A1324] text-white p-3 flex flex-col items-center justify-center text-center gap-1.5">
+            <div className="w-9 h-9 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-slate-200">
+              <ImageOff className="w-5 h-5" />
             </div>
-            <div className="text-[14px] font-extrabold text-white">
+            <div className="text-[13px] font-extrabold text-white">
               Chưa có ảnh thực tế
             </div>
-            <p className="text-[11.5px] font-semibold text-slate-200 leading-snug">
-              Thiết bị này đang ở chế độ mặc định. Nhấp chuột phải hoặc bấm nút bên dưới để cập nhật ảnh thực tế 240×240.
-            </p>
             {asset && onOpenPhotoUpdaterForAsset && (
               <button
                 type="button"
                 onClick={() => onOpenPhotoUpdaterForAsset(asset)}
-                className="mt-1 px-3.5 py-1.5 rounded-[8px] bg-[#1E6BFF] hover:bg-[#1552C7] border border-[#60A5FA] text-white text-[12px] font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
+                className="mt-0.5 px-3 py-1.5 rounded-[7px] bg-[#1E6BFF] hover:bg-[#1552C7] border border-[#60A5FA] text-white text-[11.5px] font-extrabold flex items-center gap-1 cursor-pointer shadow-sm"
               >
                 <Camera className="w-3.5 h-3.5" />
                 <span>+ Cập nhật ảnh thực tế</span>
@@ -453,19 +450,19 @@ export const EquipmentPreviewPanel: React.FC<EquipmentPreviewPanelProps> = ({
         </div>
       )}
 
-      {/* 5. Thanh thao tác nhanh: Đổi ảnh thật · Sửa thông số · Cập nhật HTML · Đặt lên bàn */}
+      {/* 5. Thanh thao tác nhanh: Đổi ảnh thật · Sửa thông số · Cập nhật HTML · Hồ sơ — gom 4 nút quản trị vào 1 hàng nút nhỏ, rồi nút Đặt lên bàn nổi bật bên dưới */}
       {asset && (
         <div
           className={`mt-2.5 pt-2 border-t space-y-1.5 ${
             isDarkMode ? 'border-white/20' : 'border-[#9BB8DC]'
           }`}
         >
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-4 gap-1">
             {onOpenPhotoUpdaterForAsset && (
               <button
                 type="button"
                 onClick={() => onOpenPhotoUpdaterForAsset(asset)}
-                className={`px-1.5 py-1.5 rounded-[8px] border-[1.5px] text-[11.5px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+                className={`px-1 py-1.5 rounded-[8px] border-[1.5px] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs whitespace-nowrap ${
                   isDarkMode
                     ? 'bg-amber-500/22 hover:bg-amber-500/40 border-amber-300/85 text-amber-100'
                     : 'bg-amber-100 hover:bg-amber-200 border-amber-600/80 text-[#5C2804]'
@@ -481,7 +478,7 @@ export const EquipmentPreviewPanel: React.FC<EquipmentPreviewPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onInspectAssetDetail(asset, true)}
-                className={`px-1.5 py-1.5 rounded-[8px] border-[1.5px] text-[11.5px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+                className={`px-1 py-1.5 rounded-[8px] border-[1.5px] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs whitespace-nowrap ${
                   isDarkMode
                     ? 'bg-sky-500/22 hover:bg-sky-500/40 border-sky-300/85 text-sky-100'
                     : 'bg-sky-100 hover:bg-sky-200 border-sky-600/80 text-[#073B5E]'
@@ -497,7 +494,7 @@ export const EquipmentPreviewPanel: React.FC<EquipmentPreviewPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenHtmlUpdaterForAsset(asset)}
-                className={`px-1.5 py-1.5 rounded-[8px] border-[1.5px] text-[11.5px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+                className={`px-1 py-1.5 rounded-[8px] border-[1.5px] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs whitespace-nowrap ${
                   isDarkMode
                     ? 'bg-teal-500/22 hover:bg-teal-500/40 border-teal-300/85 text-teal-100'
                     : 'bg-emerald-100 hover:bg-emerald-200 border-emerald-600/80 text-[#043F2E]'
@@ -506,6 +503,22 @@ export const EquipmentPreviewPanel: React.FC<EquipmentPreviewPanelProps> = ({
               >
                 <FileCode className="w-3.5 h-3.5 shrink-0" />
                 <span>.HTML</span>
+              </button>
+            )}
+
+            {onInspectAssetDetail && (
+              <button
+                type="button"
+                onClick={() => onInspectAssetDetail(asset, false)}
+                className={`px-1 py-1.5 rounded-[8px] border-[1.5px] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs whitespace-nowrap ${
+                  isDarkMode
+                    ? 'bg-violet-500/22 hover:bg-violet-500/40 border-violet-300/85 text-violet-100'
+                    : 'bg-violet-100 hover:bg-violet-200 border-violet-600/80 text-[#3B0764]'
+                }`}
+                title="Hồ sơ chi tiết & nguồn của thiết bị"
+              >
+                <Info className="w-3.5 h-3.5 shrink-0" />
+                <span>Hồ sơ</span>
               </button>
             )}
           </div>
