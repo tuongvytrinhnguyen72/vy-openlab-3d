@@ -1,0 +1,412 @@
+/**
+ * Test mạng nơ-ron thiết bị KHTN (sơ đồ liên kết thiết bị).
+ * Chạy bằng: npx tsx scripts/neuralNetwork.test.ts
+ * (File này cũng phải sạch khi `npm run lint`.)
+ *
+ * Gồm 4 tầng:
+ *  A. Kiểm toán phủ catalog: mọi mục trong MOCK_EQUIPMENT_ASSETS đều có
+ *     đúng 1 node (khớp theo assetId); không có node thừa (assetId không
+ *     còn trong catalog); không trùng id node / assetId; mọi node đủ field
+ *     bắt buộc và shortKeyword 6–14 ký tự.
+ *  B. Cạnh synapse: mọi cạnh source/target đều là node id thật; không trùng
+ *     id cạnh; loại cạnh thuộc 16 SynapseKind hiện có; không có cạnh tự nối.
+ *  C. Liên thông (yêu cầu của Tran 19:54 +07 — không nút nào trơ trọi):
+ *     mọi node mới thêm đều có ít nhất 1 cạnh tới/lui tới node khác
+ *     (trừ danh sách miễn trừ có lý do rõ ràng); dụng cụ trong mỗi cụm
+ *     bài mới đều thuộc cùng một thành phần liên thông qua các cạnh.
+ *  D. Cụm bài: 3 cụm mới tồn tại đúng số bước (Na+Cl₂ 8, Fe+Cl₂ 9,
+ *     Na+H₂O 8); mọi deviceIds / activeDeviceIds / activeSynapseIds
+ *     trong mọi cụm đều trỏ tới id thật; số bước đánh số liên tục từ 1.
+ */
+
+import { MOCK_EQUIPMENT_ASSETS } from '../src/data/mockCatalog';
+import {
+  EXPERIMENT_MACRO_CLUSTERS,
+  NEURAL_DEVICE_NODES,
+  NEURAL_SYNAPSE_EDGES,
+} from '../src/domain/neuralNetworkTopology';
+import type { SynapseKind } from '../src/domain/neuralNetworkTopology';
+
+let failures = 0;
+let checks = 0;
+
+function check(name: string, cond: boolean, detail?: string): void {
+  checks += 1;
+  if (cond) {
+    console.log(`  ✓ ${name}`);
+  } else {
+    failures += 1;
+    console.log(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`);
+  }
+}
+
+// --- Dữ liệu cố định của đợt bổ sung mạng nơ-ron (61 node mới) ---
+const NEW_NODE_IDS: string[] = [
+  // Hóa chất đợt gần đây (22)
+  'chemical-bottle-h2so4',
+  'chemical-bottle-naoh-solid',
+  'ph-paper-booklet',
+  'ph-paper-strip',
+  'litmus-paper-booklet-blue',
+  'litmus-paper-booklet-red',
+  'litmus-paper-strip-blue',
+  'litmus-paper-strip-red',
+  'chemical-bottle-na-metal',
+  'chlorine-flask-erlenmeyer',
+  'combustion-spoon',
+  'rubber-stopper-spoon',
+  'cork-stopper',
+  'sodium-knife',
+  'metal-tongs',
+  'fume-hood',
+  'iron-wire-coil',
+  'wash-bottle',
+  'glass-basin',
+  'petri-dish',
+  'phenolphthalein-bottle',
+  'dc-fuse-1a',
+  // Hóa chất gốc đợt 1 (8)
+  'chemical-bottle-zn',
+  'chemical-bottle-s',
+  'chemical-bottle-caco3',
+  'chemical-bottle-cuso4',
+  'chemical-bottle-br2',
+  'chemical-bottle-hcl',
+  'glass-dropper-pipette',
+  'chemical-lab-spoon',
+  // Từ phổ / nam châm + âm học / dao động kí (9)
+  'magnetic-spectrum-bar',
+  'bar-magnet-3d',
+  'acoustic-fork-rack',
+  'acoustic-resonance-box',
+  'acoustic-rubber-mallet',
+  'acoustic-microphone',
+  'acoustic-mic-stand',
+  'acoustic-oscilloscope',
+  'acoustic-bnc-cable',
+  // Cơ học / mẫu vật / cân Roberval / mômen lực (10)
+  'friction-wood-block',
+  'rolls-royce-phantom',
+  'roberval-balance',
+  'roberval-weight-box',
+  'roberval-eraser',
+  'roberval-chalk-box',
+  'roberval-wood-block',
+  'roberval-mystery-weight',
+  'moment-torque-stand',
+  'moment-hooked-weight-box',
+  // Cổng quang điện / đồng hồ / nguồn / quang học / dụng cụ cơ bản (12)
+  'digital-timer-mc964',
+  'photogate',
+  'photogate-flag-card',
+  'ac-power-strip-220v',
+  'optical-beam-lamp',
+  'test-tube-rack-6',
+  'wooden-test-tube-clamp',
+  'watch-glass-dish',
+  'glass-stirring-rod',
+  'evaporating-porcelain-dish',
+  'bohr-atomic-model',
+  'color-filter-dispersion',
+];
+
+// Node được miễn trừ khỏi yêu cầu "phải có ít nhất 1 cạnh" — kèm lý do.
+// bohr-atomic-model: mô hình trực quan 3D độc lập về cấu tạo nguyên tử,
+// không có tương tác vật lý / hóa học / thao tác nào với bất kỳ dụng cụ
+// nào khác (không rót, không cắm, không kẹp, không đun, không đo cùng).
+// Nối ép một cạnh "giải thích" sẽ là cạnh bịa, trái quy tắc của Tran.
+const EXEMPT_NODE_IDS: string[] = ['bohr-atomic-model'];
+
+const NEW_CLUSTERS: { id: string; steps: number }[] = [
+  { id: 'EXP-NA-CL2', steps: 8 },
+  { id: 'EXP-FE-CL2', steps: 9 },
+  { id: 'EXP-NA-H2O', steps: 8 },
+];
+
+const VALID_SYNAPSE_KINDS: SynapseKind[] = [
+  'mechanical_support',
+  'mechanical_clamp',
+  'mechanical_hook',
+  'mechanical_rail',
+  'optical_carrier',
+  'optical_alignment',
+  'optical_refraction',
+  'electrical_terminal',
+  'electrical_interlock',
+  'fluid_spout',
+  'fluid_receptacle',
+  'submersion',
+  'buoyancy_force',
+  'electromagnetic_induction',
+  'thermal_exchange',
+  'microscopy_dock',
+];
+
+const nodeIds = new Set(NEURAL_DEVICE_NODES.map((n) => n.id));
+const edgeIds = new Set(NEURAL_SYNAPSE_EDGES.map((e) => e.id));
+
+// Đồ thị vô hướng từ các cạnh, dùng cho kiểm tra liên thông.
+const adjacency = new Map<string, Set<string>>();
+for (const node of NEURAL_DEVICE_NODES) adjacency.set(node.id, new Set());
+for (const edge of NEURAL_SYNAPSE_EDGES) {
+  adjacency.get(edge.source)?.add(edge.target);
+  adjacency.get(edge.target)?.add(edge.source);
+}
+
+function connectedComponent(start: string): Set<string> {
+  const seen = new Set<string>([start]);
+  const queue = [start];
+  while (queue.length > 0) {
+    const cur = queue.pop() as string;
+    for (const next of adjacency.get(cur) ?? []) {
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return seen;
+}
+
+function testAudit(): void {
+  console.log('A. Kiểm toán phủ catalog');
+  check(
+    `A1. Tổng số node = 123 (62 cũ + 61 mới)`,
+    NEURAL_DEVICE_NODES.length === 123,
+    `got ${NEURAL_DEVICE_NODES.length}`,
+  );
+  check(
+    `A2. Catalog có ${MOCK_EQUIPMENT_ASSETS.length} mục`,
+    MOCK_EQUIPMENT_ASSETS.length === 123,
+    `got ${MOCK_EQUIPMENT_ASSETS.length}`,
+  );
+  const nodeByAsset = new Map(NEURAL_DEVICE_NODES.map((n) => [n.assetId, n]));
+  const missing = MOCK_EQUIPMENT_ASSETS.filter((a) => !nodeByAsset.has(a.assetId));
+  check(
+    'A3. Mọi mục catalog đều có node (khớp theo assetId)',
+    missing.length === 0,
+    missing.map((a) => a.assetId).join(', '),
+  );
+  const catalogAssetIds = new Set(MOCK_EQUIPMENT_ASSETS.map((a) => a.assetId));
+  const orphan = NEURAL_DEVICE_NODES.filter((n) => !catalogAssetIds.has(n.assetId));
+  check(
+    'A4. Không có node thừa (mọi assetId của node đều còn trong catalog)',
+    orphan.length === 0,
+    orphan.map((n) => `${n.id} (${n.assetId})`).join(', '),
+  );
+  check(
+    'A5. Không trùng id node',
+    nodeIds.size === NEURAL_DEVICE_NODES.length,
+    `unique=${nodeIds.size} total=${NEURAL_DEVICE_NODES.length}`,
+  );
+  const assetIds = NEURAL_DEVICE_NODES.map((n) => n.assetId);
+  check(
+    'A6. Không trùng assetId giữa các node',
+    new Set(assetIds).size === assetIds.length,
+  );
+  const incomplete = NEURAL_DEVICE_NODES.filter(
+    (n) =>
+      !n.nameVi ||
+      !n.nameStudent ||
+      !n.shortKeyword ||
+      !n.nameEn ||
+      !n.category ||
+      !n.subject ||
+      n.grades.length === 0 ||
+      !n.description ||
+      !n.studentTip ||
+      !n.sgkFormula ||
+      !n.glyphIcon,
+  );
+  check(
+    'A7. Mọi node đủ field bắt buộc (nameVi, category, subject, grades, description, studentTip, sgkFormula, glyphIcon...)',
+    incomplete.length === 0,
+    incomplete.map((n) => n.id).join(', '),
+  );
+  const badKeyword = NEURAL_DEVICE_NODES.filter(
+    (n) => n.shortKeyword.length < 6 || n.shortKeyword.length > 14,
+  );
+  check(
+    'A8. Mọi shortKeyword dài 6–14 ký tự',
+    badKeyword.length === 0,
+    badKeyword.map((n) => `${n.id}="${n.shortKeyword}"`).join(', '),
+  );
+  const missingNew = NEW_NODE_IDS.filter((id) => !nodeIds.has(id));
+  check(
+    `A9. Đủ 61 node mới trong danh sách bổ sung`,
+    missingNew.length === 0 && NEW_NODE_IDS.length === 61,
+    missingNew.join(', '),
+  );
+}
+
+function testEdges(): void {
+  console.log('B. Cạnh synapse');
+  check(
+    `B1. Tổng số cạnh = 159 (72 cũ + 87 mới)`,
+    NEURAL_SYNAPSE_EDGES.length === 159,
+    `got ${NEURAL_SYNAPSE_EDGES.length}`,
+  );
+  const badSource = NEURAL_SYNAPSE_EDGES.filter((e) => !nodeIds.has(e.source));
+  check(
+    'B2. Mọi cạnh có source là node id thật',
+    badSource.length === 0,
+    badSource.map((e) => `${e.id}→${e.source}`).join(', '),
+  );
+  const badTarget = NEURAL_SYNAPSE_EDGES.filter((e) => !nodeIds.has(e.target));
+  check(
+    'B3. Mọi cạnh có target là node id thật',
+    badTarget.length === 0,
+    badTarget.map((e) => `${e.id}→${e.target}`).join(', '),
+  );
+  check(
+    'B4. Không trùng id cạnh',
+    edgeIds.size === NEURAL_SYNAPSE_EDGES.length,
+    `unique=${edgeIds.size} total=${NEURAL_SYNAPSE_EDGES.length}`,
+  );
+  const badKind = NEURAL_SYNAPSE_EDGES.filter(
+    (e) => !VALID_SYNAPSE_KINDS.includes(e.type),
+  );
+  check(
+    'B5. Mọi cạnh dùng đúng 1 trong 16 SynapseKind hiện có (không bịa loại mới)',
+    badKind.length === 0,
+    badKind.map((e) => `${e.id}:${e.type}`).join(', '),
+  );
+  const selfLoop = NEURAL_SYNAPSE_EDGES.filter((e) => e.source === e.target);
+  check('B6. Không có cạnh tự nối (source = target)', selfLoop.length === 0);
+  const noRule = NEURAL_SYNAPSE_EDGES.filter(
+    (e) => !e.causalRule || !e.studentCausal || !e.experimentContext,
+  );
+  check(
+    'B7. Mọi cạnh có đủ causalRule / studentCausal / experimentContext',
+    noRule.length === 0,
+    noRule.map((e) => e.id).join(', '),
+  );
+}
+
+function testConnectivity(): void {
+  console.log('C. Liên thông — không nút nào trơ trọi (yêu cầu Tran 19:54 +07)');
+  check(
+    'C1. Danh sách miễn trừ chỉ gồm đúng 1 node (bohr-atomic-model)',
+    EXEMPT_NODE_IDS.length === 1 && EXEMPT_NODE_IDS[0] === 'bohr-atomic-model',
+    EXEMPT_NODE_IDS.join(', '),
+  );
+  const exemptSet = new Set(EXEMPT_NODE_IDS);
+  const isolated = NEW_NODE_IDS.filter(
+    (id) => !exemptSet.has(id) && (adjacency.get(id)?.size ?? 0) === 0,
+  );
+  check(
+    'C2. Mọi node mới (trừ miễn trừ) có ít nhất 1 cạnh tới/lui tới node khác',
+    isolated.length === 0,
+    `trơ trọi: ${isolated.join(', ')}`,
+  );
+  const isolatedOld = NEURAL_DEVICE_NODES.filter(
+    (n) => !NEW_NODE_IDS.includes(n.id) && (adjacency.get(n.id)?.size ?? 0) === 0,
+  );
+  check(
+    'C3. Không có node cũ nào trơ trọi (mạng cũ cũng không có nút lẻ)',
+    isolatedOld.length === 0,
+    isolatedOld.map((n) => n.id).join(', '),
+  );
+  for (const cluster of NEW_CLUSTERS) {
+    const found = EXPERIMENT_MACRO_CLUSTERS.find((c) => c.id === cluster.id);
+    if (!found) {
+      check(`C4. Cụm ${cluster.id} tồn tại`, false);
+      continue;
+    }
+    const component = connectedComponent(found.deviceIds[0]);
+    const outside = found.deviceIds.filter((id) => !component.has(id));
+    check(
+      `C4. Cụm ${cluster.id}: mọi dụng cụ thuộc cùng 1 thành phần liên thông`,
+      outside.length === 0,
+      `ngoài thành phần: ${outside.join(', ')}`,
+    );
+  }
+  const bohrEdges = (adjacency.get('bohr-atomic-model')?.size ?? 0);
+  check(
+    'C5. bohr-atomic-model được ghi nhận là ngoại lệ (0 cạnh) — không âm thầm trơ trọi',
+    bohrEdges === 0,
+    `edges=${bohrEdges}`,
+  );
+}
+
+function testClusters(): void {
+  console.log('D. Cụm bài');
+  check(
+    `D1. Tổng số cụm = 11 (8 cũ + 3 mới)`,
+    EXPERIMENT_MACRO_CLUSTERS.length === 11,
+    `got ${EXPERIMENT_MACRO_CLUSTERS.length}`,
+  );
+  const clusterIds = EXPERIMENT_MACRO_CLUSTERS.map((c) => c.id);
+  check(
+    'D2. Không trùng id cụm',
+    new Set(clusterIds).size === clusterIds.length,
+  );
+  for (const expected of NEW_CLUSTERS) {
+    const found = EXPERIMENT_MACRO_CLUSTERS.find((c) => c.id === expected.id);
+    check(
+      `D3. Cụm mới ${expected.id} tồn tại với đúng ${expected.steps} bước`,
+      found !== undefined && found.steps.length === expected.steps,
+      found ? `steps=${found.steps.length}` : 'không tìm thấy',
+    );
+    if (found) {
+      check(
+        `D4. Cụm ${expected.id} có subject Hóa học, grade KHTN 9`,
+        found.subject === 'Hóa học' && found.grade === 'KHTN 9' && found.gradeCode === 'grade9',
+        `${found.subject}/${found.grade}/${found.gradeCode}`,
+      );
+      const sequential = found.steps.every(
+        (s, i) => s.stepNumber === i + 1,
+      );
+      check(
+        `D5. Cụm ${expected.id} đánh số bước liên tục từ 1`,
+        sequential,
+      );
+    }
+  }
+  const badDevice = EXPERIMENT_MACRO_CLUSTERS.flatMap((c) =>
+    c.deviceIds.filter((id) => !nodeIds.has(id)).map((id) => `${c.id}:${id}`),
+  );
+  check(
+    'D6. Mọi deviceIds trong mọi cụm đều là node id thật',
+    badDevice.length === 0,
+    badDevice.join(', '),
+  );
+  const badStepDevice = EXPERIMENT_MACRO_CLUSTERS.flatMap((c) =>
+    c.steps.flatMap((s) =>
+      s.activeDeviceIds.filter((id) => !nodeIds.has(id)).map((id) => `${c.id} b${s.stepNumber}:${id}`),
+    ),
+  );
+  check(
+    'D7. Mọi activeDeviceIds trong mọi bước đều là node id thật',
+    badStepDevice.length === 0,
+    badStepDevice.join(', '),
+  );
+  const badStepEdge = EXPERIMENT_MACRO_CLUSTERS.flatMap((c) =>
+    c.steps.flatMap((s) =>
+      s.activeSynapseIds.filter((id) => !edgeIds.has(id)).map((id) => `${c.id} b${s.stepNumber}:${id}`),
+    ),
+  );
+  check(
+    'D8. Mọi activeSynapseIds trong mọi bước đều là id cạnh thật',
+    badStepEdge.length === 0,
+    badStepEdge.join(', '),
+  );
+  const emptyCluster = EXPERIMENT_MACRO_CLUSTERS.filter(
+    (c) => c.deviceIds.length === 0 || c.steps.length === 0 || !c.title || !c.coreEquation,
+  );
+  check(
+    'D9. Mọi cụm có title, coreEquation, ít nhất 1 dụng cụ và 1 bước',
+    emptyCluster.length === 0,
+    emptyCluster.map((c) => c.id).join(', '),
+  );
+}
+
+testAudit();
+testEdges();
+testConnectivity();
+testClusters();
+
+console.log(`\n${checks - failures}/${checks} checks passed, ${failures} failed.`);
+if (failures > 0) {
+  process.exit(1);
+}
