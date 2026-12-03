@@ -298,9 +298,18 @@ import {
   CIRCUIT_TERMINAL_DEFINITIONS,
   CircuitTerminalId,
   CircuitWireConnection,
+  DC_FILAMENT_BURN_TEMP_C,
+  DC_FUSE_BLOW_DELAY_S,
   DcCircuitSolverResult,
+  filamentGlowFromTemperatureC,
+  getDeviceTerminalsByArchetype,
   solveDcCircuitGraph,
+  stepMeterNeedle,
+  updateFilamentTemperatureC,
+  updateFuseOvercurrentSeconds,
 } from '../domain/dcCircuitSolverEngine';
+import { CIRCUIT_CHALLENGES, evaluateCircuitChallenge } from '../domain/circuitChallenges';
+import { CircuitDiagram2D } from '../components/viewport/CircuitDiagram2D';
 import { build3DBananaWireBetweenPoints } from './DcCircuitModels3D';
 import {
   BENCH_SURFACE_Y,
@@ -5373,6 +5382,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   // BỘ GIẢI MẠCH ĐIỆN 1 CHIỀU (DC CIRCUIT SOLVER ENGINE) & DÂY ĐIỆN 3D BẮP CHUỐI
   // ===========================================================================
   const circuitWiresGroupRef = useRef<THREE.Group | null>(null);
+  // Đợt 3.10 — Nhóm hiệu ứng tia lửa mạch điện (gắn vào scene ở effect setup).
+  const circuitFxGroupRef = useRef<THREE.Group | null>(null);
   const [circuitWires, setCircuitWires] = useState<CircuitWireConnection[]>([]);
   const circuitWiresRef = useRef<CircuitWireConnection[]>(circuitWires);
   circuitWiresRef.current = circuitWires;
@@ -5381,25 +5392,60 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const activeWireColorRef = useRef<number>(activeWireColorHex);
   activeWireColorRef.current = activeWireColorHex;
 
-  const [pendingTerminalPick, setPendingTerminalPick] = useState<{
+  // Đợt 3.10 — Dây đang được chọn (bấm vào thân dây để chọn rồi bấm Xóa/Tháo).
+  const [selectedCircuitWireId, setSelectedCircuitWireId] = useState<string | null>(null);
+  const selectedCircuitWireIdRef = useRef<string | null>(null);
+  selectedCircuitWireIdRef.current = selectedCircuitWireId;
+
+  // Đợt 3.10 — Chế độ mạch điện: Tự do (lắp tùy ý) / Thử thách (giao nhiệm
+  // vụ nhưng vẫn để học sinh tự lắp và tự sai).
+  const [circuitMode, setCircuitMode] = useState<'free' | 'challenge'>('free');
+  const [activeChallengeId, setActiveChallengeId] = useState<string | null>(null);
+  const [completedChallengeIds, setCompletedChallengeIds] = useState<string[]>([]);
+  // Đợt 3.10 — Mở/đóng sơ đồ mạch 2D ở cuối panel mạch điện.
+  const [isCircuitDiagramOpen, setIsCircuitDiagramOpen] = useState<boolean>(true);
+
+  // Đợt 3.10 — Cọc đang là ứng viên bắt dính khi kéo đầu giắc (vòng vàng).
+  const circuitSnapCandidateRef = useRef<{
     instanceId: string;
     terminalId: CircuitTerminalId;
   } | null>(null);
-  const pendingTerminalPickRef = useRef<{
-    instanceId: string;
-    terminalId: CircuitTerminalId;
-  } | null>(pendingTerminalPick);
-  pendingTerminalPickRef.current = pendingTerminalPick;
+  // Đợt 3.10 — Trạng thái động runtime (không qua React state để tránh
+  // re-render 20 lần/giây): góc/vận tốc kim, nhiệt độ dây tóc, thời gian quá
+  // dòng cầu chì, mức pin đã lưu bền lần cuối, tia lửa đang bay.
+  const circuitNeedleStateRef = useRef<Record<string, { angleRad: number; velocityRadPerSec: number }>>({});
+  const circuitFilamentTempRef = useRef<Record<string, number>>({});
+  const circuitFuseOverSecRef = useRef<Record<string, number>>({});
+  const circuitLastChargePersistRef = useRef<Record<string, number>>({});
+  const circuitSparksRef = useRef<
+    Array<{ points: THREE.Points; velocities: Float32Array; life: number; maxLife: number }>
+  >([]);
+  // Đợt 3.10 — Đầu giắc đang kéo (dùng ref thay vì biến `let` như các drag
+  // khác, vì rebuild3DBananaWiresInScene cần đọc được trong lúc kéo).
+  const activeCircuitPlugDragRef = useRef<{
+    wireId: string;
+    end: 'from' | 'to';
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    hasMoved: boolean;
+    currentPos: THREE.Vector3;
+    wasPlugged: { instanceId: string; terminalId: CircuitTerminalId } | null;
+    nearTerminal: { instanceId: string; terminalId: CircuitTerminalId } | null;
+  } | null>(null);
 
   const [circuitSolverResult, setCircuitSolverResult] =
     useState<DcCircuitSolverResult | null>(null);
+  const circuitSolverResultRef = useRef<DcCircuitSolverResult | null>(null);
   const [isEquipmentPickerOpen, setIsEquipmentPickerOpen] =
     useState<boolean>(false);
   const [equipmentPickerCategory, setEquipmentPickerCategory] = useState<
     'all' | 'dc-circuit' | 'mechanics' | 'optics-chem-bio'
   >('all');
 
-  // Dựng lại các sợi dây điện bắp chuối 3D nối giữa các cọc cắm thực tế trên bàn
+  // Đợt 3.10 — Dựng lại các sợi dây điện bắp chuối 3D. Mỗi dây là 1 vật thể
+  // độc lập có 2 đầu giắc; đầu chưa cắm (rời) nằm phẳng trên bàn. Khi đang
+  // kéo 1 đầu giắc, đầu đó đi theo con trỏ (ghi đè từ activeCircuitPlugDragRef).
   const rebuild3DBananaWiresInScene = useCallback(() => {
     const wireGrp = circuitWiresGroupRef.current;
     if (!wireGrp) return;
@@ -5409,16 +5455,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       OpenLabAssetLoader.disposeObject3D(ch);
     }
 
-    // Cập nhật vòng sáng vàng cho cọc đang chờ nối dây (pendingTerminalPick)
-    const activePick = pendingTerminalPickRef.current;
+    // Cập nhật vòng sáng vàng cho cọc đang là ứng viên bắt dính khi kéo giắc
+    const snapCandidate = circuitSnapCandidateRef.current;
     instanceObjectsRef.current.forEach((group, instId) => {
       group.traverse((node) => {
         if (node.name === 'terminal_highlight_ring') {
           const parentTermId = node.parent?.userData?.terminalId;
           node.visible = Boolean(
-            activePick &&
-              activePick.instanceId === instId &&
-              activePick.terminalId === parentTermId,
+            snapCandidate &&
+              snapCandidate.instanceId === instId &&
+              snapCandidate.terminalId === parentTermId,
           );
         }
       });
@@ -5426,101 +5472,79 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
     if (viewModeRef.current === 'single-asset') return;
 
+    const drag = activeCircuitPlugDragRef.current;
+    const solverResult = circuitSolverResultRef.current;
     const pFrom = new THREE.Vector3();
     const pTo = new THREE.Vector3();
 
     for (const w of circuitWiresRef.current) {
-      const fromObj = instanceObjectsRef.current.get(w.fromInstanceId);
-      const toObj = instanceObjectsRef.current.get(w.toInstanceId);
-      if (!fromObj || !toObj || !fromObj.visible || !toObj.visible) continue;
+      let fromPos: THREE.Vector3 | null = null;
+      let toPos: THREE.Vector3 | null = null;
+      let looseFrom = false;
+      let looseTo = false;
 
-      fromObj.updateMatrixWorld(true);
-      toObj.updateMatrixWorld(true);
+      if (w.fromInstanceId && w.fromTerminalId) {
+        const fromObj = instanceObjectsRef.current.get(w.fromInstanceId);
+        if (!fromObj || !fromObj.visible) continue;
+        fromObj.updateMatrixWorld(true);
+        const fromTermNode = fromObj.getObjectByName(`terminal_${w.fromTerminalId}`);
+        if (!fromTermNode) continue;
+        fromTermNode.getWorldPosition(pFrom);
+        fromPos = pFrom.clone();
+      } else {
+        looseFrom = true;
+        fromPos = w.looseFromPos
+          ? new THREE.Vector3(w.looseFromPos[0], w.looseFromPos[1], w.looseFromPos[2])
+          : new THREE.Vector3(0, 0, 0.3);
+      }
 
-      const fromTermNode = fromObj.getObjectByName(
-        `terminal_${w.fromTerminalId}`,
-      );
-      const toTermNode = toObj.getObjectByName(`terminal_${w.toTerminalId}`);
-      if (!fromTermNode || !toTermNode) continue;
+      if (w.toInstanceId && w.toTerminalId) {
+        const toObj = instanceObjectsRef.current.get(w.toInstanceId);
+        if (!toObj || !toObj.visible) continue;
+        toObj.updateMatrixWorld(true);
+        const toTermNode = toObj.getObjectByName(`terminal_${w.toTerminalId}`);
+        if (!toTermNode) continue;
+        toTermNode.getWorldPosition(pTo);
+        toPos = pTo.clone();
+      } else {
+        looseTo = true;
+        toPos = w.looseToPos
+          ? new THREE.Vector3(w.looseToPos[0], w.looseToPos[1], w.looseToPos[2])
+          : new THREE.Vector3(0.12, 0, 0.3);
+      }
 
-      fromTermNode.getWorldPosition(pFrom);
-      toTermNode.getWorldPosition(pTo);
+      if (!fromPos || !toPos) continue;
 
-      const wire3D = build3DBananaWireBetweenPoints(
-        w.id,
-        pFrom.clone(),
-        pTo.clone(),
-        w.colorHex,
-      );
+      // Đầu dây đang kéo đi theo con trỏ chuột / ngón tay
+      if (drag && drag.wireId === w.id) {
+        if (drag.end === 'from') {
+          fromPos = drag.currentPos.clone();
+          looseFrom = true;
+        } else {
+          toPos = drag.currentPos.clone();
+          looseTo = true;
+        }
+      }
+
+      const wire3D = build3DBananaWireBetweenPoints(w.id, fromPos, toPos, w.colorHex, 0.055, {
+        looseStart: looseFrom,
+        looseEnd: looseTo,
+        selected: selectedCircuitWireIdRef.current === w.id,
+        currentA: solverResult?.wireCurrentA?.[w.id] ?? 0,
+      });
       wireGrp.add(wire3D);
     }
   }, []);
 
-  // Xử lý khi người dùng Click vào 1 cọc cắm 3D (Terminal Socket) trên thiết bị
+  // Đợt 3.10 — Bấm vào 1 cọc cắm KHÔNG tự tạo dây nữa (học sinh phải kéo
+  // đầu giắc tới cọc). Chỉ hiện gợi ý cách cắm dây.
   const handleTerminalSocketPick = useCallback(
     (instanceId: string, terminalId: CircuitTerminalId) => {
       const termMeta = CIRCUIT_TERMINAL_DEFINITIONS[terminalId];
-      const currentPick = pendingTerminalPickRef.current;
-
-      if (!currentPick) {
-        setPendingTerminalPick({ instanceId, terminalId });
-        labSoundEngine.play('ui-toggle', 0.8);
-        onNotify(
-          `🔌 Đã chọn cọc [${terminalId}] (${termMeta?.labelVi || terminalId}) — Hãy click vào cọc cắm thứ 2 để nối dây điện!`,
-          'info',
-        );
-        return;
-      }
-
-      // Nếu click lại đúng cọc vừa chọn -> hủy chọn
-      if (
-        currentPick.instanceId === instanceId &&
-        currentPick.terminalId === terminalId
-      ) {
-        setPendingTerminalPick(null);
-        labSoundEngine.play('ui-toggle', 0.65);
-        return;
-      }
-
-      // Kiểm tra xem 2 cọc này đã có dây nối chưa -> Nếu đã có thì rút dây đó ra
-      const existingWire = circuitWiresRef.current.find(
-        (w) =>
-          (w.fromInstanceId === currentPick.instanceId &&
-            w.fromTerminalId === currentPick.terminalId &&
-            w.toInstanceId === instanceId &&
-            w.toTerminalId === terminalId) ||
-          (w.fromInstanceId === instanceId &&
-            w.fromTerminalId === terminalId &&
-            w.toInstanceId === currentPick.instanceId &&
-            w.toTerminalId === currentPick.terminalId),
-      );
-
-      if (existingWire) {
-        setCircuitWires((prev) => prev.filter((w) => w.id !== existingWire.id));
-        setPendingTerminalPick(null);
-        labSoundEngine.play('ui-toggle', 0.85);
-        onNotify(
-          `✂️ Đã rút dây điện nối giữa [${currentPick.terminalId}] và [${terminalId}].`,
-          'info',
-        );
-        return;
-      }
-
-      // Tạo dây điện bắp chuối 3D mới nối giữa 2 cọc
-      const newWire: CircuitWireConnection = {
-        id: `wire-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-        fromInstanceId: currentPick.instanceId,
-        fromTerminalId: currentPick.terminalId,
-        toInstanceId: instanceId,
-        toTerminalId: terminalId,
-        colorHex: activeWireColorRef.current,
-      };
-      setCircuitWires((prev) => [...prev, newWire]);
-      setPendingTerminalPick(null);
-      labSoundEngine.play('dock-hover-snap', 0.9);
+      labSoundEngine.play('ui-toggle', 0.6);
       onNotify(
-        `⚡ Đã cắm dây nối [${currentPick.terminalId}] ↔ [${terminalId}]!`,
-        'success',
+        `🔌 Cọc [${terminalId}] (${termMeta?.labelVi || terminalId}) — Hãy kéo một đầu dây tới gần cọc rồi thả để cắm (đầu dây sẽ tự hút vào cọc). Chưa có dây rời thì bấm "➕ Thêm dây mới".`,
+        'info',
       );
     },
     [onNotify],
@@ -5533,12 +5557,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
   // Tự động chạy Bộ Giải Mạch Điện (Nodal Analysis + Graph Traversal) mỗi khi dây nối hoặc trạng thái thiết bị thay đổi
   useEffect(() => {
-    // Lọc bỏ các dây nối vào thiết bị đã bị xóa hoặc cất khỏi bàn
+    // Lọc bỏ các dây nối vào thiết bị đã bị xóa hoặc cất khỏi bàn.
+    // Đợt 3.10 — Dây có đầu rời (chưa cắm) vẫn giữ lại trên bàn.
     const activeIds = new Set(
       instances.filter((i) => i.visible).map((i) => i.instanceId),
     );
     const validWires = circuitWires.filter(
-      (w) => activeIds.has(w.fromInstanceId) && activeIds.has(w.toInstanceId),
+      (w) =>
+        (!w.fromInstanceId || activeIds.has(w.fromInstanceId)) &&
+        (!w.toInstanceId || activeIds.has(w.toInstanceId)),
     );
     if (validWires.length !== circuitWires.length) {
       setCircuitWires(validWires);
@@ -5554,12 +5581,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         arch === 'dc-light-bulb-126' ||
         arch === 'dc-rheostat-20' ||
         arch === 'dc-ammeter' ||
-        arch === 'dc-voltmeter'
+        arch === 'dc-voltmeter' ||
+        arch === 'dc-fuse-1a'
       );
     });
 
     if (!hasCircuitDevice) {
       setCircuitSolverResult(null);
+      circuitSolverResultRef.current = null;
       rebuild3DBananaWiresInScene();
       requestRenderRef.current();
       return;
@@ -5571,6 +5600,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       (inst) => assetsMap.get(inst.assetId)?.geometry.proceduralArchetype,
     );
     setCircuitSolverResult(result);
+    circuitSolverResultRef.current = result;
 
     // Đồng bộ tức thời thông số kim Ampe kế, kim Vôn kế, độ sáng bóng đèn 126 lên mô hình 3D
     Object.entries(result.deviceStates).forEach(([instId, patch]) => {
@@ -5591,13 +5621,185 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     instances,
     assetsMap,
     circuitWires,
-    pendingTerminalPick,
     rebuild3DBananaWiresInScene,
   ]);
 
+  // Đợt 3.10 — Động lực học mạch điện chạy 20 lần/giây (không qua React
+  // state để tránh re-render liên tục): nhiệt độ dây tóc (đèn sáng dần rồi
+  // cháy), quán tính kim đồng hồ (dao động nhẹ rồi ổn định), pin yếu dần
+  // theo dòng phóng, cầu chì đứt khi quá dòng, tia lửa bay.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const dt = 0.05;
+      const result = circuitSolverResultRef.current;
+      let needsRender = false;
+
+      // --- Tia lửa điện đang bay ---
+      if (circuitSparksRef.current.length > 0) {
+        const fxGroup = circuitFxGroupRef.current;
+        circuitSparksRef.current = circuitSparksRef.current.filter((spark) => {
+          spark.life += dt;
+          const posAttr = spark.points.geometry.getAttribute(
+            'position',
+          ) as THREE.BufferAttribute;
+          const arr = posAttr.array as Float32Array;
+          for (let i = 0; i < spark.velocities.length / 3; i++) {
+            spark.velocities[i * 3 + 1] -= 2.5 * dt;
+            arr[i * 3] += spark.velocities[i * 3] * dt;
+            arr[i * 3 + 1] += spark.velocities[i * 3 + 1] * dt;
+            arr[i * 3 + 2] += spark.velocities[i * 3 + 2] * dt;
+            if (arr[i * 3 + 1] < 0.002) arr[i * 3 + 1] = 0.002;
+          }
+          posAttr.needsUpdate = true;
+          const mat = spark.points.material as THREE.PointsMaterial;
+          mat.opacity = Math.max(0, 1 - spark.life / spark.maxLife);
+          if (spark.life >= spark.maxLife) {
+            fxGroup?.remove(spark.points);
+            spark.points.geometry.dispose();
+            (spark.points.material as THREE.Material).dispose();
+            return false;
+          }
+          return true;
+        });
+        needsRender = true;
+      }
+
+      if (!result) return;
+
+      for (const inst of instancesRef.current) {
+        if (!inst.visible) continue;
+        const asset = assetsMapRef.current.get(inst.assetId);
+        const arch = asset?.geometry.proceduralArchetype;
+        const obj = instanceObjectsRef.current.get(inst.instanceId);
+        if (!obj || !asset || !arch) continue;
+        const st = result.deviceStates[inst.instanceId];
+
+        if (arch === 'dc-light-bulb-126' && st) {
+          if (inst.instanceState.bulbBurned) continue;
+          const prevTemp = circuitFilamentTempRef.current[inst.instanceId] ?? 25;
+          const nextTemp = updateFilamentTemperatureC(prevTemp, st.bulbPowerW ?? 0, dt);
+          circuitFilamentTempRef.current[inst.instanceId] = nextTemp;
+          const glow = filamentGlowFromTemperatureC(nextTemp);
+          if (Math.abs((inst.instanceState.bulbGlowW ?? -1) - glow) > 0.005) {
+            inst.instanceState.bulbGlowW = glow;
+            inst.instanceState.bulbTempC = nextTemp;
+            applyInstanceStateToObject3D(obj, inst, asset);
+            needsRender = true;
+          }
+          if (nextTemp >= DC_FILAMENT_BURN_TEMP_C) {
+            onUpdateInstanceStateRef.current?.(inst.instanceId, {
+              bulbBurned: true,
+              bulbGlowW: 0,
+            });
+            labSoundEngine.play('glass-clink', 0.9);
+            onNotifyRef.current(
+              '💥 Bóng đèn đã CHÁY! Dây tóc nóng trắng rồi đứt vì công suất vượt quá định mức. Bấm "💡 Thay bóng đèn mới" để tiếp tục.',
+              'warning',
+            );
+          }
+        } else if (arch === 'dc-ammeter' && st) {
+          const target = st.ammeterNeedleAngleRad ?? 0.7;
+          const cur = circuitNeedleStateRef.current[inst.instanceId] ?? {
+            angleRad: target,
+            velocityRadPerSec: 0,
+          };
+          const stepped = stepMeterNeedle(cur.angleRad, cur.velocityRadPerSec, target, dt);
+          circuitNeedleStateRef.current[inst.instanceId] = stepped;
+          if (
+            Math.abs(
+              (inst.instanceState.ammeterNeedleAngleDisplayRad ?? target) - stepped.angleRad,
+            ) > 0.0005
+          ) {
+            inst.instanceState.ammeterNeedleAngleDisplayRad = stepped.angleRad;
+            applyInstanceStateToObject3D(obj, inst, asset);
+            needsRender = true;
+          }
+        } else if (arch === 'dc-voltmeter' && st) {
+          const target = st.voltmeterNeedleAngleRad ?? 0.7;
+          const cur = circuitNeedleStateRef.current[inst.instanceId] ?? {
+            angleRad: target,
+            velocityRadPerSec: 0,
+          };
+          const stepped = stepMeterNeedle(cur.angleRad, cur.velocityRadPerSec, target, dt);
+          circuitNeedleStateRef.current[inst.instanceId] = stepped;
+          if (
+            Math.abs(
+              (inst.instanceState.voltmeterNeedleAngleDisplayRad ?? target) - stepped.angleRad,
+            ) > 0.0005
+          ) {
+            inst.instanceState.voltmeterNeedleAngleDisplayRad = stepped.angleRad;
+            applyInstanceStateToObject3D(obj, inst, asset);
+            needsRender = true;
+          }
+        } else if (arch === 'dc-fuse-1a' && st) {
+          if (inst.instanceState.fuseBlown) continue;
+          const iFuse = st.fuseCurrentA ?? 0;
+          const prev = circuitFuseOverSecRef.current[inst.instanceId] ?? 0;
+          const next = updateFuseOvercurrentSeconds(prev, iFuse, dt);
+          circuitFuseOverSecRef.current[inst.instanceId] = next;
+          if (next >= DC_FUSE_BLOW_DELAY_S) {
+            onUpdateInstanceStateRef.current?.(inst.instanceId, { fuseBlown: true });
+            labSoundEngine.play('glass-clink', 0.9);
+            onNotifyRef.current(
+              '💥 Cầu chì đã ĐỨT! Dòng điện vượt quá 1 A. Mạch đã ngắt — bấm "🛡️ Thay cầu chì mới" rồi kiểm tra lại sơ đồ trước khi đóng công tắc.',
+              'warning',
+            );
+          }
+        } else if (arch === 'dc-battery-holder') {
+          // Pin yếu dần theo dòng phóng (dung lượng 0,25 Ah cho 1 khay 2 pin).
+          const iTotal = result.totalCurrentA;
+          if (iTotal > 0.01) {
+            const prevCharge =
+              typeof inst.instanceState.batteryCharge === 'number'
+                ? inst.instanceState.batteryCharge
+                : 1;
+            const nextCharge = Math.max(0, prevCharge - (iTotal * dt) / (0.25 * 3600));
+            const lastPersist = circuitLastChargePersistRef.current[inst.instanceId] ?? 1;
+            if (lastPersist - nextCharge >= 0.01 || nextCharge === 0) {
+              circuitLastChargePersistRef.current[inst.instanceId] = nextCharge;
+              onUpdateInstanceStateRef.current?.(inst.instanceId, {
+                batteryCharge: nextCharge,
+              });
+              if (nextCharge === 0) {
+                onNotifyRef.current(
+                  '🔋 Pin đã hết điện! Bấm "🔋 Thay pin mới" để lắp pin mới vào khay.',
+                  'warning',
+                );
+              }
+            }
+          }
+        }
+      }
+
+      if (needsRender) requestRenderRef.current();
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Đợt 3.10 — Đánh dấu nhiệm vụ Thử thách đã hoàn thành khi mạch học sinh
+  // lắp thỏa điều kiện (đánh giá lại mỗi khi kết quả bộ giải thay đổi).
+  useEffect(() => {
+    if (!activeChallengeId || !circuitSolverResult) return;
+    const bulbStates = Object.values(circuitSolverResult.deviceStates)
+      .filter((s) => s.archetype === 'dc-light-bulb-126')
+      .map((s) => ({
+        instanceId: s.instanceId,
+        currentA: s.bulbCurrentA ?? 0,
+        powerW: s.bulbPowerW ?? 0,
+        voltageV: s.bulbVoltageV ?? 0,
+      }));
+    const ev = evaluateCircuitChallenge(activeChallengeId, circuitSolverResult, bulbStates);
+    if (ev.completed) {
+      setCompletedChallengeIds((prev) =>
+        prev.includes(activeChallengeId) ? prev : [...prev, activeChallengeId],
+      );
+    }
+  }, [circuitSolverResult, activeChallengeId]);
+
   // Đặt trọn bộ dụng cụ mạch điện 1 chiều ra bàn thí nghiệm 3D
-  const handleSpawnDcCircuitKit = useCallback(
-    (autoWirePreset?: 'correct' | 'unwired') => {
+  // Đợt 3.10 — KHÔNG tự nối dây sẵn nữa: học sinh tự kéo từng đầu dây cắm
+  // vào từng cọc (kể cả cầu chì 1A mới thêm vào bộ kit).
+  const handleSpawnDcCircuitKit = useCallback(() => {
       const kitLayout: Array<{
         assetId: string;
         arch: string;
@@ -5634,6 +5836,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           pos: [-0.28, 0, 0.18],
         },
         {
+          assetId: 'OL3D-EQP-DC-FUSE-0001',
+          arch: 'dc-fuse-1a',
+          pos: [0.44, 0, -0.16],
+        },
+        {
           assetId: 'OL3D-EQP-DC-BAT-0001',
           arch: 'dc-con-o-battery',
           pos: [-0.66, 0, 0.16],
@@ -5653,19 +5860,306 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       });
 
       labSoundEngine.play('wood-place', 0.9);
-      if (autoWirePreset === 'correct') {
-        window.setTimeout(() => {
-          handleApplyCircuitPresetInternal('case6-correct');
-        }, 120);
-      } else {
-        onNotify(
-          '⚡ Đã đặt Bộ Dụng Cụ Mạch Điện Một Chiều 3D ra bàn! Hãy click vào từng cọc cắm để nối dây hoặc bấm "🔌 Lắp Chuẩn 3.0V".',
-          'success',
-        );
-      }
+      onNotify(
+        '⚡ Đã đặt Bộ Dụng Cụ Mạch Điện Một Chiều 3D ra bàn (kèm Cầu chì 1A)! Bấm "➕ Thêm dây mới" rồi kéo từng đầu dây cắm vào từng cọc (+/−) để tự lắp mạch.',
+        'success',
+      );
     },
     [onDropAssetIntoScene, onNotify],
   );
+
+  // ===========================================================================
+  // Đợt 3.10 — Thao tác dây nối & thiết bị mạch điện (không tự nối sẵn)
+  // ===========================================================================
+  const makeCircuitWireId = () =>
+    `wire-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+
+  const handleAddCircuitWire = useCallback(() => {
+    const count = circuitWiresRef.current.length;
+    const baseX = -0.3 + (count % 4) * 0.18;
+    const baseZ = 0.32 + Math.floor(count / 4) * 0.08;
+    const newWire: CircuitWireConnection = {
+      id: makeCircuitWireId(),
+      fromInstanceId: null,
+      fromTerminalId: null,
+      toInstanceId: null,
+      toTerminalId: null,
+      looseFromPos: [baseX, 0, baseZ],
+      looseToPos: [baseX + 0.12, 0, baseZ + 0.02],
+      colorHex: activeWireColorRef.current,
+    };
+    setCircuitWires((prev) => [...prev, newWire]);
+    setSelectedCircuitWireId(newWire.id);
+    labSoundEngine.play('ui-toggle', 0.8);
+    onNotify(
+      '➕ Đã thêm 1 sợi dây mới (2 đầu đang rời trên bàn). Kéo từng đầu dây tới cọc cần cắm — đầu dây sẽ tự hút vào cọc khi ở gần.',
+      'info',
+    );
+  }, [onNotify]);
+
+  const handleDeleteSelectedCircuitWire = useCallback(() => {
+    const id = selectedCircuitWireIdRef.current;
+    if (!id) {
+      onNotify('Hãy bấm chọn 1 sợi dây trên bàn trước (bấm vào thân dây).', 'info');
+      return;
+    }
+    setCircuitWires((prev) => prev.filter((w) => w.id !== id));
+    setSelectedCircuitWireId(null);
+    labSoundEngine.play('ui-toggle', 0.7);
+    onNotify('✂️ Đã xóa sợi dây đang chọn.', 'info');
+  }, [onNotify]);
+
+  const handleUnplugSelectedCircuitWire = useCallback(() => {
+    const id = selectedCircuitWireIdRef.current;
+    const wire = circuitWiresRef.current.find((w) => w.id === id);
+    if (!wire) {
+      onNotify('Hãy bấm chọn 1 sợi dây trên bàn trước (bấm vào thân dây).', 'info');
+      return;
+    }
+    const loosePosFor = (
+      instId: string | null,
+      termId: CircuitTerminalId | null,
+      fallback: [number, number, number],
+    ): [number, number, number] => {
+      if (!instId || !termId) return fallback;
+      const obj = instanceObjectsRef.current.get(instId);
+      const node = obj?.getObjectByName(`terminal_${termId}`);
+      if (!node) return fallback;
+      const wp = new THREE.Vector3();
+      node.getWorldPosition(wp);
+      return [wp.x, 0, wp.z + 0.09];
+    };
+    const fromFallback = wire.looseFromPos ?? [-0.2, 0, 0.32];
+    const toFallback = wire.looseToPos ?? [-0.08, 0, 0.32];
+    setCircuitWires((prev) =>
+      prev.map((w) =>
+        w.id === id
+          ? {
+              ...w,
+              fromInstanceId: null,
+              fromTerminalId: null,
+              toInstanceId: null,
+              toTerminalId: null,
+              looseFromPos: loosePosFor(w.fromInstanceId, w.fromTerminalId, fromFallback),
+              looseToPos: loosePosFor(w.toInstanceId, w.toTerminalId, toFallback),
+            }
+          : w,
+      ),
+    );
+    labSoundEngine.play('ui-toggle', 0.7);
+    onNotify(
+      '🔌 Đã tháo dây ra khỏi các cọc — 2 đầu dây đang rời trên bàn, kéo lại để cắm vào cọc khác.',
+      'info',
+    );
+  }, []);
+
+  const handleResetCircuitAll = useCallback(() => {
+    setCircuitWires([]);
+    setSelectedCircuitWireId(null);
+    circuitSnapCandidateRef.current = null;
+    for (const inst of instancesRef.current) {
+      if (!inst.visible) continue;
+      const arch = assetsMapRef.current.get(inst.assetId)?.geometry.proceduralArchetype;
+      if (arch === 'dc-light-bulb-126') {
+        onUpdateInstanceStateRef.current?.(inst.instanceId, {
+          bulbBurned: false,
+          bulbTempC: 25,
+          bulbGlowW: 0,
+        });
+        circuitFilamentTempRef.current[inst.instanceId] = 25;
+      } else if (arch === 'dc-fuse-1a') {
+        onUpdateInstanceStateRef.current?.(inst.instanceId, { fuseBlown: false });
+        circuitFuseOverSecRef.current[inst.instanceId] = 0;
+      } else if (arch === 'dc-battery-holder') {
+        onUpdateInstanceStateRef.current?.(inst.instanceId, { batteryCharge: 1 });
+        circuitLastChargePersistRef.current[inst.instanceId] = 1;
+      } else if (arch === 'dc-knife-switch') {
+        onUpdateInstanceStateRef.current?.(inst.instanceId, { switchClosed: false });
+      } else if (arch === 'dc-rheostat-20') {
+        onUpdateInstanceStateRef.current?.(inst.instanceId, { sliderRatio: 0.4 });
+      }
+    }
+    labSoundEngine.play('ui-toggle', 0.8);
+    onNotify(
+      '🔄 Đã reset toàn bộ mạch điện: tháo hết dây, thay đèn/pin/cầu chì mới, mở cầu dao.',
+      'info',
+    );
+  }, []);
+
+  const handleReplaceCircuitBulb = useCallback((instanceId: string) => {
+    onUpdateInstanceStateRef.current?.(instanceId, {
+      bulbBurned: false,
+      bulbTempC: 25,
+      bulbGlowW: 0,
+    });
+    circuitFilamentTempRef.current[instanceId] = 25;
+    labSoundEngine.play('glass-clink', 0.8);
+    onNotify('💡 Đã thay bóng đèn mới!', 'success');
+  }, []);
+
+  const handleReplaceCircuitFuse = useCallback((instanceId: string) => {
+    onUpdateInstanceStateRef.current?.(instanceId, { fuseBlown: false });
+    circuitFuseOverSecRef.current[instanceId] = 0;
+    labSoundEngine.play('mechanical-click', 0.8);
+    onNotify('🛡️ Đã thay cầu chì mới (1A)!', 'success');
+  }, []);
+
+  const handleReplaceCircuitBattery = useCallback((instanceId: string) => {
+    onUpdateInstanceStateRef.current?.(instanceId, { batteryCharge: 1 });
+    circuitLastChargePersistRef.current[instanceId] = 1;
+    labSoundEngine.play('mechanical-click', 0.8);
+    onNotify('🔋 Đã thay pin mới (1,5 V × 2 khay)!', 'success');
+  }, []);
+
+  // Đợt 3.10 — Chọn thang đo đồng hồ: chuyển đầu dây đang cắm ở cọc thang
+  // đo còn lại sang cọc thang đo đã chọn (không tự tạo dây mới).
+  const handleSetMeterRange = useCallback(
+    (meterInstanceId: string, kind: 'ammeter' | 'voltmeter', range: 'low' | 'high') => {
+      const posTerms: CircuitTerminalId[] =
+        kind === 'ammeter' ? ['AM_06A', 'AM_3A'] : ['VM_6V', 'VM_12V'];
+      const targetTerm: CircuitTerminalId =
+        kind === 'ammeter'
+          ? range === 'low'
+            ? 'AM_06A'
+            : 'AM_3A'
+          : range === 'low'
+            ? 'VM_6V'
+            : 'VM_12V';
+      const attached = circuitWiresRef.current.find(
+        (w) =>
+          (w.fromInstanceId === meterInstanceId &&
+            w.fromTerminalId &&
+            posTerms.includes(w.fromTerminalId)) ||
+          (w.toInstanceId === meterInstanceId &&
+            w.toTerminalId &&
+            posTerms.includes(w.toTerminalId)),
+      );
+      if (!attached) {
+        onNotify(
+          `Chưa có dây nào cắm vào cọc thang đo của ${kind === 'ammeter' ? 'ampe kế' : 'vôn kế'} — hãy cắm 1 dây vào cọc thang đo trước rồi mới chọn thang.`,
+          'info',
+        );
+        return;
+      }
+      setCircuitWires((prev) =>
+        prev.map((w) => {
+          if (w.id !== attached.id) return w;
+          if (
+            w.fromInstanceId === meterInstanceId &&
+            w.fromTerminalId &&
+            posTerms.includes(w.fromTerminalId)
+          ) {
+            return { ...w, fromTerminalId: targetTerm };
+          }
+          if (
+            w.toInstanceId === meterInstanceId &&
+            w.toTerminalId &&
+            posTerms.includes(w.toTerminalId)
+          ) {
+            return { ...w, toTerminalId: targetTerm };
+          }
+          return w;
+        }),
+      );
+      labSoundEngine.play('mechanical-click', 0.8);
+      onNotify(
+        `Đã chuyển thang đo ${kind === 'ammeter' ? 'ampe kế' : 'vôn kế'} sang ${
+          range === 'low' ? (kind === 'ammeter' ? '0,6 A' : '6 V') : kind === 'ammeter' ? '3 A' : '12 V'
+        }.`,
+        'success',
+      );
+    },
+    [onNotify],
+  );
+
+  // Đợt 3.10 — Vị trí thế giới hiện tại của 1 đầu dây (cọc đã cắm, hoặc vị
+  // trí rời trên bàn).
+  const getCircuitWireEndWorldPos = (
+    wire: CircuitWireConnection,
+    end: 'from' | 'to',
+  ): THREE.Vector3 => {
+    const instId = end === 'from' ? wire.fromInstanceId : wire.toInstanceId;
+    const termId = end === 'from' ? wire.fromTerminalId : wire.toTerminalId;
+    const loose = end === 'from' ? wire.looseFromPos : wire.looseToPos;
+    if (instId && termId) {
+      const obj = instanceObjectsRef.current.get(instId);
+      const node = obj?.getObjectByName(`terminal_${termId}`);
+      if (node) {
+        const wp = new THREE.Vector3();
+        node.getWorldPosition(wp);
+        return wp;
+      }
+    }
+    return loose
+      ? new THREE.Vector3(loose[0], loose[1], loose[2])
+      : new THREE.Vector3(0, 0, 0.3);
+  };
+
+  // Đợt 3.10 — Tìm cọc cắm gần nhất trong bán kính bắt dính 4,5 cm (trừ
+  // cọc mà đầu dây còn lại đang cắm vào).
+  const findNearestCircuitTerminal = (
+    pos: THREE.Vector3,
+    excludeKey: string | null,
+  ): { instanceId: string; terminalId: CircuitTerminalId; worldPos: THREE.Vector3; distanceM: number } | null => {
+    let best: { instanceId: string; terminalId: CircuitTerminalId; worldPos: THREE.Vector3; distanceM: number } | null = null;
+    for (const inst of instancesRef.current) {
+      if (!inst.visible) continue;
+      const arch = assetsMapRef.current.get(inst.assetId)?.geometry.proceduralArchetype;
+      if (!arch) continue;
+      const defs = getDeviceTerminalsByArchetype(arch);
+      if (defs.length === 0) continue;
+      const obj = instanceObjectsRef.current.get(inst.instanceId);
+      if (!obj) continue;
+      for (const def of defs) {
+        if (excludeKey === `${inst.instanceId}:${def.id}`) continue;
+        const node = obj.getObjectByName(`terminal_${def.id}`);
+        if (!node) continue;
+        const wp = new THREE.Vector3();
+        node.getWorldPosition(wp);
+        const d = wp.distanceTo(pos);
+        if (d < 0.045 && (!best || d < best.distanceM)) {
+          best = { instanceId: inst.instanceId, terminalId: def.id, worldPos: wp, distanceM: d };
+        }
+      }
+    }
+    return best;
+  };
+
+  // Đợt 3.10 — Tia lửa điện khi cắm/tháo dây lúc mạch đang có điện
+  // (cọc có điện thế > 0,5 V và mạch đang có dòng).
+  const spawnCircuitSpark = (pos: THREE.Vector3) => {
+    const fxGroup = circuitFxGroupRef.current;
+    if (!fxGroup) return;
+    const count = 26;
+    const positions = new Float32Array(count * 3);
+    const velocities = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = pos.x;
+      positions[i * 3 + 1] = pos.y;
+      positions[i * 3 + 2] = pos.z;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      const sp = 0.25 + Math.random() * 0.5;
+      velocities[i * 3] = Math.sin(ph) * Math.cos(th) * sp;
+      velocities[i * 3 + 1] = Math.abs(Math.cos(ph)) * sp * 0.7 + 0.15;
+      velocities[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * sp;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xffd166,
+      size: 0.006,
+      transparent: true,
+      opacity: 1,
+      depthWrite: false,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    fxGroup.add(points);
+    circuitSparksRef.current.push({ points, velocities, life: 0, maxLife: 0.4 });
+    labSoundEngine.play('electric-induction', 0.7);
+    requestRenderRef.current();
+  };
 
   // Đặt từng dụng cụ rời của Bộ Thí Nghiệm Nhiệt Học: Sự Nóng Chảy Của Nước Đá & Sự Sôi (Đèn cồn, Kiềng 3 chân, Bình đựng, Khay nước đá, Nhiệt kế, Đồng hồ bấm giây)
   const handleSpawnThermalIceKit = useCallback(() => {
@@ -5932,172 +6426,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
     return () => window.clearInterval(timer);
   }, []);
-
-  // Áp dụng nhanh các kịch bản nối dây (TH1 -> TH6) để kiểm chứng Bộ Giải Mạch Điện
-  const handleApplyCircuitPresetInternal = useCallback(
-    (
-      preset:
-        | 'case6-correct'
-        | 'case2-voltmeter-series'
-        | 'case3-ammeter-parallel-short'
-        | 'case4-reverse-polarity'
-        | 'case5-over-range-06a'
-        | 'clear-wires',
-    ) => {
-      if (preset === 'clear-wires') {
-        setCircuitWires([]);
-        setPendingTerminalPick(null);
-        labSoundEngine.play('ui-toggle', 0.8);
-        onNotify(
-          '✂️ Đã tháo toàn bộ dây dẫn! Hãy click vào các cọc cắm 3D trên thiết bị để tự tay lắp mạch.',
-          'info',
-        );
-        return;
-      }
-
-      const findByArch = (arch: string) =>
-        instancesRef.current.find(
-          (i) =>
-            i.visible &&
-            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
-              arch,
-        );
-
-      const holder = findByArch('dc-battery-holder');
-      const sw = findByArch('dc-knife-switch');
-      const rheo = findByArch('dc-rheostat-20');
-      const amm = findByArch('dc-ammeter');
-      const bulb = findByArch('dc-light-bulb-126');
-      const volt = findByArch('dc-voltmeter');
-
-      if (!holder || !sw || !rheo || !amm || !bulb || !volt) {
-        handleSpawnDcCircuitKit('unwired');
-        window.setTimeout(() => {
-          handleApplyCircuitPresetInternal(preset);
-        }, 180);
-        return;
-      }
-
-      // Đảm bảo 2 pin đã lắp đúng chiều và đóng cầu dao K để thấy ngay hiện tượng
-      onUpdateInstanceStateRef.current?.(holder.instanceId, {
-        slot1Inserted: true,
-        slot1Reversed: false,
-        slot2Inserted: true,
-        slot2Reversed: false,
-      });
-      onUpdateInstanceStateRef.current?.(sw.instanceId, {
-        switchClosed: true,
-      });
-
-      const mkWire = (
-        fromInst: string,
-        fromTerm: CircuitTerminalId,
-        toInst: string,
-        toTerm: CircuitTerminalId,
-        colorHex: number,
-      ): CircuitWireConnection => ({
-        id: `preset-${fromTerm}-${toTerm}-${Math.random().toString(36).slice(2, 6)}`,
-        fromInstanceId: fromInst,
-        fromTerminalId: fromTerm,
-        toInstanceId: toInst,
-        toTerminalId: toTerm,
-        colorHex,
-      });
-
-      if (preset === 'case6-correct') {
-        onUpdateInstanceStateRef.current?.(rheo.instanceId, {
-          sliderRatio: 0.35,
-          rheostatOhm: 7.0,
-        });
-        setCircuitWires([
-          // Cầu nối tiếp 2 pin: BAT1_NEG -> BAT2_POS
-          mkWire(holder.instanceId, 'BAT1_NEG', holder.instanceId, 'BAT2_POS', 0xef4444),
-          // Vòng nối tiếp chính: BAT1_POS -> SW_RED, SW_GREEN -> RHEO_IN, RHEO_WIPER -> AM_06A, AM_NEG -> BULB_POS, BULB_NEG -> BAT2_NEG
-          mkWire(holder.instanceId, 'BAT1_POS', sw.instanceId, 'SW_RED', 0xef4444),
-          mkWire(sw.instanceId, 'SW_GREEN', rheo.instanceId, 'RHEO_IN', 0xef4444),
-          mkWire(rheo.instanceId, 'RHEO_WIPER', amm.instanceId, 'AM_06A', 0xef4444),
-          mkWire(amm.instanceId, 'AM_NEG', bulb.instanceId, 'BULB_POS', 0xef4444),
-          mkWire(bulb.instanceId, 'BULB_NEG', holder.instanceId, 'BAT2_NEG', 0x2563eb),
-          // Vôn kế mắc SONG SONG với bóng đèn
-          mkWire(bulb.instanceId, 'BULB_POS', volt.instanceId, 'VM_6V', 0xef4444),
-          mkWire(bulb.instanceId, 'BULB_NEG', volt.instanceId, 'VM_NEG', 0x2563eb),
-        ]);
-        onNotify(
-          '✅ Đã lắp Mạch Điện Chuẩn 3.0V (Trường hợp 6): Cầu nối BAT1_NEG -> BAT2_POS, Ampe kế nối tiếp, Vôn kế song song bóng đèn!',
-          'success',
-        );
-      } else if (preset === 'case2-voltmeter-series') {
-        setCircuitWires([
-          mkWire(holder.instanceId, 'BAT1_NEG', holder.instanceId, 'BAT2_POS', 0xef4444),
-          mkWire(holder.instanceId, 'BAT1_POS', sw.instanceId, 'SW_RED', 0xef4444),
-          mkWire(sw.instanceId, 'SW_GREEN', volt.instanceId, 'VM_6V', 0xef4444),
-          mkWire(volt.instanceId, 'VM_NEG', amm.instanceId, 'AM_06A', 0xef4444),
-          mkWire(amm.instanceId, 'AM_NEG', bulb.instanceId, 'BULB_POS', 0xef4444),
-          mkWire(bulb.instanceId, 'BULB_NEG', holder.instanceId, 'BAT2_NEG', 0x2563eb),
-        ]);
-        onNotify(
-          '⚠️ Đã tái hiện Trường hợp 2: Mắc Vôn kế NỐI TIẾP vào mạch chính (R_V = 10000Ω cản trở dòng điện)!',
-          'warning',
-        );
-      } else if (preset === 'case3-ammeter-parallel-short') {
-        onUpdateInstanceStateRef.current?.(rheo.instanceId, {
-          sliderRatio: 0.0,
-          rheostatOhm: 0.0,
-        });
-        setCircuitWires([
-          mkWire(holder.instanceId, 'BAT1_NEG', holder.instanceId, 'BAT2_POS', 0xef4444),
-          mkWire(holder.instanceId, 'BAT1_POS', sw.instanceId, 'SW_RED', 0xef4444),
-          mkWire(sw.instanceId, 'SW_GREEN', bulb.instanceId, 'BULB_POS', 0xef4444),
-          mkWire(bulb.instanceId, 'BULB_NEG', holder.instanceId, 'BAT2_NEG', 0x2563eb),
-          // Mắc Ampe kế SONG SONG trực tiếp với nguồn / bóng đèn gây đoản mạch!
-          mkWire(sw.instanceId, 'SW_GREEN', amm.instanceId, 'AM_06A', 0xef4444),
-          mkWire(amm.instanceId, 'AM_NEG', holder.instanceId, 'BAT2_NEG', 0x2563eb),
-        ]);
-        onNotify(
-          '🔥 Đã tái hiện Trường hợp 3: Mắc Ampe kế SONG SONG với nguồn/bóng đèn gây ĐOẢN MẠCH (I > 5A)!',
-          'warning',
-        );
-      } else if (preset === 'case4-reverse-polarity') {
-        onUpdateInstanceStateRef.current?.(rheo.instanceId, {
-          sliderRatio: 0.35,
-          rheostatOhm: 7.0,
-        });
-        setCircuitWires([
-          mkWire(holder.instanceId, 'BAT1_NEG', holder.instanceId, 'BAT2_POS', 0xef4444),
-          mkWire(holder.instanceId, 'BAT1_POS', sw.instanceId, 'SW_RED', 0xef4444),
-          mkWire(sw.instanceId, 'SW_GREEN', rheo.instanceId, 'RHEO_IN', 0xef4444),
-          // Cắm ngược cực Ampe kế: dòng từ nguồn dương đi vào AM_NEG (-) và ra ở AM_06A (+)
-          mkWire(rheo.instanceId, 'RHEO_WIPER', amm.instanceId, 'AM_NEG', 0xef4444),
-          mkWire(amm.instanceId, 'AM_06A', bulb.instanceId, 'BULB_POS', 0xef4444),
-          mkWire(bulb.instanceId, 'BULB_NEG', holder.instanceId, 'BAT2_NEG', 0x2563eb),
-          // Cắm ngược cực Vôn kế: cực dương bóng đèn cắm vào VM_NEG (-)
-          mkWire(bulb.instanceId, 'BULB_POS', volt.instanceId, 'VM_NEG', 0xef4444),
-          mkWire(bulb.instanceId, 'BULB_NEG', volt.instanceId, 'VM_6V', 0x2563eb),
-        ]);
-        onNotify(
-          '🔄 Đã tái hiện Trường hợp 4: Cắm ngược cực (+) và (-) của đồng hồ đo (Kim lệch âm về bên trái vạch 0)!',
-          'warning',
-        );
-      } else if (preset === 'case5-over-range-06a') {
-        setCircuitWires([
-          mkWire(holder.instanceId, 'BAT1_NEG', holder.instanceId, 'BAT2_POS', 0xef4444),
-          mkWire(holder.instanceId, 'BAT1_POS', sw.instanceId, 'SW_RED', 0xef4444),
-          mkWire(sw.instanceId, 'SW_GREEN', rheo.instanceId, 'RHEO_IN', 0xef4444),
-          // Cắm cả 2 dây vào 2 cọc dương (AM_06A và AM_3A), bỏ trống cọc âm AM_NEG (-)
-          mkWire(rheo.instanceId, 'RHEO_WIPER', amm.instanceId, 'AM_06A', 0xef4444),
-          mkWire(amm.instanceId, 'AM_3A', bulb.instanceId, 'BULB_POS', 0xef4444),
-          mkWire(bulb.instanceId, 'BULB_NEG', holder.instanceId, 'BAT2_NEG', 0x2563eb),
-        ]);
-        onNotify(
-          '⚠️ Đã tái hiện Trường hợp 5: Cắm sai vào cả 2 cọc dương (0.6A và 3A), bỏ trống cọc âm (-)!',
-          'warning',
-        );
-      }
-      setPendingTerminalPick(null);
-      labSoundEngine.play('dock-hover-snap', 0.85);
-    },
-    [handleSpawnDcCircuitKit, onNotify],
-  );
 
   // Hàm điều chỉnh góc nghiêng (0° -> 85°) cho dụng cụ chứa chất lỏng và tự động canh miệng bình trên dụng cụ nhận gần nhất
   const handleSetVesselTiltAngle = useCallback(
@@ -8515,6 +8843,21 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     neuralSynapseBeamGroup.name = 'neural_synapse_beam_group';
     scene.add(neuralSynapseBeamGroup);
     neuralSynapseBeamGroupRef.current = neuralSynapseBeamGroup;
+
+    // Đợt 3.10 — Nhóm dây điện bắp chuối 3D. LƯU Ý: từ đợt 1 tới 3.9,
+    // circuitWiresGroupRef chưa từng được gán (nhóm chưa gắn vào scene)
+    // nên dây nối không hiển thị trong app dù bộ giải mạch vẫn chạy;
+    // nay tạo nhóm và gắn vào scene để dây 3D thực sự xuất hiện.
+    const circuitWiresGroup = new THREE.Group();
+    circuitWiresGroup.name = 'circuit_wires_group';
+    scene.add(circuitWiresGroup);
+    circuitWiresGroupRef.current = circuitWiresGroup;
+
+    // Đợt 3.10 — Nhóm hiệu ứng mạch điện (tia lửa khi cắm/tháo dây lúc có điện).
+    const circuitFxGroup = new THREE.Group();
+    circuitFxGroup.name = 'circuit_fx_group';
+    scene.add(circuitFxGroup);
+    circuitFxGroupRef.current = circuitFxGroup;
 
     // Magnetic Snap Target Ring (Glowing Green #22C55E when hovering a valid lab station)
     const snapRingGeo = new THREE.RingGeometry(0.052, 0.072, 36);
@@ -13975,6 +14318,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         setActiveDockHint(null);
         requestRender();
       }
+      // Đợt 3.10 — Hủy kéo đầu giắc dây điện giữa chừng (pointercancel/blur):
+      // đầu dây nằm lại tại vị trí cuối cùng, không kẹt trạng thái kéo.
+      if (activeCircuitPlugDragRef.current) {
+        activeCircuitPlugDragRef.current = null;
+        circuitSnapCandidateRef.current = null;
+        orbit.enabled = true;
+        renderer.domElement.style.cursor = 'default';
+        setActiveDockHint(null);
+        rebuild3DBananaWiresInScene();
+        requestRender();
+      }
       if (activeOpticalLampKnobDrag) {
         const oplObj = instanceObjectsRef.current.get(
           activeOpticalLampKnobDrag.instanceId,
@@ -14199,7 +14553,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
       const hits = intersectEquipmentPrecisely(pickables);
 
-      // 0.5. Kiểm tra xem người dùng có nhấp trực tiếp vào Dây Điện Bắp Chuối 3D để rút dây không
+      // 0.5. Đợt 3.10 — Dây điện bắp chuối 3D: bấm vào ĐẦU GIẮC thì kéo giắc
+      // để cắm/tháo dây; bấm vào THÂN DÂY thì chọn dây (để Xóa/Tháo bằng nút).
       if (
         circuitWiresGroupRef.current &&
         circuitWiresGroupRef.current.children.length > 0
@@ -14212,6 +14567,65 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           wireHits.length > 0 &&
           (hits.length === 0 || wireHits[0].distance <= hits[0].distance + 0.012)
         ) {
+          // Tìm đầu giắc trong các hit gần nhất (đi lên từ node trúng)
+          let plugNode: THREE.Object3D | null = null;
+          for (const h of wireHits.slice(0, 3)) {
+            let n: THREE.Object3D | null = h.object;
+            while (n) {
+              if (n.userData?.isCircuitPlug) {
+                plugNode = n;
+                break;
+              }
+              n = n.parent;
+            }
+            if (plugNode) break;
+          }
+          if (plugNode) {
+            const wireId = plugNode.userData.wireId as string;
+            const end = plugNode.userData.end as 'from' | 'to';
+            const wire = circuitWiresRef.current.find((w) => w.id === wireId);
+            if (wire) {
+              const startPos = getCircuitWireEndWorldPos(wire, end);
+              const wasPlugged =
+                end === 'from'
+                  ? wire.fromInstanceId && wire.fromTerminalId
+                    ? { instanceId: wire.fromInstanceId, terminalId: wire.fromTerminalId }
+                    : null
+                  : wire.toInstanceId && wire.toTerminalId
+                    ? { instanceId: wire.toInstanceId, terminalId: wire.toTerminalId }
+                    : null;
+              activeCircuitPlugDragRef.current = {
+                wireId,
+                end,
+                pointerId: e.pointerId,
+                startClientX: e.clientX,
+                startClientY: e.clientY,
+                hasMoved: false,
+                currentPos: startPos.clone(),
+                wasPlugged,
+                nearTerminal: null,
+              };
+              // Rút giắc khỏi cọc đang có điện thì tóe tia lửa nhỏ
+              if (wasPlugged) {
+                const res = circuitSolverResultRef.current;
+                const v =
+                  res?.terminalVoltageV?.[`${wasPlugged.instanceId}:${wasPlugged.terminalId}`] ?? 0;
+                if (res && res.totalCurrentA > 0.05 && Math.abs(v) > 0.5) {
+                  spawnCircuitSpark(startPos);
+                }
+              }
+              orbit.enabled = false;
+              renderer.domElement.style.cursor = 'grabbing';
+              setSelectedCircuitWireId(wireId);
+              setHoveredEquipment(null);
+              setActiveDockHint(
+                '🔌 Kéo đầu dây tới gần 1 cọc (+/−) để cắm, hoặc thả ra bàn để đầu dây nằm rời.',
+              );
+              requestRender();
+              return;
+            }
+          }
+          // Thân dây: chỉ chọn dây, không xóa ngay
           let wNode: THREE.Object3D | null = wireHits[0].object;
           while (wNode && !wNode.userData?.wireId) {
             wNode = wNode.parent;
@@ -14229,17 +14643,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
           }
           if (hitWireId && !isHittingTerminalDirectly) {
-            const removedWire = circuitWiresRef.current.find(
-              (w) => w.id === hitWireId,
+            setSelectedCircuitWireId(hitWireId);
+            labSoundEngine.play('ui-toggle', 0.7);
+            onNotifyRef.current(
+              '🔌 Đã chọn 1 sợi dây — bấm "✂️ Xóa dây đang chọn" để xóa, hoặc "🔌 Tháo dây ra" để rút cả 2 đầu ra khỏi cọc.',
+              'info',
             );
-            setCircuitWires((prev) => prev.filter((w) => w.id !== hitWireId));
-            labSoundEngine.play('ui-toggle', 0.85);
-            if (removedWire) {
-              onNotifyRef.current(
-                `✂️ Đã rút dây điện nối giữa [${removedWire.fromTerminalId}] và [${removedWire.toTerminalId}].`,
-                'info',
-              );
-            }
             requestRender();
             return;
           }
@@ -16760,6 +17169,68 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         }
       }
 
+      // Đợt 3.10 — Kéo đầu giắc dây điện tới cọc cắm (bắt dính khi ở gần).
+      const plugDrag = activeCircuitPlugDragRef.current;
+      if (plugDrag && plugDrag.pointerId === e.pointerId) {
+        raycaster.setFromCamera(mouseNdc, camera);
+        const movePx = Math.hypot(
+          e.clientX - plugDrag.startClientX,
+          e.clientY - plugDrag.startClientY,
+        );
+        if (movePx >= 5) {
+          plugDrag.hasMoved = true;
+          setHoveredEquipment(null);
+        }
+
+        _elevatedRayPlane.constant = -0.03;
+        if (raycaster.ray.intersectPlane(_elevatedRayPlane, _elevatedIntersect)) {
+          const p = _elevatedIntersect.clone();
+          p.x = THREE.MathUtils.clamp(p.x, -0.75, 0.75);
+          p.z = THREE.MathUtils.clamp(p.z, -0.3, 0.45);
+          p.y = 0.03;
+          plugDrag.currentPos.copy(p);
+
+          // Tìm cọc gần nhất để bắt dính (trừ cọc mà đầu dây còn lại đang cắm)
+          const wire = circuitWiresRef.current.find((w) => w.id === plugDrag.wireId);
+          const otherKey = wire
+            ? plugDrag.end === 'from'
+              ? wire.toInstanceId && wire.toTerminalId
+                ? `${wire.toInstanceId}:${wire.toTerminalId}`
+                : null
+              : wire.fromInstanceId && wire.fromTerminalId
+                ? `${wire.fromInstanceId}:${wire.fromTerminalId}`
+                : null
+            : null;
+          const near = findNearestCircuitTerminal(p, otherKey);
+          const prevNear = plugDrag.nearTerminal;
+          const nextNear = near
+            ? { instanceId: near.instanceId, terminalId: near.terminalId }
+            : null;
+          if (
+            nextNear &&
+            (!prevNear ||
+              prevNear.instanceId !== nextNear.instanceId ||
+              prevNear.terminalId !== nextNear.terminalId)
+          ) {
+            labSoundEngine.play('dock-hover-snap', 0.7);
+          }
+          plugDrag.nearTerminal = nextNear;
+          circuitSnapCandidateRef.current = nextNear;
+          if (near) {
+            setActiveDockHint(
+              `⚡ Thả chuột để cắm đầu dây vào cọc [${near.terminalId}]!`,
+            );
+          } else {
+            setActiveDockHint(
+              '🔌 Kéo đầu dây tới gần 1 cọc (+/−) để cắm, hoặc thả ra bàn để đầu dây nằm rời.',
+            );
+          }
+          rebuild3DBananaWiresInScene();
+        }
+        requestRender();
+        return;
+      }
+
       // 0.086. Xử lý kéo trực tiếp Nút trượt đỏ của Đèn chiếu chùm sáng (denchieuquanghoc.git)
       if (activeOpticalLampKnobDrag) {
         const oplObj = instanceObjectsRef.current.get(
@@ -17902,9 +18373,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             ? `🔌 CỌc [${hoveredTerminalId}] — ${termInfo.labelVi}`
             : baseReadout.readoutBadge;
           const interactionHint = termInfo
-            ? pendingTerminalPickRef.current
-              ? `Nhấp để cắm dây nối từ [${pendingTerminalPickRef.current.terminalId}] sang [${hoveredTerminalId}]`
-              : `Nhấp vào cọc [${hoveredTerminalId}] để bắt đầu kéo dây điện bắp chuối`
+            ? circuitSnapCandidateRef.current &&
+              circuitSnapCandidateRef.current.terminalId === hoveredTerminalId
+              ? `⚡ Thả chuột để cắm đầu dây vào cọc [${hoveredTerminalId}]!`
+              : `Kéo một đầu dây tới cọc [${hoveredTerminalId}] rồi thả để cắm`
             : baseReadout.interactionHint;
           const { isDigitalScale } = baseReadout;
           const localX = Math.round(e.clientX - rect.left);
@@ -18088,6 +18560,103 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
       if (activePointerIds.size < 2) {
         orbit.enableZoom = false;
+      }
+
+      // 0.07. Đợt 3.10 — Kết thúc kéo đầu giắc dây điện: bắt dính vào cọc
+      // gần nhất, hoặc thả rời xuống bàn.
+      const plugDragUp = activeCircuitPlugDragRef.current;
+      if (plugDragUp && plugDragUp.pointerId === e.pointerId) {
+        activeCircuitPlugDragRef.current = null;
+        circuitSnapCandidateRef.current = null;
+        orbit.enabled = true;
+        renderer.domElement.style.cursor = 'grab';
+        setActiveDockHint(null);
+        if (!plugDragUp.hasMoved) {
+          // Chỉ bấm (không kéo): chọn dây, không đổi đầu cắm
+          setSelectedCircuitWireId(plugDragUp.wireId);
+        } else if (plugDragUp.nearTerminal) {
+          const near = plugDragUp.nearTerminal;
+          const wire = circuitWiresRef.current.find((w) => w.id === plugDragUp.wireId);
+          if (wire) {
+            const otherInst =
+              plugDragUp.end === 'from' ? wire.toInstanceId : wire.fromInstanceId;
+            const otherTerm =
+              plugDragUp.end === 'from' ? wire.toTerminalId : wire.fromTerminalId;
+            if (otherInst === near.instanceId && otherTerm === near.terminalId) {
+              onNotifyRef.current(
+                '⚠️ Không cắm cả 2 đầu dây vào cùng 1 cọc — đầu dây vẫn nằm rời trên bàn.',
+                'warning',
+              );
+            } else {
+              setCircuitWires((prev) =>
+                prev.map((w) => {
+                  if (w.id !== plugDragUp.wireId) return w;
+                  if (plugDragUp.end === 'from') {
+                    return {
+                      ...w,
+                      fromInstanceId: near.instanceId,
+                      fromTerminalId: near.terminalId,
+                      looseFromPos: undefined,
+                    };
+                  }
+                  return {
+                    ...w,
+                    toInstanceId: near.instanceId,
+                    toTerminalId: near.terminalId,
+                    looseToPos: undefined,
+                  };
+                }),
+              );
+              labSoundEngine.play('dock-hover-snap', 0.9);
+              // Tia lửa khi cắm vào cọc đang có điện
+              const res = circuitSolverResultRef.current;
+              const v =
+                res?.terminalVoltageV?.[`${near.instanceId}:${near.terminalId}`] ?? 0;
+              if (res && res.totalCurrentA > 0.05 && Math.abs(v) > 0.5) {
+                const node = instanceObjectsRef.current
+                  .get(near.instanceId)
+                  ?.getObjectByName(`terminal_${near.terminalId}`);
+                if (node) {
+                  const wp = new THREE.Vector3();
+                  node.getWorldPosition(wp);
+                  spawnCircuitSpark(wp);
+                }
+              }
+              onNotifyRef.current(
+                `⚡ Đã cắm đầu dây vào cọc [${near.terminalId}]!`,
+                'success',
+              );
+            }
+          }
+        } else {
+          // Thả rời xuống bàn tại vị trí thả
+          const p = plugDragUp.currentPos;
+          setCircuitWires((prev) =>
+            prev.map((w) => {
+              if (w.id !== plugDragUp.wireId) return w;
+              if (plugDragUp.end === 'from') {
+                return {
+                  ...w,
+                  fromInstanceId: null,
+                  fromTerminalId: null,
+                  looseFromPos: [p.x, 0, p.z],
+                };
+              }
+              return {
+                ...w,
+                toInstanceId: null,
+                toTerminalId: null,
+                looseToPos: [p.x, 0, p.z],
+              };
+            }),
+          );
+          labSoundEngine.play('ui-toggle', 0.7);
+        }
+        setSelectedCircuitWireId(plugDragUp.wireId);
+        rebuild3DBananaWiresInScene();
+        updateProjectedOverlays();
+        requestRender();
+        return;
       }
 
       // 0.0. Kết thúc bấm ổ điện âm sàn ĐỘC LẬP (đợt sửa 3, việc 3): bấm
@@ -22554,9 +23123,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
         {/* ========================================================================
             BẢNG CHẨN ĐOÁN MẠCH ĐIỆN 1 CHIỀU (6 TRƯỜNG HỢP VẬT LÝ) & CHỈ SỐ ĐO 3D
+            Đợt 3.10 — Viết lại: kéo đầu giắc thay vì bấm cọc, không tự nối sẵn;
+            số đo U nguồn / I / U đèn / P đèn; chẩn đoán sai ở đâu – vì sao –
+            sửa thế nào; chọn thang đo; thay đèn/pin/cầu chì; chế độ Thử thách;
+            sơ đồ mạch 2D tự vẽ từ mạch 3D.
            ======================================================================== */}
         {viewMode === 'lab-scene' && circuitSolverResult && (
-          <div className="absolute top-3 left-3 z-25 max-w-[390px] rounded-xl bg-slate-950/92 border border-slate-700/80 shadow-2xl backdrop-blur-md p-2.5 text-slate-100 pointer-events-auto">
+          <div className="absolute top-3 left-3 z-25 max-w-[400px] rounded-xl bg-slate-950/92 border border-slate-700/80 shadow-2xl backdrop-blur-md p-2.5 text-slate-100 pointer-events-auto">
             <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
               <div className="flex items-center gap-1.5">
                 <span
@@ -22583,7 +23156,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       ? 'bg-red-600 text-white border-red-300'
                       : 'bg-slate-900 text-red-300 border-red-500/40'
                   }`}
-                  title="Chọn dây bắp chuối màu Đỏ (+)"
+                  title="Chọn dây bắp chuối màu Đỏ (+) cho dây mới thêm"
                 >
                   🔴 Dây Đỏ
                 </button>
@@ -22595,33 +23168,142 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       ? 'bg-blue-600 text-white border-blue-300'
                       : 'bg-slate-900 text-blue-300 border-blue-500/40'
                   }`}
-                  title="Chọn dây bắp chuối màu Xanh (-)"
+                  title="Chọn dây bắp chuối màu Xanh (-) cho dây mới thêm"
                 >
                   🔵 Dây Xanh
                 </button>
-                {circuitWires.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => handleApplyCircuitPresetInternal('clear-wires')}
-                    className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-800 hover:bg-red-900/70 text-slate-200 border border-slate-600 cursor-pointer"
-                    title="Tháo tất cả dây điện đang cắm"
-                  >
-                    ✂️ Rút hết ({circuitWires.length})
-                  </button>
-                )}
               </div>
             </div>
 
-            {pendingTerminalPick && (
-              <div className="mt-1.5 px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-400/60 text-[11px] text-amber-200 font-semibold">
-                🔌 Đang cầm đầu dây từ cọc{' '}
-                <span className="font-mono font-bold text-white">
-                  [{pendingTerminalPick.terminalId}]
-                </span>{' '}
-                — Hãy click vào cọc thứ 2 trên thiết bị 3D để cắm dây!
-              </div>
-            )}
+            {/* Chế độ Tự do / Thử thách */}
+            <div className="mt-1.5 flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setCircuitMode('free');
+                  setActiveChallengeId(null);
+                }}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
+                  circuitMode === 'free'
+                    ? 'bg-emerald-600 text-white border-emerald-300'
+                    : 'bg-slate-900 text-slate-300 border-slate-600'
+                }`}
+                title="Lắp mạch tùy ý: nối tiếp, song song, nối tắt, sai cực đều được"
+              >
+                🆓 Tự do
+              </button>
+              <button
+                type="button"
+                onClick={() => setCircuitMode('challenge')}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
+                  circuitMode === 'challenge'
+                    ? 'bg-sky-600 text-white border-sky-300'
+                    : 'bg-slate-900 text-slate-300 border-slate-600'
+                }`}
+                title="Giao nhiệm vụ nhưng vẫn để học sinh tự lắp và tự sai"
+              >
+                🎯 Thử thách
+              </button>
+              {circuitMode === 'challenge' && (
+                <select
+                  value={activeChallengeId ?? ''}
+                  onChange={(e) => setActiveChallengeId(e.target.value || null)}
+                  className="flex-1 min-w-0 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-slate-900 text-sky-200 border border-sky-500/50 cursor-pointer"
+                >
+                  <option value="">— Chọn nhiệm vụ —</option>
+                  {CIRCUIT_CHALLENGES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {completedChallengeIds.includes(c.id) ? '✅ ' : ''}
+                      {c.titleVi}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
 
+            {circuitMode === 'challenge' &&
+              activeChallengeId &&
+              (() => {
+                const ch = CIRCUIT_CHALLENGES.find((c) => c.id === activeChallengeId);
+                if (!ch) return null;
+                const bulbStates = Object.values(circuitSolverResult.deviceStates)
+                  .filter((s) => s.archetype === 'dc-light-bulb-126')
+                  .map((s) => ({
+                    instanceId: s.instanceId,
+                    currentA: s.bulbCurrentA ?? 0,
+                    powerW: s.bulbPowerW ?? 0,
+                    voltageV: s.bulbVoltageV ?? 0,
+                  }));
+                const ev = evaluateCircuitChallenge(
+                  activeChallengeId,
+                  circuitSolverResult,
+                  bulbStates,
+                );
+                return (
+                  <div
+                    className={`mt-1.5 px-2 py-1.5 rounded-lg text-[11px] leading-snug border ${
+                      ev.completed
+                        ? 'bg-emerald-950/85 border-emerald-500/80 text-emerald-200'
+                        : 'bg-sky-950/80 border-sky-500/60 text-sky-200'
+                    }`}
+                  >
+                    <div className="font-bold">
+                      {ev.completed ? '🎉 Hoàn thành!' : `🎯 ${ch.titleVi}`}
+                    </div>
+                    <div>{ev.completed ? ch.successVi : ch.taskVi}</div>
+                    {!ev.completed && (
+                      <div className="opacity-90 mt-0.5">Tiến độ: {ev.progressVi}</div>
+                    )}
+                    {!ev.completed && (
+                      <div className="opacity-75 mt-0.5">💡 Gợi ý: {ch.hintVi}</div>
+                    )}
+                  </div>
+                );
+              })()}
+
+            {/* Nút thao tác dây nối */}
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                onClick={handleAddCircuitWire}
+                className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-600/85 hover:bg-emerald-500 text-white cursor-pointer"
+                title="Thêm 1 sợi dây mới (2 đầu đang rời trên bàn) rồi kéo từng đầu tới cọc"
+              >
+                ➕ Thêm dây mới
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteSelectedCircuitWire}
+                disabled={!selectedCircuitWireId}
+                className="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-800 hover:bg-red-900/70 text-slate-200 border border-slate-600 cursor-pointer disabled:opacity-40"
+                title="Xóa sợi dây đang chọn (bấm vào thân dây trên bàn để chọn)"
+              >
+                ✂️ Xóa dây đang chọn
+              </button>
+              <button
+                type="button"
+                onClick={handleUnplugSelectedCircuitWire}
+                disabled={!selectedCircuitWireId}
+                className="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-800 hover:bg-amber-900/70 text-slate-200 border border-slate-600 cursor-pointer disabled:opacity-40"
+                title="Tháo cả 2 đầu của dây đang chọn ra khỏi cọc để cắm lại"
+              >
+                🔌 Tháo dây ra
+              </button>
+              <button
+                type="button"
+                onClick={handleResetCircuitAll}
+                className="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-800 hover:bg-red-900/70 text-slate-200 border border-slate-600 cursor-pointer"
+                title="Tháo hết dây, thay đèn/pin/cầu chì mới, mở cầu dao"
+              >
+                🔄 Reset toàn bộ
+              </button>
+              <span className="text-[10px] text-slate-400">
+                Đã có: {circuitWires.length} dây
+                {selectedCircuitWireId ? ' • Đã chọn 1 dây' : ''}
+              </span>
+            </div>
+
+            {/* Chẩn đoán: sai ở đâu — vì sao — sửa thế nào */}
             <div
               className={`mt-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold leading-snug border ${
                 circuitSolverResult.statusSeverity === 'danger'
@@ -22633,14 +23315,27 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       : 'bg-slate-900/90 border-slate-700 text-slate-300'
               }`}
             >
-              <div className="font-bold mb-0.5">
-                {circuitSolverResult.warningTitleVi}
-              </div>
-              <div className="opacity-95">
-                {circuitSolverResult.warningMessageVi}
-              </div>
+              <div className="font-bold mb-0.5">{circuitSolverResult.warningTitleVi}</div>
+              <div className="opacity-95">{circuitSolverResult.warningMessageVi}</div>
+              {circuitSolverResult.diagnostic && (
+                <div className="mt-1 pt-1 border-t border-white/10 space-y-0.5">
+                  <div>
+                    <span className="font-bold">📍 Sai ở đâu: </span>
+                    {circuitSolverResult.diagnostic.whereVi}
+                  </div>
+                  <div>
+                    <span className="font-bold">❓ Vì sao: </span>
+                    {circuitSolverResult.diagnostic.whyVi}
+                  </div>
+                  <div>
+                    <span className="font-bold">🛠️ Sửa thế nào: </span>
+                    {circuitSolverResult.diagnostic.fixVi}
+                  </div>
+                </div>
+              )}
             </div>
 
+            {/* Số đo trực tiếp: U nguồn, I trong mạch, U qua đèn, P của đèn */}
             <div className="mt-2 grid grid-cols-4 gap-1.5 text-center font-mono text-[10px]">
               <div className="rounded bg-slate-900/90 border border-slate-800 px-1.5 py-1">
                 <div className="text-slate-400">U nguồn</div>
@@ -22648,6 +23343,26 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   {circuitSolverResult.sourceVoltageV.toFixed(2)}V
                 </div>
               </div>
+              <div className="rounded bg-slate-900/90 border border-slate-800 px-1.5 py-1">
+                <div className="text-slate-400">I trong mạch</div>
+                <div className="text-emerald-300 font-bold text-xs">
+                  {circuitSolverResult.totalCurrentA.toFixed(3)}A
+                </div>
+              </div>
+              <div className="rounded bg-slate-900/90 border border-slate-800 px-1.5 py-1">
+                <div className="text-slate-400">U qua đèn</div>
+                <div className="text-sky-300 font-bold text-xs">
+                  {circuitSolverResult.bulbVoltageV.toFixed(2)}V
+                </div>
+              </div>
+              <div className="rounded bg-slate-900/90 border border-slate-800 px-1.5 py-1">
+                <div className="text-slate-400">P của đèn</div>
+                <div className="text-orange-300 font-bold text-xs">
+                  {circuitSolverResult.bulbPowerW.toFixed(2)}W
+                </div>
+              </div>
+            </div>
+            <div className="mt-1.5 grid grid-cols-4 gap-1.5 text-center font-mono text-[10px]">
               <div className="rounded bg-slate-900/90 border border-slate-800 px-1.5 py-1">
                 <div className="text-slate-400">Ampe kế</div>
                 <div className="text-emerald-300 font-bold text-xs">
@@ -22666,60 +23381,196 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   {circuitSolverResult.rheostatEffectiveOhm.toFixed(1)}Ω
                 </div>
               </div>
+              <div className="rounded bg-slate-900/90 border border-slate-800 px-1.5 py-1">
+                <div className="text-slate-400">Pin còn</div>
+                <div className="text-lime-300 font-bold text-xs">
+                  {(() => {
+                    const holder = instances.find(
+                      (i) =>
+                        i.visible &&
+                        assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+                          'dc-battery-holder',
+                    );
+                    const charge = holder
+                      ? typeof holder.instanceState.batteryCharge === 'number'
+                        ? holder.instanceState.batteryCharge
+                        : 1
+                      : 1;
+                    return `${Math.round(charge * 100)}%`;
+                  })()}
+                </div>
+              </div>
             </div>
 
-            <div className="mt-2 pt-1.5 border-t border-slate-800/90 flex flex-wrap items-center gap-1">
-              <span className="text-[10px] text-slate-400 mr-0.5">
-                Thử nhanh 6 TH:
-              </span>
+            {/* Chọn thang đo + thay đèn / cầu chì / pin */}
+            {(() => {
+              const ammInst = instances.find(
+                (i) =>
+                  i.visible &&
+                  assetsMap.get(i.assetId)?.geometry.proceduralArchetype === 'dc-ammeter',
+              );
+              const voltInst = instances.find(
+                (i) =>
+                  i.visible &&
+                  assetsMap.get(i.assetId)?.geometry.proceduralArchetype === 'dc-voltmeter',
+              );
+              const burnedBulb = instances.find(
+                (i) =>
+                  i.visible &&
+                  assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+                    'dc-light-bulb-126' &&
+                  i.instanceState.bulbBurned,
+              );
+              const blownFuse = instances.find(
+                (i) =>
+                  i.visible &&
+                  assetsMap.get(i.assetId)?.geometry.proceduralArchetype === 'dc-fuse-1a' &&
+                  i.instanceState.fuseBlown,
+              );
+              const deadBattery = instances.find(
+                (i) =>
+                  i.visible &&
+                  assetsMap.get(i.assetId)?.geometry.proceduralArchetype ===
+                    'dc-battery-holder' &&
+                  (typeof i.instanceState.batteryCharge === 'number'
+                    ? i.instanceState.batteryCharge
+                    : 1) < 0.05,
+              );
+              if (!ammInst && !voltInst && !burnedBulb && !blownFuse && !deadBattery) {
+                return null;
+              }
+              const ammRange =
+                ammInst?.instanceId !== undefined
+                  ? circuitSolverResult.deviceStates[ammInst.instanceId]
+                      ?.ammeterRangeMaxA ?? 0.6
+                  : 0.6;
+              const voltRange =
+                voltInst?.instanceId !== undefined
+                  ? circuitSolverResult.deviceStates[voltInst.instanceId]
+                      ?.voltmeterRangeMaxV ?? 6
+                  : 6;
+              return (
+                <div className="mt-1.5 pt-1.5 border-t border-slate-800/90 flex flex-wrap items-center gap-1">
+                  {ammInst && (
+                    <>
+                      <span className="text-[10px] text-slate-400">Thang A:</span>
+                      <button
+                        type="button"
+                        onClick={() => handleSetMeterRange(ammInst.instanceId, 'ammeter', 'low')}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                          ammRange === 0.6
+                            ? 'bg-emerald-600 text-white border-emerald-300'
+                            : 'bg-slate-900 text-slate-300 border-slate-600'
+                        }`}
+                        title="Chuyển dây ampe kế sang cọc 0,6 A (thang nhỏ — kim dễ vọt quá vạch nếu dòng lớn)"
+                      >
+                        0,6 A
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSetMeterRange(ammInst.instanceId, 'ammeter', 'high')
+                        }
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                          ammRange === 3
+                            ? 'bg-emerald-600 text-white border-emerald-300'
+                            : 'bg-slate-900 text-slate-300 border-slate-600'
+                        }`}
+                        title="Chuyển dây ampe kế sang cọc 3 A (thang lớn)"
+                      >
+                        3 A
+                      </button>
+                    </>
+                  )}
+                  {voltInst && (
+                    <>
+                      <span className="text-[10px] text-slate-400">Thang V:</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSetMeterRange(voltInst.instanceId, 'voltmeter', 'low')
+                        }
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                          voltRange === 6
+                            ? 'bg-sky-600 text-white border-sky-300'
+                            : 'bg-slate-900 text-slate-300 border-slate-600'
+                        }`}
+                        title="Chuyển dây vôn kế sang cọc 6 V (thang nhỏ)"
+                      >
+                        6 V
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSetMeterRange(voltInst.instanceId, 'voltmeter', 'high')
+                        }
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                          voltRange === 12
+                            ? 'bg-sky-600 text-white border-sky-300'
+                            : 'bg-slate-900 text-slate-300 border-slate-600'
+                        }`}
+                        title="Chuyển dây vôn kế sang cọc 12 V (thang lớn)"
+                      >
+                        12 V
+                      </button>
+                    </>
+                  )}
+                  {burnedBulb && (
+                    <button
+                      type="button"
+                      onClick={() => handleReplaceCircuitBulb(burnedBulb.instanceId)}
+                      className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 border border-amber-200/80 cursor-pointer"
+                      title="Bóng đèn đã cháy — thay bóng đèn mới"
+                    >
+                      💡 Thay bóng đèn mới
+                    </button>
+                  )}
+                  {blownFuse && (
+                    <button
+                      type="button"
+                      onClick={() => handleReplaceCircuitFuse(blownFuse.instanceId)}
+                      className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 border border-amber-200/80 cursor-pointer"
+                      title="Cầu chì đã đứt — thay cầu chì 1 A mới"
+                    >
+                      🛡️ Thay cầu chì mới
+                    </button>
+                  )}
+                  {deadBattery && (
+                    <button
+                      type="button"
+                      onClick={() => handleReplaceCircuitBattery(deadBattery.instanceId)}
+                      className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 border border-amber-200/80 cursor-pointer"
+                      title="Pin đã hết điện — thay pin mới"
+                    >
+                      🔋 Thay pin mới
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* Sơ đồ mạch 2D tự vẽ từ mạch 3D */}
+            <div className="mt-2 pt-1.5 border-t border-slate-800/90">
               <button
                 type="button"
-                onClick={() => handleApplyCircuitPresetInternal('case6-correct')}
-                className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-600/85 hover:bg-emerald-500 text-white cursor-pointer"
-                title="Trường hợp 6: Mạch chuẩn 3.0V (Ampe kế nối tiếp, Vôn kế song song bóng đèn)"
+                onClick={() => setIsCircuitDiagramOpen((v) => !v)}
+                className="w-full text-left px-1 py-0.5 rounded text-[11px] font-bold text-slate-200 hover:bg-slate-800/70 cursor-pointer"
               >
-                ✅ TH6: Mạch Chuẩn
+                {isCircuitDiagramOpen ? '▾' : '▸'} 🗺️ Sơ đồ mạch 2D (tự vẽ từ
+                mạch 3D)
               </button>
-              <button
-                type="button"
-                onClick={() =>
-                  handleApplyCircuitPresetInternal('case2-voltmeter-series')
-                }
-                className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-600/80 hover:bg-amber-500 text-white cursor-pointer"
-                title="Trường hợp 2: Mắc Vôn kế nối tiếp làm cản trở dòng điện"
-              >
-                ⚠️ TH2: Vôn kế nối tiếp
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  handleApplyCircuitPresetInternal('case3-ammeter-parallel-short')
-                }
-                className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-600/85 hover:bg-red-500 text-white cursor-pointer"
-                title="Trường hợp 3: Mắc Ampe kế song song gây Đoản mạch (Chập mạch)"
-              >
-                🔥 TH3: Đoản mạch
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  handleApplyCircuitPresetInternal('case4-reverse-polarity')
-                }
-                className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-600/80 hover:bg-purple-500 text-white cursor-pointer"
-                title="Trường hợp 4: Cắm ngược cực (+) và (-) của đồng hồ đo"
-              >
-                🔄 TH4: Ngược cực
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  handleApplyCircuitPresetInternal('case5-over-range-06a')
-                }
-                className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-600/80 hover:bg-orange-500 text-white cursor-pointer"
-                title="Trường hợp 5: Cắm sai vào cả 2 cọc dương bỏ trống cọc âm (-)"
-              >
-                ⚠️ TH5: Sai cọc đo
-              </button>
+              {isCircuitDiagramOpen && (
+                <div className="mt-1 rounded-lg bg-white/95 p-1.5 text-slate-900">
+                  <CircuitDiagram2D
+                    result={circuitSolverResult}
+                    wires={circuitWires}
+                    instances={instances}
+                    archetypeOf={(inst) =>
+                      assetsMap.get(inst.assetId)?.geometry.proceduralArchetype
+                    }
+                  />
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -22735,7 +23586,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   <span>🧰 Kho Đồ Dùng & Dây Điện 3D</span>
                 </h3>
                 <p className="text-[10px] text-slate-300 mt-0.5">
-                  Chọn dụng cụ đã có để đặt ra bàn hoặc bấm vào cọc 3D để nối dây
+                  Chọn dụng cụ đã có để đặt ra bàn; dây điện thì kéo đầu dây tới cọc để cắm
                 </p>
               </div>
               <button
@@ -22751,10 +23602,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             <div className="px-3 py-2 bg-slate-900/90 border-b border-slate-800 flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-amber-200">
-                  🔌 Dây Điện Bắp Chuối (Click vào 2 cọc 3D để nối):
+                  🔌 Dây Điện Bắp Chuối (Kéo đầu dây tới cọc để cắm):
                 </span>
                 <span className="text-[10px] font-mono text-slate-400">
-                  Đang cắm: {circuitWires.length} dây
+                  Đang có: {circuitWires.length} dây
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -22782,11 +23633,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSpawnDcCircuitKit('correct')}
+                  onClick={() => handleSpawnDcCircuitKit()}
                   className="py-1 px-2 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-300/60 cursor-pointer"
-                  title="Lấy trọn bộ mạch điện 1 chiều và tự động nối dây chuẩn 3.0V"
+                  title="Lấy trọn bộ mạch điện 1 chiều (kèm cầu chì 1A) — không tự nối dây, tự kéo dây cắm"
                 >
-                  ⚡ Mạch 3V
+                  ⚡ Bộ mạch điện
                 </button>
                 <button
                   type="button"
@@ -26175,10 +27026,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           🔌 Chọn cọc cắm dây:
                         </span>
                         {deviceTerminals.map((term) => {
+                          // Đợt 3.10 — Tô sáng cọc đang là ứng viên bắt dính
+                          // khi kéo đầu giắc (thay cho "cọc chờ nối" cũ).
+                          const snap = circuitSnapCandidateRef.current;
                           const isPicked =
-                            pendingTerminalPick?.instanceId ===
-                              activeInstance.instanceId &&
-                            pendingTerminalPick?.terminalId === term.id;
+                            snap?.instanceId === activeInstance.instanceId &&
+                            snap?.terminalId === term.id;
                           return (
                             <button
                               key={term.id}

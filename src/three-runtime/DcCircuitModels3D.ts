@@ -788,12 +788,105 @@ export function buildDcAnalogMeterModel(type: 'A' | 'V'): THREE.Group {
 /**
  * Tạo dây cắm bắp chuối 3D nối giữa 2 điểm thế giới (pStart -> pEnd)
  */
+/**
+ * Cầu chì 1A (Fuse) — đợt 3.10.
+ * Đế nhựa đen, ống thủy tinh nằm ngang chứa dây chì (đứt khi I > 1A),
+ * 2 cọc chuối FUSE_IN (trái) / FUSE_OUT (phải).
+ */
+export function buildDcFuse1AModel(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'dc_fuse_1a';
+
+  const labelCanvas = document.createElement('canvas');
+  labelCanvas.width = 256;
+  labelCanvas.height = 96;
+  const ctx = labelCanvas.getContext('2d')!;
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('CẦU CHÌ 1A', 128, 58);
+  const topTex = new THREE.CanvasTexture(labelCanvas);
+  topTex.colorSpace = THREE.SRGBColorSpace;
+
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 });
+  const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.4 });
+
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(0.084, 0.008, 0.034),
+    [darkMat, darkMat, topMat, darkMat, darkMat, darkMat],
+  );
+  base.position.y = 0.004;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  g.add(base);
+
+  // Nắp kim loại 2 đầu ống thủy tinh
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.25, metalness: 0.88 });
+  for (const x of [-0.026, 0.026]) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.006, 20), brassMat);
+    cap.rotation.z = Math.PI / 2;
+    cap.position.set(x, 0.016, 0);
+    cap.castShadow = true;
+    g.add(cap);
+  }
+
+  // Ống thủy tinh trong suốt chứa dây chì
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.35,
+    roughness: 0.05,
+    transmission: 0.8,
+  });
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.052, 20), glassMat);
+  glass.rotation.z = Math.PI / 2;
+  glass.position.set(0, 0.016, 0);
+  glass.name = 'fuse_glass';
+  g.add(glass);
+
+  // Dây chì bên trong ống (ẩn đi khi cầu chì đã đứt)
+  const fuseWire = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0012, 0.0012, 0.046, 10),
+    new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.9 }),
+  );
+  fuseWire.rotation.z = Math.PI / 2;
+  fuseWire.position.set(0, 0.016, 0);
+  fuseWire.name = 'fuse_element';
+  g.add(fuseWire);
+
+  // 2 cọc FUSE_IN (trái) / FUSE_OUT (phải)
+  g.add(createBananaTerminalSocket('FUSE_IN', 'FUSE IN', 0x1e242b, -0.032, 0.014, 0));
+  g.add(createBananaTerminalSocket('FUSE_OUT', 'FUSE OUT', 0xd92626, 0.032, 0.014, 0));
+
+  return g;
+}
+
+/**
+ * Đợt 3.10 — Dây nối bắp chuối dạng vật thể 3D độc lập, có 2 đầu giắc cắm
+ * rõ ràng. Dây VÕNG tự nhiên xuống mặt bàn (không vồng lên, không thẳng cứng).
+ * Mỗi đầu giắc có hitbox riêng (userData.isCircuitPlug) để học sinh kéo thả
+ * bằng chuột/cảm ứng; đầu rời nằm phẳng trên bàn.
+ *
+ * @param opts.looseStart / opts.looseEnd — đầu dây đang rời (chưa cắm cọc):
+ *   giắc nằm phẳng trên bàn, cáp thoát ra theo hướng ngang.
+ * @param opts.selected — dây đang được chọn: phát sáng nhẹ để nhận biết.
+ * @param opts.currentA — dòng qua dây (A): dây nóng đỏ dần khi dòng lớn
+ *   (đoản mạch: dây nóng đỏ, cảnh báo nguy hiểm).
+ */
 export function build3DBananaWireBetweenPoints(
   wireId: string,
   pStart: THREE.Vector3,
   pEnd: THREE.Vector3,
   colorHex: number,
   arcLift = 0.055,
+  opts?: {
+    looseStart?: boolean;
+    looseEnd?: boolean;
+    selected?: boolean;
+    currentA?: number;
+  },
 ): THREE.Group {
   const g = new THREE.Group();
   g.name = `banana_wire_${wireId}`;
@@ -801,11 +894,25 @@ export function build3DBananaWireBetweenPoints(
     isCircuitWire: true,
     wireId,
   };
+  void arcLift;
 
+  const heatRatio = Math.max(
+    0,
+    Math.min(1, ((opts?.currentA ?? 0) - 0.5) / 3.5),
+  );
+  const cableMat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    roughness: 0.36,
+    metalness: 0.08,
+    emissive: opts?.selected ? 0xfacc15 : 0xff4500,
+    emissiveIntensity: opts?.selected ? 0.5 : heatRatio * 0.9,
+  });
   const bootMat = new THREE.MeshStandardMaterial({
     color: colorHex,
     roughness: 0.32,
     metalness: 0.1,
+    emissive: opts?.selected ? 0xfacc15 : 0x000000,
+    emissiveIntensity: opts?.selected ? 0.5 : 0,
   });
   const pinMat = new THREE.MeshStandardMaterial({
     color: 0xe2e8f0,
@@ -813,14 +920,35 @@ export function build3DBananaWireBetweenPoints(
     metalness: 0.9,
   });
 
-  [pStart, pEnd].forEach((pt) => {
+  const buildPlug = (
+    pt: THREE.Vector3,
+    otherPt: THREE.Vector3,
+    end: 'from' | 'to',
+    loose: boolean,
+  ): THREE.Vector3 => {
     const plug = new THREE.Group();
-    plug.position.copy(pt);
-    plug.userData = g.userData;
+    const plugUserData = {
+      isCircuitPlug: true,
+      wireId,
+      end,
+    };
+    plug.userData = plugUserData;
+    if (loose) {
+      // Đầu dây rời: giắc nằm phẳng trên bàn, chấu hướng ra ngoài
+      // (xa đầu dây còn lại) để cáp thoát ra tự nhiên.
+      const dir = new THREE.Vector3(pt.x - otherPt.x, 0, pt.z - otherPt.z);
+      if (dir.lengthSq() < 1e-8) dir.set(1, 0, 0);
+      dir.normalize();
+      plug.position.set(pt.x, 0.012, pt.z);
+      plug.rotation.y = Math.atan2(dir.x, dir.z);
+      plug.rotation.x = Math.PI / 2 - 0.12;
+    } else {
+      plug.position.copy(pt);
+    }
 
     const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.01, 12), pinMat);
     pin.position.y = 0.008;
-    pin.userData = g.userData;
+    pin.userData = plugUserData;
     plug.add(pin);
 
     const boot = new THREE.Mesh(
@@ -829,33 +957,51 @@ export function build3DBananaWireBetweenPoints(
     );
     boot.position.y = 0.02;
     boot.castShadow = true;
-    boot.userData = g.userData;
+    boot.userData = plugUserData;
     plug.add(boot);
 
-    g.add(plug);
-  });
+    // Hitbox vô hình rộng hơn để dễ túm đầu giắc bằng chuột/cảm ứng
+    const hit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.016, 12, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }),
+    );
+    hit.position.y = 0.014;
+    hit.userData = plugUserData;
+    plug.add(hit);
 
-  const sTop = pStart.clone().add(new THREE.Vector3(0, 0.028, 0));
-  const eTop = pEnd.clone().add(new THREE.Vector3(0, 0.028, 0));
+    g.add(plug);
+
+    // Điểm cáp thoát ra khỏi giắc
+    if (loose) {
+      const dir = new THREE.Vector3(pt.x - otherPt.x, 0, pt.z - otherPt.z);
+      if (dir.lengthSq() < 1e-8) dir.set(1, 0, 0);
+      dir.normalize();
+      return new THREE.Vector3(pt.x + dir.x * 0.03, 0.013, pt.z + dir.z * 0.03);
+    }
+    return pt.clone().add(new THREE.Vector3(0, 0.028, 0));
+  };
+
+  const sTop = buildPlug(pStart, pEnd, 'from', Boolean(opts?.looseStart));
+  const eTop = buildPlug(pEnd, pStart, 'to', Boolean(opts?.looseEnd));
+
+  // Dây võng tự nhiên: điểm giữa chạm gần mặt bàn (y ≈ 0,006 m), hai đầu
+  // nâng dần lên tới giắc — như dây thật đặt trên bàn, không xuyên thiết bị.
   const dist = sTop.distanceTo(eTop);
   const mid = sTop.clone().lerp(eTop, 0.5);
-  mid.y += Math.max(0.03, Math.min(0.12, dist * 0.25 + arcLift * 0.5));
-
+  mid.y = Math.max(0.006, Math.min(sTop.y, eTop.y) - dist * 0.35);
   const ctrl1 = sTop.clone().lerp(mid, 0.45);
-  ctrl1.y += 0.025;
+  ctrl1.y = Math.max(0.006, ctrl1.y - 0.012);
   const ctrl2 = eTop.clone().lerp(mid, 0.45);
-  ctrl2.y += 0.025;
+  ctrl2.y = Math.max(0.006, ctrl2.y - 0.012);
 
   const curve = new THREE.CatmullRomCurve3([sTop, ctrl1, mid, ctrl2, eTop]);
-  const cableGeo = new THREE.TubeGeometry(curve, 36, 0.0026, 10, false);
-  const cableMesh = new THREE.Mesh(
-    cableGeo,
-    new THREE.MeshStandardMaterial({
-      color: colorHex,
-      roughness: 0.36,
-      metalness: 0.08,
-    }),
-  );
+  const cableGeo = new THREE.TubeGeometry(curve, 40, 0.0026, 10, false);
+  const cableMesh = new THREE.Mesh(cableGeo, cableMat);
   cableMesh.castShadow = true;
   cableMesh.userData = g.userData;
   g.add(cableMesh);
@@ -902,17 +1048,26 @@ export function applyDcCircuitInstanceStateToObject3D(
       wiper.position.x = -0.052 + ratio * 0.104;
     }
   } else if (arch === 'dc-light-bulb-126') {
-    const powerW = instance.instanceState.bulbPowerW ?? 0;
-    const glowRatio = THREE.MathUtils.clamp(powerW / 0.85, 0, 2.2);
+    // Đợt 3.10 — Độ sáng theo nhiệt độ dây tóc (bulbGlowW, có quán tính nhiệt:
+    // sáng dần khi nóng lên, tối dần khi nguội), không sáng "bụp" tắt "bụp".
+    const burned = Boolean(instance.instanceState.bulbBurned);
+    const glowRatio = burned
+      ? 0
+      : typeof instance.instanceState.bulbGlowW === 'number'
+        ? THREE.MathUtils.clamp(instance.instanceState.bulbGlowW, 0, 1.5)
+        : THREE.MathUtils.clamp((instance.instanceState.bulbPowerW ?? 0) / 0.85, 0, 2.2);
 
     const filament = instanceRoot.getObjectByName('bulb_filament') as THREE.Mesh | undefined;
     if (filament && filament.material instanceof THREE.MeshStandardMaterial) {
       filament.material.emissiveIntensity = glowRatio * 3.8;
+      filament.material.emissive.setHex(burned ? 0x000000 : 0xffb703);
+      if (burned) filament.material.color.setHex(0x111827);
     }
 
     const glassGlobe = instanceRoot.getObjectByName('bulb_glass_globe') as THREE.Mesh | undefined;
     if (glassGlobe && glassGlobe.material instanceof THREE.MeshPhysicalMaterial) {
       glassGlobe.material.emissiveIntensity = glowRatio * 0.95;
+      glassGlobe.material.emissive.setHex(burned ? 0x000000 : 0xffaa00);
     }
 
     const pointLight = instanceRoot.getObjectByName('bulb_point_light') as
@@ -921,22 +1076,34 @@ export function applyDcCircuitInstanceStateToObject3D(
     if (pointLight) {
       pointLight.intensity = glowRatio * 2.4;
     }
+  } else if (arch === 'dc-fuse-1a') {
+    // Đợt 3.10 — Cầu chì đã đứt: dây chì bên trong ống thủy tinh biến mất.
+    const fuseElement = instanceRoot.getObjectByName('fuse_element');
+    if (fuseElement) {
+      fuseElement.visible = !instance.instanceState.fuseBlown;
+    }
   } else if (arch === 'dc-ammeter') {
     const needle = instanceRoot.getObjectByName('plunger');
     if (needle) {
+      // Đợt 3.10 — Ưu tiên góc kim ĐANG HIỂN THỊ (có quán tính, dao động
+      // nhẹ rồi ổn định); góc đích ammeterNeedleAngleRad chỉ là mục tiêu.
       const angle =
-        typeof instance.instanceState.ammeterNeedleAngleRad === 'number'
-          ? instance.instanceState.ammeterNeedleAngleRad
-          : 0.70;
+        typeof instance.instanceState.ammeterNeedleAngleDisplayRad === 'number'
+          ? instance.instanceState.ammeterNeedleAngleDisplayRad
+          : typeof instance.instanceState.ammeterNeedleAngleRad === 'number'
+            ? instance.instanceState.ammeterNeedleAngleRad
+            : 0.7;
       needle.rotation.z = angle;
     }
   } else if (arch === 'dc-voltmeter') {
     const needle = instanceRoot.getObjectByName('plunger');
     if (needle) {
       const angle =
-        typeof instance.instanceState.voltmeterNeedleAngleRad === 'number'
-          ? instance.instanceState.voltmeterNeedleAngleRad
-          : 0.70;
+        typeof instance.instanceState.voltmeterNeedleAngleDisplayRad === 'number'
+          ? instance.instanceState.voltmeterNeedleAngleDisplayRad
+          : typeof instance.instanceState.voltmeterNeedleAngleRad === 'number'
+            ? instance.instanceState.voltmeterNeedleAngleRad
+            : 0.7;
       needle.rotation.z = angle;
     }
   }

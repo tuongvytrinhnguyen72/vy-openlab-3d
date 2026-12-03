@@ -5,6 +5,7 @@ import {
   applyDcCircuitInstanceStateToObject3D,
   buildDcAnalogMeterModel,
   buildDcBatteryHolderModel,
+  buildDcFuse1AModel,
   buildDcKnifeSwitchModel,
   buildDcLightBulb126Model,
   buildDcRheostat20Model,
@@ -3892,6 +3893,12 @@ export function buildProceduralEquipmentGroup(
     case 'dc-voltmeter': {
       addContactShadow(root, 0.058, 0.062);
       root.add(buildDcAnalogMeterModel('V'));
+      break;
+    }
+
+    case 'dc-fuse-1a': {
+      addContactShadow(root, 0.042, 0.017);
+      root.add(buildDcFuse1AModel());
       break;
     }
 

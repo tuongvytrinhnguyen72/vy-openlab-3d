@@ -134,6 +134,7 @@ export type ProceduralArchetype =
   | 'dc-rheostat-20'
   | 'dc-ammeter'
   | 'dc-voltmeter'
+  | 'dc-fuse-1a'
   | 'dc-series-circuit-kit'
   | 'thermal-heating-vessel'
   | 'ice-cubes-tray'
@@ -475,6 +476,19 @@ export interface SceneInstance {
     bulbPowerW?: number;
     bulbCurrentA?: number;
     bulbVoltageV?: number;
+    /** Đợt 3.10 — Bóng đèn đã cháy đứt dây tóc (mạch hở tại đèn; cần thay đèn mới). */
+    bulbBurned?: boolean;
+    /** Đợt 3.10 — Nhiệt độ dây tóc hiện tại (°C) — dùng cho độ sáng tăng dần và cháy đèn. */
+    bulbTempC?: number;
+    /** Đợt 3.10 — Độ sáng hiển thị của bóng đèn (0..1,5) — theo nhiệt độ dây tóc, có quán tính nhiệt. */
+    bulbGlowW?: number;
+    /** Đợt 3.10 — Góc kim ampe kế / vôn kế ĐANG HIỂN THỊ (có quán tính, dao động nhẹ rồi ổn định). */
+    ammeterNeedleAngleDisplayRad?: number;
+    voltmeterNeedleAngleDisplayRad?: number;
+    /** Đợt 3.10 — Cầu chì 1A đã đứt (mạch hở tại cầu chì; cần thay cầu chì mới). */
+    fuseBlown?: boolean;
+    /** Đợt 3.10 — Mức pin còn lại của giá đỡ pin (1 = pin mới, 0 = pin hết). */
+    batteryCharge?: number;
     weightsPiston1?: number;
     weightsPiston2?: number;
     showPascalArrows?: boolean;

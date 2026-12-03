@@ -4298,6 +4298,80 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
+    "assetId": "OL3D-EQP-DC-FUSE-0001",
+    "slug": "cau-chi-1a-bao-ve-mach-dien",
+    "name": {
+      "vi": "Cầu chì 1A bảo vệ mạch điện (FUSE_IN, FUSE_OUT)",
+      "en": "1A Fuse for Circuit Protection (FUSE_IN, FUSE_OUT)"
+    },
+    "kind": "equipment",
+    "subject": "physics",
+    "category": "electrical-equipment",
+    "categoryIds": ["electrical-equipment"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "tags": ["cau-chi", "bao-ve-mach-dien", "doan-mach", "mach-dien", "khtn-8", "khtn-9"],
+    "summary": "Cầu chì 1A mắc nối tiếp vào mạch chính để bảo vệ mạch: dây chì bên trong ống thủy tinh nóng chảy và đứt khi dòng điện vượt quá 1A (đoản mạch hoặc ampe kế mắc song song), mạch ngắt ngay. Có 2 cọc: FUSE_IN (vào) và FUSE_OUT (ra).",
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/dc-fuse-1a@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "dc-fuse-1a",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.084, "height": 0.024, "depth": 0.034 },
+      "dimensions": {
+        "height": { "value": 24, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 84, "unit": "mm", "status": "verified" },
+        "depth": { "value": 34, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 980,
+      "materialCount": 4,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Tâm đáy Cầu chì 1A" },
+        { "nodeName": "body", "role": "body", "description": "Đế cầu chì, ống thủy tinh và dây chì, 2 cọc FUSE_IN, FUSE_OUT" },
+        { "nodeName": "fuse_element", "role": "body", "description": "Dây chì bên trong ống thủy tinh (ẩn đi khi cầu chì đã đứt)" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Đế nhựa ABS đen, Ống thủy tinh, Dây chì 1A", "status": "verified" },
+      "referenceMass": { "value": 28, "unit": "g", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "rangeMin": { "value": 0, "unit": "A", "status": "verified" },
+      "rangeMax": { "value": 1.0, "unit": "A", "status": "verified" },
+      "leastCount": { "value": 0.01, "unit": "A", "status": "verified" }
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Vật lí & Điện học",
+      "authorRole": "Giáo viên Vật lí",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
     "assetId": "OL3D-EQP-THV-0001",
     "slug": "binh-thuy-tinh-chiu-nhiet-dung-nuoc-da-250ml",
     "name": {
@@ -9474,7 +9548,8 @@ export const MOCK_EQUIPMENT_KITS: EquipmentKit[] = [
       { "assetId": "OL3D-EQP-DC-RHEO-0001", "assetVersion": "1.0.0", "quantity": 1, "role": "Biến trở con chạy 20Ω (RHEO_IN, RHEO_COIL_END, RHEO_WIPER)", "optional": false },
       { "assetId": "OL3D-EQP-DC-AMM-0001", "assetVersion": "1.0.0", "quantity": 1, "role": "Ampe kế DC (AM_NEG, AM_06A, AM_3A)", "optional": false },
       { "assetId": "OL3D-EQP-DC-BULB-0001", "assetVersion": "1.0.0", "quantity": 1, "role": "Bóng đèn dây tóc 126 (R = 8.5Ω)", "optional": false },
-      { "assetId": "OL3D-EQP-DC-VOLT-0001", "assetVersion": "1.0.0", "quantity": 1, "role": "Vôn kế DC (VM_NEG, VM_6V, VM_12V)", "optional": false }
+      { "assetId": "OL3D-EQP-DC-VOLT-0001", "assetVersion": "1.0.0", "quantity": 1, "role": "Vôn kế DC (VM_NEG, VM_6V, VM_12V)", "optional": false },
+      { "assetId": "OL3D-EQP-DC-FUSE-0001", "assetVersion": "1.0.0", "quantity": 1, "role": "Cầu chì 1A bảo vệ mạch (FUSE_IN, FUSE_OUT) — mắc nối tiếp vào mạch chính", "optional": true }
     ]
   },
   {
