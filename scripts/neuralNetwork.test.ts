@@ -403,6 +403,35 @@ function testClusters(): void {
     emptyCluster.length === 0,
     emptyCluster.map((c) => c.id).join(', '),
   );
+  // D10. Nhãn bài SGK đã được Tran duyệt 22:37 +07 ngày 2026-12-03
+  // (bảng chốt 8 tên + 2 điểm, theo SGK-KHTN-AUDIT.md; cụm mạch điện
+  // giữ 1 nhãn ghi cả 2 bài theo quyết định của Tran "cứ để bài thoi").
+  const EXPECTED_SGK_TITLES: Record<string, string> = {
+    'EXP-OPTICS-812': 'Tạo ảnh qua thấu kính hội tụ — Bài 8: Thấu kính (Hình 8.12)',
+    'EXP-ARCHIMEDES': 'Lực đẩy Archimedes (Bài 17 — KHTN 8)',
+    'EXP-CHEM-POUR-CU-AGNO3': 'Phản ứng Cu + AgNO₃ — KHTN 9, Bài 19',
+    'EXP-THERMAL-ICE-BOILING': 'Các thể của chất và sự chuyển thể — KHTN 6, Bài 10',
+    'EXP-PASCAL-HYDRAULIC': 'Áp suất chất lỏng. Áp suất khí quyển (Bài 16 — KHTN 8)',
+    'EXP-DC-CIRCUIT-OHM':
+      'Mạch điện một chiều, Ampe kế, Vôn kế & Biến trở — Bài 25 (KHTN 8) & Bài 11 (KHTN 9)',
+    'EXP-FARADAY-INDUCTION':
+      'Cảm ứng điện từ. Nguyên tắc tạo ra dòng điện xoay chiều (Bài 14 — KHTN 9)',
+    'EXP-CELL-MICROSCOPY': 'Quan sát Tế bào Kính hiển vi 3D — Bài 21 (KHTN 6)',
+    'EXP-NA-CL2': 'Natri cháy trong khí clo tạo natri clorua — KHTN 9, Bài 18 (Hình 18.3)',
+    'EXP-FE-CL2': 'Sắt cháy trong khí clo tạo sắt(III) clorua — KHTN 9, Bài 18 (Hình 18.4)',
+    'EXP-NA-H2O': 'Natri tác dụng với nước — KHTN 9, Bài 18 (thí nghiệm 4)',
+  };
+  const badTitle = Object.entries(EXPECTED_SGK_TITLES)
+    .map(([id, title]) => {
+      const found = EXPERIMENT_MACRO_CLUSTERS.find((c) => c.id === id);
+      return found && found.title === title ? null : `${id} (got: ${found?.title ?? 'không có'})`;
+    })
+    .filter((x): x is string => x !== null);
+  check(
+    'D10. Mọi cụm mang đúng nhãn bài SGK đã duyệt (11/11)',
+    badTitle.length === 0,
+    badTitle.join('; '),
+  );
 }
 
 // E. Phương trình theo ngữ cảnh bài đang chọn (sửa lỗi Preview 03/12:

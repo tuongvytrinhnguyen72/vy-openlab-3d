@@ -4160,7 +4160,7 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
 export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
   {
     id: 'EXP-OPTICS-812',
-    title: 'Tạo ảnh qua Thấu kính hội tụ (Bài 8.12)',
+    title: 'Tạo ảnh qua thấu kính hội tụ — Bài 8: Thấu kính (Hình 8.12)',
     subject: 'Quang học',
     grade: 'KHTN 9',
     gradeCode: 'grade9',
@@ -4206,12 +4206,12 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
   },
   {
     id: 'EXP-ARCHIMEDES',
-    title: 'Nghiệm chứng Lực đẩy Ác-si-mét',
+    title: 'Lực đẩy Archimedes (Bài 17 — KHTN 8)',
     subject: 'Cơ học',
     grade: 'KHTN 8',
     gradeCode: 'grade8',
     deviceIds: ['electronic-balance', 'graduated-cylinder', 'overflow-can', 'spring-dynamometer', 'solid-cylinder', 'beaker-250', 'water-dispenser'],
-    description: 'Đo trọng lượng vật trong không khí và khi nhúng chìm trong nước. Chứng minh độ lớn lực đẩy Ác-si-mét đúng bằng trọng lượng phần nước bị vật chiếm chỗ.',
+    description: 'Đo trọng lượng vật trong không khí và khi nhúng chìm trong nước. Chứng minh độ lớn lực đẩy Archimedes đúng bằng trọng lượng phần nước bị vật chiếm chỗ.',
     studentGoal: 'Tại sao khi nhúng một vật vào nước ta lại cảm thấy vật nhẹ hơn?',
     coreEquation: 'F_A = P_{\\text{khí}} - P_{\\text{nước}} = \\rho \\cdot g \\cdot V',
     sgkFormula: 'Độ giảm trọng lượng = Trọng lượng nước tràn ra (F_A = P1 - P2)',
@@ -4246,18 +4246,18 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
         instruction: 'Đem cốc nước tràn đặt lên cân điện tử. Khối lượng nước tràn ra có trọng lượng đúng bằng 0.7 N!',
         activeDeviceIds: ['beaker-250', 'electronic-balance'],
         activeSynapseIds: ['SYN-BKR-BAL'],
-        focusNote: 'Kết luận: Lực đẩy Ác-si-mét đúng bằng trọng lượng nước bị chiếm chỗ!'
+        focusNote: 'Kết luận: Lực đẩy Archimedes đúng bằng trọng lượng nước bị chiếm chỗ!'
       }
     ]
   },
   {
     id: 'EXP-CHEM-POUR-CU-AGNO3',
-    title: 'Đong rót Hóa chất vào Cốc 100ml & Phản ứng Cu + AgNO₃',
+    title: 'Phản ứng Cu + AgNO₃ — KHTN 9, Bài 19',
     subject: 'Hóa học',
     grade: 'KHTN 8',
     gradeCode: 'grade8',
     deviceIds: ['beaker-bomex-100', 'reagent-bottle-agno3-400', 'reagent-bottle-naoh-400', 'copper-wire-ring-3g', 'electronic-balance'],
-    description: 'Sử dụng cốc đong thủy tinh 100ml BOMEX rỗng, kéo các lọ hóa chất (AgNO₃ 0,1M hoặc NaOH 0,1M) vào chốt bắt dính để nhập chính xác thể tích (ml) hoặc khối lượng (g) muốn rót, sau đó khảo sát phản ứng của vòng dây đồng Cu (M=64).',
+    description: 'Sử dụng cốc đong thủy tinh 100ml BOMEX rỗng, kéo các lọ hóa chất (AgNO₃ 0,1M hoặc NaOH 0,1M) vào chốt bắt dính để nhập chính xác thể tích (ml) hoặc khối lượng (g) muốn rót, sau đó khảo sát phản ứng của vòng dây đồng Cu (M=64). (Phần đong rót vào cốc thuộc KHTN 8, Bài 1.)',
     studentGoal: 'Làm thế nào để lấy chính xác một lượng dung dịch hóa chất (theo ml hoặc gam) vào cốc đong 100ml và quan sát phản ứng của đồng với muối bạc?',
     coreEquation: '\\text{Cu} + 2\\text{AgNO}_3 \\rightarrow \\text{Cu(NO}_3)_2 + 2\\text{Ag}\\downarrow',
     sgkFormula: 'Rót dung dịch theo thể tích (ml) / khối lượng (g) và nhúng vòng đồng Cu (M=64)',
@@ -4298,7 +4298,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
   },
   {
     id: 'EXP-THERMAL-ICE-BOILING',
-    title: 'Sự nóng chảy và Sự sôi của Nước đá',
+    title: 'Các thể của chất và sự chuyển thể — KHTN 6, Bài 10',
     subject: 'Nhiệt học',
     grade: 'KHTN 6',
     gradeCode: 'grade6',
@@ -4336,7 +4336,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
   },
   {
     id: 'EXP-PASCAL-HYDRAULIC',
-    title: 'Nguyên lý Pascal & Máy nén thủy lực',
+    title: 'Áp suất chất lỏng. Áp suất khí quyển (Bài 16 — KHTN 8)',
     subject: 'Cơ học',
     grade: 'KHTN 8',
     gradeCode: 'grade8',
@@ -4366,7 +4366,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
   },
   {
     id: 'EXP-DC-CIRCUIT-OHM',
-    title: 'Mạch điện một chiều, Ampe kế, Vôn kế & Biến trở',
+    title: 'Mạch điện một chiều, Ampe kế, Vôn kế & Biến trở — Bài 25 (KHTN 8) & Bài 11 (KHTN 9)',
     subject: 'Điện từ học',
     grade: 'KHTN 8',
     gradeCode: 'grade8',
@@ -4404,7 +4404,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
   },
   {
     id: 'EXP-FARADAY-INDUCTION',
-    title: 'Hiện tượng Cảm ứng Điện từ',
+    title: 'Cảm ứng điện từ. Nguyên tắc tạo ra dòng điện xoay chiều (Bài 14 — KHTN 9)',
     subject: 'Điện từ học',
     grade: 'KHTN 9',
     gradeCode: 'grade9',
@@ -4442,7 +4442,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
   },
   {
     id: 'EXP-CELL-MICROSCOPY',
-    title: 'Quan sát Tế bào Kính hiển vi 3D',
+    title: 'Quan sát Tế bào Kính hiển vi 3D — Bài 21 (KHTN 6)',
     subject: 'Sinh học',
     grade: 'KHTN 6',
     gradeCode: 'grade6',
@@ -4480,7 +4480,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
   },
   {
     id: 'EXP-NA-CL2',
-    title: 'Natri cháy trong khí clo tạo natri clorua',
+    title: 'Natri cháy trong khí clo tạo natri clorua — KHTN 9, Bài 18 (Hình 18.3)',
     subject: 'Hóa học',
     grade: 'KHTN 9',
     gradeCode: 'grade9',
@@ -4488,7 +4488,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
     description: 'Cắt một mẩu natri nhỏ bằng hạt đậu xanh từ khối natri ngâm dầu, đốt nóng trên đèn cồn rồi đưa nhanh vào bình khí clo trong tủ hút: natri cháy với ngọn lửa trắng chói, tạo khói trắng và tinh thể natri clorua bám trên thành bình.',
     studentGoal: 'Vì sao natri cháy sáng chói trong khí clo và tạo ra muối ăn trắng?',
     coreEquation: '2\\text{Na} + \\text{Cl}_2 \\rightarrow 2\\text{NaCl}',
-    sgkFormula: 'SGK KHTN 9 Hình 18.3: natri cháy trong khí clo tạo muối ăn',
+    sgkFormula: 'SGK KHTN 9 Bài 18, Hình 18.3: natri cháy trong khí clo tạo muối ăn',
     steps: [
       {
         stepNumber: 1,
@@ -4558,7 +4558,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
   },
   {
     id: 'EXP-FE-CL2',
-    title: 'Sắt cháy trong khí clo tạo sắt(III) clorua',
+    title: 'Sắt cháy trong khí clo tạo sắt(III) clorua — KHTN 9, Bài 18 (Hình 18.4)',
     subject: 'Hóa học',
     grade: 'KHTN 9',
     gradeCode: 'grade9',
@@ -4566,7 +4566,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
     description: 'Dây sắt quấn hình lò xo được đốt nóng đỏ trên đèn cồn rồi đưa nhanh vào bình khí clo trong tủ hút: sắt cháy mãnh liệt với khói cam nâu đỏ và tia lửa, tạo sắt(III) clorua; sau khi nguội, phun nước vào bình để hòa tan FeCl₃ thành dung dịch đỏ nâu.',
     studentGoal: 'Vì sao dây sắt nóng đỏ cháy mãnh liệt trong khí clo và tạo khói nâu đỏ?',
     coreEquation: '2\\text{Fe} + 3\\text{Cl}_2 \\rightarrow 2\\text{FeCl}_3',
-    sgkFormula: 'SGK Hóa 9 Bài 19 Hình 2.15: dây sắt nóng đỏ cháy trong khí clo',
+    sgkFormula: 'SGK KHTN 9 Bài 18, Hình 18.4: dây sắt nóng đỏ cháy trong khí clo',
     steps: [
       {
         stepNumber: 1,
@@ -4644,7 +4644,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
   },
   {
     id: 'EXP-NA-H2O',
-    title: 'Natri tác dụng với nước',
+    title: 'Natri tác dụng với nước — KHTN 9, Bài 18 (thí nghiệm 4)',
     subject: 'Hóa học',
     grade: 'KHTN 9',
     gradeCode: 'grade9',
