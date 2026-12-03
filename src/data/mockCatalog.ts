@@ -6023,6 +6023,663 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
+    "assetId": "OL3D-EQP-CHM-NA",
+    "slug": "lo-kim-loai-natri-na-ngam-trong-dau",
+    "name": {
+      "vi": "Kim loại Natri · Na (ngâm trong dầu)",
+      "en": "Sodium Metal · Na (Stored in Oil)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "borosilicate-glass",
+    "tags": ["natri", "sodium", "na", "kim-loai", "lo-hoa-chat", "chat-ran", "ngam-dau", "hoa-chat"],
+    "summary": "Lọ thủy tinh miệng rộng nút kín chứa kim loại natri nguyên chất ngâm trong dầu (nhãn \"Sodium — Na — Bảo quản trong dầu — Tránh nước\"). Nhấp nắp để mở, dùng dao cắt 1 mẩu chuẩn 0,5 g rồi dùng kẹp gắp kim loại dài gắp ra — tuyệt đối không cầm trực tiếp bằng con trỏ chuột. Dùng cho thí nghiệm 2Na + Cl₂ → 2NaCl (Hình 18.3 SGK Kết nối tri thức).",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Phản ứng của một số kim loại với chlorine (Hình 18.3)",
+      "standardFunction": "Cung cấp kim loại natri nguyên chất (mềm, trắng bạc) để đốt cháy trong khí chlorine tạo tinh thể muối ăn NaCl trắng.",
+      "usageGuidelines": "Bật kính bảo hộ + găng tay trước. Nhấp nắp lọ để mở. Dùng dao cắt natri cắt 1 mẩu 0,5 g, dùng kẹp gắp kim loại dài gắp ra và lau sạch dầu. Đậy kín nắp ngay sau khi lấy để natri không bị oxi hóa ngoài không khí.",
+      "safetyNote": "Natri phản ứng mạnh với nước (kể cả mồ hôi) sinh H₂ và NaOH, tỏa nhiệt mạnh gây bỏng và cháy nổ — tuyệt đối không cầm trực tiếp, không cho vào nước; chỉ giáo viên làm demo."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/chemical-bottle-na-metal@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "chemical-bottle-na-metal",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.074, "height": 0.14, "depth": 0.074 },
+      "dimensions": {
+        "height": { "value": 140, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 70, "unit": "mm", "status": "verified" },
+        "depth": { "value": 70, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 2600,
+      "materialCount": 5,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Lọ thủy tinh miệng rộng chứa natri ngâm trong dầu" },
+        { "nodeName": "body", "role": "body", "description": "Thân lọ thủy tinh + nhãn Sodium · Na" },
+        { "nodeName": "oil", "role": "body", "description": "Lớp dầu vàng nâu ở đáy lọ" },
+        { "nodeName": "chunks", "role": "body", "description": "Khối natri kim loại trắng bạc chìm trong dầu" },
+        { "nodeName": "cap", "role": "handle", "description": "Nắp vặn đen có gân chống trượt (nhấp để mở/đóng)" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Kim loại natri nguyên chất ngâm trong dầu", "status": "verified" },
+      "referenceMass": { "value": 100, "unit": "g", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "KHTN 9 · Kim loại Natri Na"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-CHM-CL2",
+    "slug": "binh-khi-chlorine-cl2-binh-non-erlenmeyer",
+    "name": {
+      "vi": "Bình khí Chlorine · Cl₂ (bình nón 250 ml)",
+      "en": "Chlorine Gas Flask · Cl₂ (Erlenmeyer 250 ml)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "borosilicate-glass",
+    "tags": ["clo", "chlorine", "cl2", "khi-doc", "binh-non", "erlenmeyer", "hoa-chat", "khi"],
+    "summary": "Bình nón Erlenmeyer 250 ml chứa sẵn khí chlorine màu vàng lục, nhãn \"Chlorine — Cl₂ — Khí độc — Chỉ dùng trong tủ hút\", lúc chưa làm đậy bằng nút bần. Chỉ mở khi tủ hút ĐANG BẬT. Đưa nhanh muỗng đốt có natri đang cháy vào rồi đậy ngay bằng nút cao su có thìa sắt xuyên qua — natri cháy sáng vàng-trắng, sinh khói trắng, tinh thể NaCl trắng bám thành bình (2Na + Cl₂ → 2NaCl).",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Phản ứng của một số kim loại với chlorine (Hình 18.3)",
+      "standardFunction": "Cung cấp môi trường khí chlorine vàng lục để natri cháy trong đó tạo tinh thể muối ăn NaCl trắng bám thành bình.",
+      "usageGuidelines": "Bật tủ hút trước rồi mới mở nút bần. Đưa nhanh muỗng đốt có natri đang cháy vào bình, đậy ngay bằng nút cao su có thìa sắt xuyên qua. Đợi phản ứng xong và bình nguội hẳn mới được mở bình.",
+      "safetyNote": "Khí clo rất độc, ăn mòn phổi, mắt và da — chỉ mở bình khi tủ hút đang bật; không mở bình khi phản ứng đang chạy; không hít khói trắng trong bình."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/chlorine-flask-erlenmeyer@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "chlorine-flask-erlenmeyer",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.084, "height": 0.17, "depth": 0.084 },
+      "dimensions": {
+        "height": { "value": 170, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 84, "unit": "mm", "status": "verified" },
+        "depth": { "value": 84, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 3200,
+      "materialCount": 6,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Bình nón Erlenmeyer chứa khí clo vàng lục" },
+        { "nodeName": "body", "role": "body", "description": "Thân nón thủy tinh + nhãn Chlorine · Cl₂" },
+        { "nodeName": "gas", "role": "body", "description": "Khí clo màu vàng lục lấp đầy bình" },
+        { "nodeName": "cork", "role": "handle", "description": "Nút bần đậy bình lúc chưa làm (nhấp để mở/đóng)" },
+        { "nodeName": "rubber-stopper", "role": "handle", "description": "Nút cao su có thìa sắt xuyên qua — đậy kín ngay khi đưa natri vào" },
+        { "nodeName": "flame", "role": "body", "description": "Ngọn lửa cam của natri đang cháy trong bình" },
+        { "nodeName": "crystals", "role": "body", "description": "Tinh thể NaCl trắng bám thành bình sau phản ứng" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Thủy tinh borosilicate chứa khí Cl₂", "status": "verified" },
+      "capacity": { "value": 250, "unit": "mL", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "KHTN 9 · Bình khí Chlorine Cl₂"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-FHD-0001",
+    "slug": "tu-hut-phong-thi-nghiem-fume-hood",
+    "name": {
+      "vi": "Tủ hút (Fume Hood)",
+      "en": "Fume Hood"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "stainless-steel",
+    "tags": ["tu-hut", "fume-hood", "hut-khi-doc", "an-toan", "thong-gio", "quat-hut"],
+    "summary": "Tủ hút đứng sàn: khoang làm việc có kính chắn trước, quạt hút khí độc ra ngoài qua ống thoát trên nóc, đèn chiếu sáng khoang. Đặt mặc định trong phòng thí nghiệm (tắt sẵn) — bấm nút trên tủ hoặc trong bảng điều khiển để BẬT khi làm thí nghiệm sinh khí độc (VD: Na + Cl₂, Cu + HNO₃ → NO₂). Chỉ mở bình khí độc khi tủ hút đang bật.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
+      "chapter": "Bài 1: Giới thiệu một số dụng cụ và hóa chất",
+      "lesson": "An toàn trong phòng thí nghiệm",
+      "standardFunction": "Hút khí độc, hơi acid và khói độc ra khỏi khu vực làm việc, bảo vệ đường hô hấp khi làm thí nghiệm sinh khí độc.",
+      "usageGuidelines": "Bấm nút nguồn trên mặt trước tủ (hoặc nút Bật tủ hút trong bảng điều khiển) — đợi quạt chạy và đèn trong tủ sáng rồi mới mở bình khí độc. Làm việc trong khoang, sau tấm kính chắn.",
+      "safetyNote": "Tuyệt đối không mở bình khí độc (Cl₂, NO₂, Br₂...) khi tủ hút chưa bật. Không thò đầu vào trong khoang khi quạt đang chạy."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/fume-hood@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "fume-hood",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.9, "height": 2.1, "depth": 0.75 },
+      "dimensions": {
+        "height": { "value": 2100, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 900, "unit": "mm", "status": "verified" },
+        "depth": { "value": 750, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 3800,
+      "materialCount": 5,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Tủ hút đứng sàn (tủ dưới + khoang + hộp nóc)" },
+        { "nodeName": "fan", "role": "body", "description": "Quạt hút 4 cánh trên nóc (quay khi bật)" },
+        { "nodeName": "light", "role": "body", "description": "Đèn LED chiếu sáng khoang làm việc" },
+        { "nodeName": "sash", "role": "body", "description": "Kính chắn trước trong suốt" },
+        { "nodeName": "switch", "role": "handle", "description": "Nút bật/tắt tủ hút + đèn báo (đỏ = tắt, xanh = bật)" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Thép sơn tĩnh điện + kính cường lực", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Tủ hút PTN · Fume Hood"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-TON-0001",
+    "slug": "kep-gap-kim-loai-dai-panh-thi-nghiem",
+    "name": {
+      "vi": "Kẹp gắp kim loại dài (Panh)",
+      "en": "Long Metal Tongs / Forceps"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus", "support-hardware"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "stainless-steel",
+    "tags": ["kep-gap", "panh", "tongs", "kep", "vat-nong", "cam-vat-nong", "hoa-chat"],
+    "summary": "Kẹp gắp kim loại dài 22 cm bằng thép không gỉ, hai càng có răng cưa ở đầu kẹp. Nguyên lý: kẹp giữ vật nóng / hóa chất nguy hiểm ở khoảng cách an toàn, tay không chạm trực tiếp. Dùng để gắp mẩu natri ra khỏi lọ dầu (thí nghiệm 2Na + Cl₂ → 2NaCl) và mọi thao tác cầm vật nóng trong phòng thí nghiệm.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Phản ứng của một số kim loại với chlorine (Hình 18.3)",
+      "standardFunction": "Gắp và giữ vật rắn nóng hoặc hóa chất nguy hiểm (natri kim loại) ở khoảng cách an toàn, không dùng tay trực tiếp.",
+      "usageGuidelines": "Bóp nhẹ chuôi để mở đầu kẹp, kẹp chặt mẩu natri rồi nhấc ra khỏi lọ dầu, lau sạch dầu trước khi đưa vào muỗng đốt.",
+      "safetyNote": "Không dùng kẹp gắp để cầm vật quá nặng hoặc trơn trượt — siết chặt đầu kẹp trước khi nhấc."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/metal-tongs@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "metal-tongs",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.22, "height": 0.012, "depth": 0.03 },
+      "dimensions": {
+        "height": { "value": 12, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 220, "unit": "mm", "status": "verified" },
+        "depth": { "value": 30, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 900,
+      "materialCount": 2,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Kẹp gắp kim loại dài 22 cm" },
+        { "nodeName": "tips", "role": "body", "description": "Đầu kẹp có răng cưa giữ vật" },
+        { "nodeName": "sodium", "role": "body", "description": "Mẩu natri đang được kẹp giữ (hiện khi lấy natri)" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Thép không gỉ", "status": "verified" },
+      "referenceMass": { "value": 80, "unit": "g", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Panh thép · Kẹp gắp 22 cm"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-CSP-0001",
+    "slug": "muong-dot-thia-sat-dot-chat-ran-trong-binh-khi",
+    "name": {
+      "vi": "Muỗng đốt / Thìa sắt (Combustion Spoon)",
+      "en": "Combustion Spoon / Iron Spoon"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "stainless-steel",
+    "tags": ["muong-dot", "thia-sat", "combustion-spoon", "dot-chat-ran", "muong", "hoa-chat"],
+    "summary": "Muỗng đốt bằng sắt: lòng thìa nhỏ đựng mẩu chất rắn, cán dài 25 cm đưa vào bình khí. Nguyên lý: lòng thìa giữ mẩu natri khi đun trên đèn cồn và khi cháy trong bình clo; cán dài giữ tay xa ngọn lửa và khí độc. Dùng cho mọi thí nghiệm đốt chất rắn trong bình khí (Na + Cl₂, S + O₂...). Khác muỗng lấy hóa chất inox (chỉ để múc bột/hạt).",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Phản ứng của một số kim loại với chlorine (Hình 18.3)",
+      "standardFunction": "Đựng mẩu natri khi đun nóng chảy trên đèn cồn và đưa nhanh vào bình khí chlorine để cháy.",
+      "usageGuidelines": "Đặt mẩu natri vào lòng thìa, hơ trên đèn cồn cho nóng chảy và cháy sáng cam, rồi đưa nhanh cán thìa vào bình clo và đậy nút cao su có thìa sắt xuyên qua.",
+      "safetyNote": "Cán thìa rất nóng sau khi đốt — không chạm tay vào lòng thìa; để nguội hẳn trước khi cất."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/combustion-spoon@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "combustion-spoon",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.27, "height": 0.014, "depth": 0.026 },
+      "dimensions": {
+        "height": { "value": 14, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 270, "unit": "mm", "status": "verified" },
+        "depth": { "value": 26, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 1100,
+      "materialCount": 2,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Muỗng đốt sắt cán dài 25 cm" },
+        { "nodeName": "bowl", "role": "body", "description": "Lòng thìa đựng mẩu chất rắn" },
+        { "nodeName": "sodium", "role": "body", "description": "Mẩu natri trong lòng thìa (sáng cam khi đun nóng)" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Sắt / thép chịu nhiệt", "status": "verified" },
+      "referenceMass": { "value": 45, "unit": "g", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Muỗng đốt · Thìa sắt 25 cm"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-RSS-0001",
+    "slug": "nut-cao-su-co-thia-sat-xuyen-qua",
+    "name": {
+      "vi": "Nút cao su có thìa sắt xuyên qua",
+      "en": "Rubber Stopper with Iron Spoon"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "rubber",
+    "tags": ["nut-cao-su", "thia-sat", "nut", "day-kin", "binh-khi", "hoa-chat"],
+    "summary": "Nút cao su hình nón cụt, có thìa sắt xuyên qua giữa: lòng thìa ở đầu dưới đựng mẩu chất rắn, cán thìa nhô lên trên. Nguyên lý: đậy kín bình ngay khi đưa mẫu vào (khí độc không thoát ra) mà vẫn giữ được mẫu trong bình. Dùng trong thí nghiệm Na + Cl₂ và mọi thí nghiệm cần đậy kín nhanh.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Phản ứng của một số kim loại với chlorine",
+      "standardFunction": "Đậy kín bình khí chlorine ngay khi đưa muỗng đốt có natri đang cháy vào, giữ khí clo trong bình.",
+      "usageGuidelines": "Sau khi đưa nhanh muỗng đốt vào bình, ấn nút cao su xuống cổ bình cho kín. Thìa sắt xuyên qua nút giữ mẩu natri lơ lửng trong bình khí.",
+      "safetyNote": "Ấn nút vừa đủ chặt — nút quá chặt có thể bật ra khi áp suất trong bình tăng."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/rubber-stopper-spoon@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "rubber-stopper-spoon",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.04, "height": 0.15, "depth": 0.04 },
+      "dimensions": {
+        "height": { "value": 150, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 40, "unit": "mm", "status": "verified" },
+        "depth": { "value": 40, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 1000,
+      "materialCount": 3,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Nút cao su hình nón cụt + thìa sắt xuyên qua" },
+        { "nodeName": "cone", "role": "body", "description": "Nút cao su đậy kín cổ bình" },
+        { "nodeName": "spoon", "role": "body", "description": "Thìa sắt xuyên qua nút, lòng thìa ở đầu dưới" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Cao su + thép", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Nút cao su có thìa sắt"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-CRK-0001",
+    "slug": "nut-ban-day-binh-thi-nghiem",
+    "name": {
+      "vi": "Nút bần (Cork Stopper)",
+      "en": "Cork Stopper"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "cork",
+    "tags": ["nut-ban", "cork", "nut", "day-binh", "hoa-chat"],
+    "summary": "Nút bần hình nón cụt đậy kín cổ bình thủy tinh. Nguyên lý: bần mềm, đàn hồi, bịt kín cổ bình để khí trong bình (VD: khí clo) không thoát ra ngoài. Dùng đậy bình khí clo lúc chưa làm thí nghiệm Na + Cl₂ và mọi bình cần đậy kín tạm thời.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
+      "chapter": "Bài 1: Giới thiệu một số dụng cụ và hóa chất",
+      "lesson": "Dụng cụ thí nghiệm",
+      "standardFunction": "Đậy kín cổ bình thủy tinh, giữ khí hoặc dung dịch trong bình không bay hơi, không thoát ra ngoài.",
+      "usageGuidelines": "Ấn nút bần xuống cổ bình cho vừa khít. Nhấp vào nút để mở ra khi cần.",
+      "safetyNote": "Không dùng nút bần với dung dịch kiềm mạnh lâu ngày (bần bị ăn mòn)."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/cork-stopper@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "cork-stopper",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.036, "height": 0.032, "depth": 0.036 },
+      "dimensions": {
+        "height": { "value": 32, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 36, "unit": "mm", "status": "verified" },
+        "depth": { "value": 36, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 400,
+      "materialCount": 1,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Nút bần hình nón cụt" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Bần (vỏ cây sồi)", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Nút bần PTN"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
+    "assetId": "OL3D-EQP-KNF-0001",
+    "slug": "dao-cat-natri-kim-loai-mem",
+    "name": {
+      "vi": "Dao cắt Natri",
+      "en": "Sodium Cutting Knife"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "stainless-steel",
+    "tags": ["dao", "cat-natri", "knife", "kim-loai-mem", "hoa-chat"],
+    "summary": "Dao nhỏ lưỡi thép dùng để cắt kim loại mềm. Nguyên lý: natri là kim loại rất mềm (cắt được bằng dao thường), cắt khối natri trong dầu thành mẩu nhỏ chuẩn 0,5 g (cỡ hạt đậu) để làm thí nghiệm. Dùng lại khi cần cắt kim loại mềm.",
+    "textbookRef": {
+      "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
+      "chapter": "Kim loại",
+      "lesson": "Phản ứng của một số kim loại với chlorine (Hình 18.3)",
+      "standardFunction": "Cắt khối natri mềm thành mẩu nhỏ chuẩn 0,5 g để đốt trong khí chlorine.",
+      "usageGuidelines": "Đặt khối natri trên mặt phẳng sạch trong lọ dầu, ấn lưỡi dao cắt dứt khoát 1 mẩu 0,5 g rồi dùng kẹp gắp lấy ra. Lau sạch lưỡi dao sau khi dùng.",
+      "safetyNote": "Cắt dứt khoát, tay cầm dao chắc chắn — lưỡi dao sắc; không cắt natri khô ngoài dầu."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/sodium-knife@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "sodium-knife",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.18, "height": 0.024, "depth": 0.02 },
+      "dimensions": {
+        "height": { "value": 24, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 180, "unit": "mm", "status": "verified" },
+        "depth": { "value": 20, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 700,
+      "materialCount": 2,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Dao cắt natri (cán + lưỡi thép)" },
+        { "nodeName": "blade", "role": "body", "description": "Lưỡi dao thép cắt kim loại mềm" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Thép không gỉ + cán nhựa", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Dao cắt natri PTN"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-03",
+      "updatedAt": "2026-12-03",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
     "assetId": "OL3D-EQP-BKR-100",
     "slug": "coc-dong-thuy-tinh-100ml-bomex",
     "name": {

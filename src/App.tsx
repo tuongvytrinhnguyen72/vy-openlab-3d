@@ -78,6 +78,10 @@ import {
 } from './three-runtime/phPaper/phPaperEngine';
 import { PH_PAPER_STRIP_COUNT } from './three-runtime/PhPaper3D';
 import {
+  NA_CL_REACTION,
+  massDangerLevel,
+} from './three-runtime/naCl/naClEngine';
+import {
   ASSUMED_DEFAULTS as MOMENLUC_ASSUMED_DEFAULTS,
   DEFAULT_VISUAL_LAYERS as MOMENLUC_DEFAULT_VISUAL_LAYERS,
   createInitialMomentWeights,
@@ -1565,6 +1569,63 @@ export default function App() {
                     phSourceBookletId: null,
                   }
                 : {}),
+              // Thí nghiệm Natri + Clo: bình khí clo ban đầu đậy nút bần,
+              // chưa làm bước nào; lọ natri đậy kín nắp, chưa chọn mẩu.
+              ...(arch === 'chlorine-flask-erlenmeyer'
+                ? {
+                    naClStepIndex: 0,
+                    naClPpeOn: false,
+                    naClSodiumCapOpen: false,
+                    naClSodiumCapOpenAtSec: undefined,
+                    naClSodiumMassG: null,
+                    naClSodiumTaken: false,
+                    naClSodiumHeated: false,
+                    naClFlaskOpen: false,
+                    naClFlaskContainer: 'erlenmeyer-glass' as const,
+                    naClInserted: false,
+                    naClReactionRunning: false,
+                    naClReactionProgress: 0,
+                    naClReactionDone: false,
+                    naClFlaskCooled: false,
+                    naClCrystalsOnDish: false,
+                    naClFlaskCracked: false,
+                    naClExploded: false,
+                    naClCleanedUp: false,
+                    naClCoolStartSec: undefined,
+                    naClGrabbedBare: false,
+                    naClDroppedInWater: false,
+                    naClWetTool: false,
+                    naClIncompatibleNear: false,
+                    naClFlammablesNear: false,
+                    naClCl2OpenAttemptedHoodOff: false,
+                    naClOpenAttemptedWhileBurning: false,
+                    naClNaNotHeatedAttempt: false,
+                  }
+                : {}),
+              ...(arch === 'chemical-bottle-na-metal'
+                ? {
+                    naClSodiumCapOpen: false,
+                    naClSodiumCapOpenAtSec: undefined,
+                  }
+                : {}),
+              // Tủ hút thêm từ catalog: tắt sẵn như tủ mặc định trong phòng.
+              ...(arch === 'fume-hood'
+                ? {
+                    fumeHoodOn: false,
+                  }
+                : {}),
+              // Kẹp gắp / muỗng đốt: ban đầu chưa giữ/đựng mẩu natri.
+              ...(arch === 'metal-tongs'
+                ? {
+                    naClTongsHolding: false,
+                  }
+                : {}),
+              ...(arch === 'combustion-spoon'
+                ? {
+                    naClSpoonLoaded: false,
+                    naClSpoonHeated: false,
+                  }
+                : {}),
               ammeterNeedleAngleRad: 0.52,
               voltmeterReadingV: 0,
               voltmeterRangeMaxV: 6.0,
@@ -1702,6 +1763,39 @@ export default function App() {
       );
     },
     [scene.instances, handleAddAssetToScene, notify],
+  );
+
+  // Thí nghiệm Natri + Clo: đặt thêm 1 dụng cụ từ catalog cạnh 1
+  // instance (VD: dao/kẹp/muỗng cạnh lọ natri, đĩa thủy tinh cạnh bình
+  // clo). Không đặt trùng nếu dụng cụ đó đã có trên bàn.
+  const handleNaClSpawnEquipment = useCallback(
+    (assetId: string, nearInstanceId: string) => {
+      const near = scene.instances.find((i) => i.instanceId === nearInstanceId);
+      if (!near) return;
+      const alreadyThere = scene.instances.some(
+        (i) => i.visible && i.assetId === assetId,
+      );
+      if (alreadyThere) return;
+      const asset = assetsMap.get(assetId);
+      const [nx, , nz] = near.transform.positionM;
+      const placedCount = scene.instances.filter((i) => i.visible).length;
+      const offsetX = 0.12 + (placedCount % 3) * 0.12;
+      const offsetZ = 0.08 + Math.floor((placedCount % 9) / 3) * 0.1;
+      handleAddAssetToScene(
+        assetId,
+        [
+          Number(Math.max(-1.65, Math.min(1.65, nx + offsetX)).toFixed(3)),
+          0,
+          Number(Math.max(-0.675, Math.min(0.675, nz + offsetZ)).toFixed(3)),
+        ],
+        undefined,
+      );
+      notify(
+        `🧰 Đã đặt ${asset?.name.vi ?? assetId} cạnh ${near.assetId === 'OL3D-EQP-CHM-NA' ? 'lọ natri' : 'bình khí clo'}.`,
+        'success',
+      );
+    },
+    [scene.instances, assetsMap, handleAddAssetToScene, notify],
   );
 
   // Batch Add Multiple Selected Assets
@@ -2755,6 +2849,97 @@ export default function App() {
     }, 125);
     return () => window.clearInterval(timer);
   }, [scene.instances, assetsMap, notify]);
+
+  // Tiến trình phản ứng Natri + Clo (2Na + Cl₂ → 2NaCl) + làm nguội bình:
+  // tick 125 ms như phản ứng ống nghiệm (bước theo
+  // NA_CL_REACTION.durationSec). Mẩu natri ≥ 2 g thì bình nứt vỡ ở tiến
+  // trình 0,4; phản ứng xong thì bắt đầu đếm thời gian nguội (4 s) rồi
+  // mới được mở bình lấy tinh thể.
+  useEffect(() => {
+    const hasActiveNaCl = scene.instances.some(
+      (inst) =>
+        inst.visible &&
+        (inst.instanceState.naClReactionRunning ||
+          (inst.instanceState.naClReactionDone &&
+            !inst.instanceState.naClFlaskCooled)),
+    );
+    if (!hasActiveNaCl) return;
+    const timer = window.setInterval(() => {
+      let notifyMsg: string | null = null;
+      let notifyTone: 'success' | 'error' = 'success';
+      setScene((prev) => {
+        let changed = false;
+        const nextInstances = prev.instances.map((inst) => {
+          const st = inst.instanceState;
+          if (!inst.visible) return inst;
+          if (st.naClReactionRunning) {
+            const mass = st.naClSodiumMassG ?? 0.5;
+            const step = 1 / (NA_CL_REACTION.durationSec * 8);
+            const nextProg = Number(
+              Math.min(1, (st.naClReactionProgress ?? 0) + step).toFixed(3),
+            );
+            changed = true;
+            if (
+              massDangerLevel(mass) === 'red' &&
+              nextProg >= NA_CL_REACTION.crackProgress
+            ) {
+              notifyMsg =
+                '💥 BÌNH NỨT VỠ — dùng natri ≥ 2 g: phản ứng quá mạnh, bình nứt. Làm lại với mẩu chuẩn 0,5 g.';
+              notifyTone = 'error';
+              return {
+                ...inst,
+                instanceState: {
+                  ...st,
+                  naClReactionProgress: nextProg,
+                  naClReactionRunning: false,
+                  naClFlaskCracked: true,
+                },
+              };
+            }
+            if (nextProg >= 1) {
+              notifyMsg =
+                '✅ Phản ứng 2Na + Cl₂ → 2NaCl hoàn tất: natri cháy sáng vàng-trắng, khói trắng, tinh thể NaCl trắng bám thành bình. Đợi bình nguội hẳn rồi mới mở bình.';
+              return {
+                ...inst,
+                instanceState: {
+                  ...st,
+                  naClReactionProgress: nextProg,
+                  naClReactionRunning: false,
+                  naClReactionDone: true,
+                  naClCoolStartSec: Date.now() / 1000,
+                },
+              };
+            }
+            return {
+              ...inst,
+              instanceState: { ...st, naClReactionProgress: nextProg },
+            };
+          }
+          if (st.naClReactionDone && !st.naClFlaskCooled) {
+            const coolStart = st.naClCoolStartSec ?? Date.now() / 1000;
+            if (Date.now() / 1000 - coolStart >= NA_CL_REACTION.coolDownSec) {
+              changed = true;
+              notifyMsg =
+                '❄️ Bình đã nguội hẳn — có thể mở bình lấy tinh thể NaCl ra.';
+              return {
+                ...inst,
+                instanceState: { ...st, naClFlaskCooled: true },
+              };
+            }
+          }
+          return inst;
+        });
+        if (!changed) return prev;
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: nextInstances,
+        };
+      });
+      if (notifyMsg) notify(notifyMsg, notifyTone);
+    }, 125);
+    return () => window.clearInterval(timer);
+  }, [scene.instances, notify]);
 
   // Đun nóng ống nghiệm trên đèn cồn: Zn + S chỉ bắt đầu phản ứng khi có
   // đèn cồn đang cháy trong scene. Nếu chưa bật đèn thì cảnh báo 1 lần
@@ -6986,6 +7171,7 @@ export default function App() {
                       }
                       onPhysicalDockInteraction={handlePhysicalDockInteraction}
                       onPhPaperTearStrip={handlePhPaperTearStrip}
+                      onNaClSpawnEquipment={handleNaClSpawnEquipment}
                       onQuickLabAction={handleQuickLabAction}
                       onUpdateInstanceState={handleUpdateInstanceState}
                       onDispenseWaterVolume={handleDispenseWaterVolume}
@@ -7154,6 +7340,7 @@ export default function App() {
               }
               onPhysicalDockInteraction={handlePhysicalDockInteraction}
               onPhPaperTearStrip={handlePhPaperTearStrip}
+              onNaClSpawnEquipment={handleNaClSpawnEquipment}
               onQuickLabAction={handleQuickLabAction}
               onUpdateInstanceState={handleUpdateInstanceState}
               onDispenseWaterVolume={handleDispenseWaterVolume}

@@ -72,6 +72,17 @@ import {
   buildPhPaperStripModel,
 } from './PhPaper3D';
 import {
+  applyNaClToolState,
+  buildChlorineFlaskModel,
+  buildCombustionSpoonModel,
+  buildCorkStopperModel,
+  buildFumeHoodModel,
+  buildMetalTongsModel,
+  buildRubberStopperSpoonModel,
+  buildSodiumBottleModel,
+  buildSodiumKnifeModel,
+} from './NaCl3D';
+import {
   buildOpticalBeamLampModel,
   syncOpticalBeamLampFromInstanceState,
 } from './OpticalBeamLamp3D';
@@ -4115,6 +4126,56 @@ export function buildProceduralEquipmentGroup(
       break;
     }
 
+    // Thí nghiệm Natri + Clo → Muối ăn (2Na + Cl₂ → 2NaCl): lọ natri
+    // ngâm dầu, bình khí clo (bình nón), tủ hút, kẹp gắp, muỗng đốt,
+    // nút cao su có thìa sắt, nút bần, dao cắt natri.
+    case 'chemical-bottle-na-metal': {
+      addContactShadow(root, 0.04, 0.04);
+      root.add(buildSodiumBottleModel());
+      break;
+    }
+
+    case 'chlorine-flask-erlenmeyer': {
+      addContactShadow(root, 0.05, 0.05);
+      root.add(buildChlorineFlaskModel());
+      break;
+    }
+
+    case 'fume-hood': {
+      root.add(buildFumeHoodModel().group);
+      break;
+    }
+
+    case 'metal-tongs': {
+      addContactShadow(root, 0.11, 0.015);
+      root.add(buildMetalTongsModel());
+      break;
+    }
+
+    case 'combustion-spoon': {
+      addContactShadow(root, 0.135, 0.013);
+      root.add(buildCombustionSpoonModel());
+      break;
+    }
+
+    case 'rubber-stopper-spoon': {
+      addContactShadow(root, 0.025, 0.025);
+      root.add(buildRubberStopperSpoonModel());
+      break;
+    }
+
+    case 'cork-stopper': {
+      addContactShadow(root, 0.02, 0.02);
+      root.add(buildCorkStopperModel());
+      break;
+    }
+
+    case 'sodium-knife': {
+      addContactShadow(root, 0.09, 0.012);
+      root.add(buildSodiumKnifeModel());
+      break;
+    }
+
     case 'ac-power-strip-220v': {
       root.add(buildAcPowerStrip220vModel(isSoftwareGl));
       break;
@@ -4978,6 +5039,12 @@ export function applyInstanceStateToObject3D(
   // và khung khoanh sáng ô pH đúng khi so màu.
   if (arch === 'ph-paper-booklet') {
     applyPhPaperBookletState(instanceRoot, instance);
+  }
+
+  // 27b. Thí nghiệm Natri + Clo — đồng bộ dụng cụ cầm natri (kẹp gắp
+  // đang giữ mẩu natri / muỗng đốt đang đựng mẩu natri đã đun nóng).
+  if (arch === 'metal-tongs' || arch === 'combustion-spoon') {
+    applyNaClToolState(instanceRoot, instance);
   }
 
   // 27. Bộ 6 lọ hóa chất thí nghiệm (Zn, S, CaCO3, CuSO4, Br2, HCl) & Muỗng lấy hóa chất Inox & Ống hút nhỏ giọt

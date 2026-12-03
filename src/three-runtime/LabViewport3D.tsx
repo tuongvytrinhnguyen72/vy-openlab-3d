@@ -210,6 +210,28 @@ import {
 import { measurePipetteLiquid, pourEquivalents } from './phPaper/phPaperEngine';
 import { PhPaperControls } from '../components/viewport/PhPaperControls';
 import {
+  buildFumeHoodModel,
+  stepFumeHoodAnimation,
+  stepNaClFlaskAnimation,
+  stepNaClSodiumBottleAnimation,
+} from './NaCl3D';
+import {
+  activeAmberWarning,
+  activeRedDanger,
+  naClInstancePatchFromState,
+  naClReduce,
+  naClStateFromInstance,
+  type NaClAction,
+} from './naCl/naClEngine';
+import {
+  getNaClDangerSnapshot,
+  setNaClAlerts,
+  setNaClHoodOn,
+  subscribeNaClDanger,
+} from './naCl/naClDangerStore';
+import { NaClControls } from '../components/viewport/NaClControls';
+import { NaClDangerBanner } from '../components/viewport/NaClDangerBanner';
+import {
   computeOpticalLampKnobDragOffset,
   dragOpticalLampKnobAtWorldPoint,
   getOpticalBeamLampRuntime,
@@ -1709,6 +1731,9 @@ interface LabViewport3DProps {
   /** Giấy chỉ thị pH vạn năng: xé 1 mẩu giấy từ tập giấy (App tạo instance
       mẩu giấy rời cạnh tập giấy và trừ số giấy còn lại trong tập). */
   onPhPaperTearStrip?: (bookletInstanceId: string) => void;
+  /** Thí nghiệm Natri + Clo: đặt thêm dụng cụ từ catalog cạnh 1 instance
+      (VD: dao/kẹp/muỗng cạnh lọ natri, đĩa thủy tinh cạnh bình clo). */
+  onNaClSpawnEquipment?: (assetId: string, nearInstanceId: string) => void;
   onAddAssetToTable?: (assetId: string) => void;
   onOpenGlobalEquipmentLibrary?: () => void;
   trashedCount?: number;
@@ -4414,6 +4439,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   onToggleDetailedGuides,
   onOpenAssetDetailModal,
   onPhPaperTearStrip,
+  onNaClSpawnEquipment,
   onAddAssetToTable,
   onOpenGlobalEquipmentLibrary,
   trashedCount = 0,
@@ -5388,6 +5414,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   onQuickLabActionRef.current = onQuickLabAction;
   const onPhPaperTearStripRef = useRef(onPhPaperTearStrip);
   onPhPaperTearStripRef.current = onPhPaperTearStrip;
+  const onNaClSpawnEquipmentRef = useRef(onNaClSpawnEquipment);
+  onNaClSpawnEquipmentRef.current = onNaClSpawnEquipment;
   const onUpdateInstanceStateRef = useRef(onUpdateInstanceState);
   onUpdateInstanceStateRef.current = onUpdateInstanceState;
   const onRealtimeTiltPourRef = useRef(onRealtimeTiltPour);
@@ -5395,6 +5423,332 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
+
+  // ===========================================================================
+  // THÍ NGHIỆM NATRI + CLO → MUỐI ĂN (2Na + Cl₂ → 2NaCl)
+  // ===========================================================================
+  // Tủ hút mặc định trong phòng (môi trường, như ổ điện âm sàn): build 3D
+  // gắn vào scene ở effect setup; trạng thái BẬT/TẮT sống trong
+  // naClDangerStore (kho dùng chung với banner + panel).
+  const fumeHoodBuildRef = useRef<ReturnType<typeof buildFumeHoodModel> | null>(null);
+
+  /** Bình khí clo đang làm thí nghiệm (instance đầu tiên trên bàn). */
+  const findNaClFlask = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'chlorine-flask-erlenmeyer',
+    ) ?? null;
+
+  /** Lọ natri trên bàn (nếu có). */
+  const findNaClSodiumBottle = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'chemical-bottle-na-metal',
+    ) ?? null;
+
+  /** Tủ hút có đang BẬT không: tủ mặc định trong phòng HOẶC bất kỳ tủ
+   *  hút nào thêm từ catalog đang bật. */
+  const effectiveNaClHoodOn = () =>
+    getNaClDangerSnapshot().hoodOn ||
+    instancesRef.current.some(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'fume-hood' &&
+        Boolean(i.instanceState.fumeHoodOn),
+    );
+
+  /** Số giây nắp lọ natri đã mở (đồng hồ performance.now, như nowChemSec). */
+  const naClSodiumCapOpenSec = () => {
+    const bottle = findNaClSodiumBottle();
+    if (!bottle || !bottle.instanceState.naClSodiumCapOpen) return 0;
+    const openedAt =
+      bottle.instanceState.naClSodiumCapOpenAtSec ?? performance.now() * 0.001;
+    return Math.max(0, performance.now() * 0.001 - openedAt);
+  };
+
+  /** Tính lại cảnh báo 2 mức từ trạng thái bình clo và ghi vào store
+   *  (store tự chống trùng theo id nên gọi mỗi frame cũng an toàn). */
+  const refreshNaClDangerStore = () => {
+    const flask = findNaClFlask();
+    if (!flask) {
+      setNaClAlerts(null, null);
+      return;
+    }
+    const state = naClStateFromInstance(
+      flask.instanceState,
+      effectiveNaClHoodOn(),
+      naClSodiumCapOpenSec(),
+    );
+    setNaClAlerts(activeRedDanger(state), activeAmberWarning(state));
+  };
+
+  /** Bật/tắt tủ hút mặc định trong phòng (store dùng chung). */
+  const toggleNaClDefaultHood = () => {
+    const next = !getNaClDangerSnapshot().hoodOn;
+    setNaClHoodOn(next);
+    labSoundEngine.play('ui-toggle', 0.85);
+    onNotifyRef.current(
+      next
+        ? '🌬️ Đã BẬT tủ hút — quạt hút chạy, đèn trong tủ sáng. Giờ có thể mở bình khí độc an toàn.'
+        : '🌬️ Đã TẮT tủ hút — quạt ngừng, đèn trong tủ tối. Không mở bình khí độc khi tủ hút tắt.',
+      next ? 'success' : 'warning',
+    );
+    refreshNaClDangerStore();
+    requestRenderRef.current();
+  };
+
+  /**
+   * Điều phối trung tâm thí nghiệm Natri + Clo: dựng NaClState từ
+   * instanceState của bình clo (+ tủ hút hiệu dụng + thời gian mở nắp
+   * lọ natri), chạy máy trạng thái naClReduce, ghi patch trở lại
+   * instanceState, đồng bộ nắp lọ natri / kẹp / muỗng đốt, cập nhật
+   * banner cảnh báo 2 mức + thông báo + âm thanh.
+   */
+  const dispatchNaClAction = (action: NaClAction) => {
+    const flask = findNaClFlask();
+    if (!flask) {
+      onNotifyRef.current(
+        '⚗️ Chưa có bình khí clo trên bàn — đặt bình khí clo (OL3D-EQP-CHM-CL2) lên bàn trước để bắt đầu thí nghiệm Natri + Clo.',
+        'warning',
+      );
+      return;
+    }
+    const bottle = findNaClSodiumBottle();
+    const state = naClStateFromInstance(
+      flask.instanceState,
+      effectiveNaClHoodOn(),
+      naClSodiumCapOpenSec(),
+    );
+    const result = naClReduce(state, action);
+    const patch = naClInstancePatchFromState(result.state);
+    onUpdateInstanceStateRef.current?.(flask.instanceId, patch);
+    // Đồng bộ nắp lọ natri (hoạt hình nắp trượt đọc flag trên lọ natri).
+    if (bottle && (action.type === 'open-sodium-cap' || action.type === 'close-sodium-cap')) {
+      onUpdateInstanceStateRef.current?.(bottle.instanceId, {
+        naClSodiumCapOpen: result.state.sodiumCapOpen,
+        naClSodiumCapOpenAtSec: result.state.sodiumCapOpen
+          ? performance.now() * 0.001
+          : undefined,
+      });
+    }
+    // Đồng bộ kẹp gắp / muỗng đốt với trạng thái thí nghiệm.
+    if (action.type === 'take-sodium' && result.ok) {
+      const tongs = instancesRef.current.find(
+        (i) =>
+          i.visible &&
+          assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+            'metal-tongs',
+      );
+      const spoon = instancesRef.current.find(
+        (i) =>
+          i.visible &&
+          assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+            'combustion-spoon',
+      );
+      if (tongs) {
+        onUpdateInstanceStateRef.current?.(tongs.instanceId, {
+          naClTongsHolding: true,
+        });
+      }
+      if (spoon) {
+        onUpdateInstanceStateRef.current?.(spoon.instanceId, {
+          naClSpoonLoaded: true,
+          naClSpoonHeated: false,
+        });
+      }
+    }
+    if (action.type === 'heat-sodium' && result.ok) {
+      const spoon = instancesRef.current.find(
+        (i) =>
+          i.visible &&
+          assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+            'combustion-spoon',
+      );
+      if (spoon) {
+        onUpdateInstanceStateRef.current?.(spoon.instanceId, {
+          naClSpoonHeated: true,
+        });
+      }
+    }
+    if (action.type === 'insert-sodium' && result.ok) {
+      const tongs = instancesRef.current.find(
+        (i) =>
+          i.visible &&
+          assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+            'metal-tongs',
+      );
+      const spoon = instancesRef.current.find(
+        (i) =>
+          i.visible &&
+          assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+            'combustion-spoon',
+      );
+      if (tongs) {
+        onUpdateInstanceStateRef.current?.(tongs.instanceId, {
+          naClTongsHolding: false,
+        });
+      }
+      if (spoon) {
+        onUpdateInstanceStateRef.current?.(spoon.instanceId, {
+          naClSpoonLoaded: false,
+          naClSpoonHeated: false,
+        });
+      }
+    }
+    // Bày tinh thể lên đĩa: đặt thêm 1 đĩa thủy tinh cạnh bình nếu chưa có.
+    if (action.type === 'show-crystals-on-dish' && result.ok) {
+      const hasDish = instancesRef.current.some(
+        (i) =>
+          i.visible &&
+          assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+            'watch-glass-dish',
+      );
+      if (!hasDish) {
+        onNaClSpawnEquipmentRef.current?.('OL3D-EQP-WGL-0001', flask.instanceId);
+      }
+    }
+    // Làm lại: dọn sạch cảnh báo + trạng thái dụng cụ.
+    if (action.type === 'reset') {
+      const tongs = instancesRef.current.find(
+        (i) =>
+          i.visible &&
+          assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+            'metal-tongs',
+      );
+      const spoon = instancesRef.current.find(
+        (i) =>
+          i.visible &&
+          assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+            'combustion-spoon',
+      );
+      if (tongs) {
+        onUpdateInstanceStateRef.current?.(tongs.instanceId, {
+          naClTongsHolding: false,
+        });
+      }
+      if (spoon) {
+        onUpdateInstanceStateRef.current?.(spoon.instanceId, {
+          naClSpoonLoaded: false,
+          naClSpoonHeated: false,
+        });
+      }
+      if (bottle) {
+        onUpdateInstanceStateRef.current?.(bottle.instanceId, {
+          naClSodiumCapOpen: false,
+          naClSodiumCapOpenAtSec: undefined,
+        });
+      }
+    }
+    // Cảnh báo 2 mức (banner đỏ / bảng vàng) + âm thanh.
+    const danger = activeRedDanger(result.state);
+    const warning = activeAmberWarning(result.state);
+    setNaClAlerts(danger, warning);
+    if (danger) {
+      labSoundEngine.play('danger-alarm', 1);
+    } else if (warning) {
+      labSoundEngine.play('warning-beep', 0.9);
+    } else if (result.ok && result.stepAdvanced) {
+      labSoundEngine.play('step-complete', 0.9);
+    }
+    onNotifyRef.current(
+      result.hint ??
+        (result.ok
+          ? '✅ Đã thực hiện bước tiếp theo của thí nghiệm Natri + Clo.'
+          : '⚠️ Chưa thực hiện được — xem gợi ý trong bảng điều khiển thí nghiệm.'),
+      danger ? 'error' : warning ? 'warning' : result.ok ? 'success' : 'info',
+    );
+    requestRenderRef.current();
+  };
+
+  /** Có đèn cồn nào trên bàn đang cháy không (để đun natri, bước 2). */
+  const hasLitAlcoholLamp = () =>
+    instancesRef.current.some(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'alcohol-burner' &&
+        Boolean(i.instanceState.isHeating),
+    );
+
+  /** Có đủ dao + kẹp gắp + muỗng đốt trên bàn để lấy natri không. */
+  const naClToolsReady = () => {
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    return (
+      archs.has('sodium-knife') &&
+      archs.has('metal-tongs') &&
+      archs.has('combustion-spoon')
+    );
+  };
+
+  /** Đặt các dụng cụ còn thiếu (dao/kẹp/muỗng) cạnh lọ natri. */
+  const ensureNaClTools = () => {
+    const bottle = findNaClSodiumBottle();
+    const nearId = bottle?.instanceId ?? findNaClFlask()?.instanceId;
+    if (!nearId) {
+      onNotifyRef.current(
+        '⚗️ Đặt lọ natri và bình khí clo lên bàn trước để chuẩn bị dụng cụ.',
+        'warning',
+      );
+      return;
+    }
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    const missing: { assetId: string; label: string }[] = [];
+    if (!archs.has('sodium-knife')) {
+      missing.push({ assetId: 'OL3D-EQP-KNF-0001', label: 'dao cắt natri' });
+    }
+    if (!archs.has('metal-tongs')) {
+      missing.push({ assetId: 'OL3D-EQP-TON-0001', label: 'kẹp gắp kim loại dài' });
+    }
+    if (!archs.has('combustion-spoon')) {
+      missing.push({ assetId: 'OL3D-EQP-CSP-0001', label: 'muỗng đốt' });
+    }
+    if (missing.length === 0) {
+      onNotifyRef.current('✅ Đã đủ dao, kẹp gắp và muỗng đốt trên bàn.', 'success');
+      return;
+    }
+    for (const m of missing) {
+      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId);
+    }
+    onNotifyRef.current(
+      `🧰 Đã đặt thêm ${missing.map((m) => m.label).join(', ')} cạnh lọ natri — giờ bấm "Cắt mẩu natri + gắp bằng kẹp" để lấy natri.`,
+      'info',
+    );
+  };
+
+  // Đăng ký theo dõi kho cảnh báo Natri + Clo để panel NaClControls cập
+  // nhật khi tủ hút bật/tắt hoặc cảnh báo đổi mức (store chỉ emit khi id
+  // cảnh báo / trạng thái tủ hút đổi nên không gây render liên tục).
+  const [, setNaClStoreVersion] = useState(0);
+  useEffect(
+    () =>
+      subscribeNaClDanger(() => {
+        setNaClStoreVersion((v) => v + 1);
+      }),
+    [],
+  );
+
+  // ===========================================================================
+  // BỘ GIẢI MẠCH ĐIỆN 1 CHIỀU (DC CIRCUIT SOLVER ENGINE) & DÂY ĐIỆN 3D BẮP CHUỐI
+  // ===========================================================================
 
   // ===========================================================================
   // BỘ GIẢI MẠCH ĐIỆN 1 CHIỀU (DC CIRCUIT SOLVER ENGINE) & DÂY ĐIỆN 3D BẮP CHUỐI
@@ -8760,6 +9114,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       floorOutletRef.current = outlet;
     }
 
+    // Tủ hút mặc định trong phòng thí nghiệm (thí nghiệm Natri + Clo):
+    // đặt sẵn như ổ điện âm sàn (không cần lấy từ catalog), TẮT sẵn;
+    // học sinh bấm nút trên tủ để BẬT khi cần làm thí nghiệm sinh khí
+    // độc. Đặt sau bàn, lệch trái; mặt trước (cửa kính, nút bấm) của
+    // model hướng +Z sẵn nên nhìn thấy từ góc camera mặc định.
+    {
+      const hood = buildFumeHoodModel();
+      hood.group.position.set(-1.05, 0, -1.15);
+      scene.add(hood.group);
+      fumeHoodBuildRef.current = hood;
+    }
+
     // Duy nhất 1 Hệ Trục Góc Bàn Cố Định O(0,0,0) (X, Y thuộc cạnh bàn, Z đứng) + Lưới Bàn & Lưới Không Gian
     const worldCoordHelper = buildWorldCoordinatesAndGridHelper(
       DEFAULT_LAB_ROOM_CONFIG,
@@ -10487,6 +10853,55 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 needsMoreFrames = true;
               }
             }
+          }
+
+          // Thí nghiệm Natri + Clo: hiệu ứng bình clo (lửa cam → sáng
+          // vàng-trắng → khói trắng + tinh thể, nứt khi ≥ 2 g), nắp lọ
+          // natri trượt sang cạnh khi mở, quạt + đèn tủ hút (mặc định
+          // trong phòng và tủ thêm từ catalog). Tiến trình phản ứng
+          // (6 s) + làm nguội bình (4 s) do App tick 125 ms/lần — vòng
+          // lặp này chỉ chạy hoạt hình + tính lại cảnh báo 2 mức (nắp
+          // lọ natri mở > 20 s, khói khi tủ hút tắt).
+          {
+            const envHood = fumeHoodBuildRef.current;
+            if (envHood) {
+              if (
+                stepFumeHoodAnimation(
+                  envHood.group,
+                  getNaClDangerSnapshot().hoodOn,
+                  dt,
+                )
+              ) {
+                needsMoreFrames = true;
+              }
+            }
+            for (const inst of instancesRef.current) {
+              if (!inst.visible) continue;
+              const asset = assetsMapRef.current.get(inst.assetId);
+              const arch = asset?.geometry.proceduralArchetype;
+              const obj = instanceObjectsRef.current.get(inst.instanceId);
+              if (!obj || !arch) continue;
+              if (arch === 'chlorine-flask-erlenmeyer') {
+                if (stepNaClFlaskAnimation(obj, inst, dt, nowChemSec)) {
+                  needsMoreFrames = true;
+                }
+              } else if (arch === 'chemical-bottle-na-metal') {
+                if (stepNaClSodiumBottleAnimation(obj, inst, dt)) {
+                  needsMoreFrames = true;
+                }
+              } else if (arch === 'fume-hood') {
+                if (
+                  stepFumeHoodAnimation(
+                    obj,
+                    Boolean(inst.instanceState.fumeHoodOn),
+                    dt,
+                  )
+                ) {
+                  needsMoreFrames = true;
+                }
+              }
+            }
+            refreshNaClDangerStore();
           }
 
           // Smooth 60FPS kinematics for Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
@@ -13766,6 +14181,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         | 'knife-switch'
         | 'alcohol-burner'
         | 'chem-cap'
+        | 'na-sodium-cap'
+        | 'na-flask-stopper'
+        | 'fume-hood-toggle'
         | 'ph-booklet-toggle'
         | 'ph-strip-tear'
         | 'SLOT_1'
@@ -13865,6 +14283,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       startClientY: number;
       hasMoved: boolean;
       part: 'floor-outlet' | 'floor-outlet-lid';
+    } | null = null;
+
+    /**
+     * Click chờ xử lý lên nút BẬT/TẮT của tủ hút MẶC ĐỊNH trong phòng
+     * (thí nghiệm Natri + Clo): tủ không thuộc về dụng cụ nào (không có
+     * instanceId) nên xử lý riêng như ổ điện âm sàn — kéo quá 6 px thì
+     * coi là xoay camera, không bấm nữa.
+     */
+    let pendingFumeHoodClick: {
+      pointerId: number;
+      startClientX: number;
+      startClientY: number;
+      hasMoved: boolean;
     } | null = null;
 
     let activeFrictionDrag: {
@@ -14888,6 +15319,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           | 'knife-switch'
           | 'alcohol-burner'
           | 'chem-cap'
+          | 'na-sodium-cap'
+          | 'na-flask-stopper'
+          | 'fume-hood-toggle'
           | 'ph-booklet-toggle'
           | 'ph-strip-tear'
           | 'SLOT_1'
@@ -15018,6 +15452,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           if (curr.userData?.chemCapHit) {
             detectedSubAction = 'chem-cap';
           }
+          // Thí nghiệm Natri + Clo: bấm nắp lọ natri để mở/đậy nắp; bấm
+          // nút bình clo (nút bần / nút cao su có thìa sắt) để mở/đậy
+          // bình; bấm nút trên tủ hút để bật/tắt tủ (cả tủ mặc định
+          // trong phòng lẫn tủ thêm từ catalog).
+          if (curr.userData?.isNaClSodiumCap) {
+            detectedSubAction = 'na-sodium-cap';
+          }
+          if (curr.userData?.isNaClFlaskStopper) {
+            detectedSubAction = 'na-flask-stopper';
+          }
+          if (curr.userData?.isFumeHoodToggle) {
+            detectedSubAction = 'fume-hood-toggle';
+          }
           // Giấy chỉ thị pH vạn năng: bấm bìa/trang phải để đóng/mở tập,
           // bấm xấp giấy vàng để xé 1 mẩu giấy.
           if (curr.userData?.phBookletToggle) {
@@ -15068,6 +15515,21 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             startClientY: e.clientY,
             hasMoved: false,
             part: detectedAcousticPart,
+          };
+          requestRender();
+          return;
+        }
+
+        // Bấm nút BẬT/TẮT của tủ hút MẶC ĐỊNH trong phòng (thí nghiệm
+        // Natri + Clo): tủ không thuộc về dụng cụ nào (không có
+        // instanceId) nên xử lý riêng như ổ điện — ghi lại để pointerup
+        // bật/tắt tủ; kéo quá 6 px thì coi là xoay camera, không bấm nữa.
+        if (!hitInstId && detectedSubAction === 'fume-hood-toggle') {
+          pendingFumeHoodClick = {
+            pointerId: e.pointerId,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            hasMoved: false,
           };
           requestRender();
           return;
@@ -16528,6 +16990,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           ) > 6
         ) {
           pendingFloorOutletClick.hasMoved = true;
+        }
+      }
+
+      // Bấm nút tủ hút mặc định trong phòng (Natri + Clo): kéo quá 6 px
+      // thì là xoay camera, không bấm nữa.
+      if (pendingFumeHoodClick) {
+        if (
+          Math.hypot(
+            e.clientX - pendingFumeHoodClick.startClientX,
+            e.clientY - pendingFumeHoodClick.startClientY,
+          ) > 6
+        ) {
+          pendingFumeHoodClick.hasMoved = true;
         }
       }
 
@@ -18797,6 +19272,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         return;
       }
 
+      // 0.01. Kết thúc bấm nút tủ hút MẶC ĐỊNH trong phòng (Natri + Clo):
+      // bật/tắt quạt hút + đèn trong tủ. Kéo quá 6 px (đã xoay camera)
+      // thì không làm gì.
+      if (pendingFumeHoodClick && pendingFumeHoodClick.pointerId === e.pointerId) {
+        const hoodClick = pendingFumeHoodClick;
+        pendingFumeHoodClick = null;
+        if (!hoodClick.hasMoved) {
+          toggleNaClDefaultHood();
+          updateProjectedOverlays();
+          requestRender();
+        }
+        return;
+      }
+
       // 0. Kết thúc kéo Con Chạy Biến Trở 20Ω
       if (activeRheostatDrag) {
         activeRheostatDrag = null;
@@ -20314,6 +20803,60 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               : '🧯 Đã đậy nắp chụp dập tắt ngọn lửa Đèn cồn (0 °C).',
             nextLit ? 'warning' : 'info',
           );
+        } else if (tappedInst && tappedGrab.hitSubAction === 'na-sodium-cap') {
+          // Thí nghiệm Natri + Clo: bấm nắp lọ natri để mở/đậy nắp (nắp
+          // trượt sang cạnh lọ). Chạy qua máy trạng thái để cảnh báo
+          // "natri để ngoài không khí lâu" bắt đầu tính từ lúc mở nắp;
+          // nếu chưa đặt bình clo thì chỉ mở/đậy nắp như lọ hóa chất
+          // thường (không có thí nghiệm nào đang chạy).
+          const flask = findNaClFlask();
+          if (flask) {
+            dispatchNaClAction({
+              type: tappedInst.instanceState.naClSodiumCapOpen
+                ? 'close-sodium-cap'
+                : 'open-sodium-cap',
+            });
+          } else {
+            const nextOpen = !Boolean(tappedInst.instanceState.naClSodiumCapOpen);
+            onUpdateInstanceStateRef.current?.(tappedInst.instanceId, {
+              naClSodiumCapOpen: nextOpen,
+              naClSodiumCapOpenAtSec: nextOpen
+                ? performance.now() * 0.001
+                : undefined,
+            });
+            labSoundEngine.play('ui-toggle', 0.85);
+            onNotifyRef.current(
+              nextOpen
+                ? '🔓 Đã mở nắp lọ Natri (Na) — natri ngâm trong dầu. Đậy kín nắp ngay sau khi lấy để natri không bị oxi hóa ngoài không khí.'
+                : '🔒 Đã đậy kín nắp lọ Natri (Na).',
+              'info',
+            );
+          }
+        } else if (tappedInst && tappedGrab.hitSubAction === 'na-flask-stopper') {
+          // Thí nghiệm Natri + Clo: bấm nút bình clo (nút bần / nút cao
+          // su có thìa sắt) để mở/đậy bình — chạy qua máy trạng thái nên
+          // mở khi tủ hút tắt sẽ báo đỏ rò khí độc, mở khi đang phản ứng
+          // sẽ báo đỏ.
+          dispatchNaClAction({
+            type: tappedInst.instanceState.naClFlaskOpen
+              ? 'close-flask'
+              : 'open-flask',
+          });
+        } else if (tappedInst && tappedGrab.hitSubAction === 'fume-hood-toggle') {
+          // Tủ hút thêm từ catalog: bật/tắt quạt + đèn của chính tủ này.
+          const nextOn = !Boolean(tappedInst.instanceState.fumeHoodOn);
+          onUpdateInstanceStateRef.current?.(tappedInst.instanceId, {
+            fumeHoodOn: nextOn,
+          });
+          labSoundEngine.play('ui-toggle', 0.85);
+          onNotifyRef.current(
+            nextOn
+              ? '🌬️ Đã BẬT tủ hút — quạt hút chạy, đèn trong tủ sáng. Giờ có thể mở bình khí độc an toàn.'
+              : '🌬️ Đã TẮT tủ hút — quạt ngừng, đèn trong tủ tối. Không mở bình khí độc khi tủ hút tắt.',
+            nextOn ? 'success' : 'warning',
+          );
+          refreshNaClDangerStore();
+          requestRender();
         } else if (
           tappedInst &&
           (tappedGrab.hitPascalWeightIdx !== undefined ||
@@ -23225,6 +23768,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           hiểm, không phụ thuộc panel nào đang mở hay đang chọn dụng cụ nào.
         */}
         <LaserDangerBanner />
+
+        {/*
+          Bảng cảnh báo 2 mức của thí nghiệm Natri + Clo (mức đỏ: banner
+          đỏ lớn giữa màn hình; mức vàng: bảng vàng + tít tít): mount
+          không điều kiện ở tầng viewport — hiện bất cứ khi nào có nguy
+          hiểm, không phụ thuộc panel nào đang mở.
+        */}
+        <NaClDangerBanner />
 
         {/*
           Băng-rôn "Đang có phản ứng hóa học!" (đợt sửa 3, việc mới): mount
@@ -28595,6 +29146,93 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           }}
                           canDropFromPipette={Boolean(filledPipette)}
                           pipetteLiquidLabel={pipetteLiquidLabel}
+                        />
+                      );
+                    })()}
+
+                  {/* Thí nghiệm Natri + Clo → Muối ăn (2Na + Cl₂ → 2NaCl):
+                      panel 8 bước trên bình khí clo, mở/đậy nắp trên lọ
+                      natri, bật/tắt tủ hút, nguyên lý dụng cụ trên
+                      dao/kẹp/muỗng/nút. */}
+                  {([
+                    'chlorine-flask-erlenmeyer',
+                    'chemical-bottle-na-metal',
+                    'fume-hood',
+                    'metal-tongs',
+                    'combustion-spoon',
+                    'rubber-stopper-spoon',
+                    'cork-stopper',
+                    'sodium-knife',
+                  ] as const).includes(
+                    activeAsset.geometry.proceduralArchetype as
+                      | 'chlorine-flask-erlenmeyer'
+                      | 'chemical-bottle-na-metal'
+                      | 'fume-hood'
+                      | 'metal-tongs'
+                      | 'combustion-spoon'
+                      | 'rubber-stopper-spoon'
+                      | 'cork-stopper'
+                      | 'sodium-knife',
+                  ) &&
+                    (() => {
+                      const arch = activeAsset.geometry.proceduralArchetype;
+                      const kind =
+                        arch === 'chlorine-flask-erlenmeyer'
+                          ? ('chlorine-flask' as const)
+                          : arch === 'chemical-bottle-na-metal'
+                            ? ('sodium-bottle' as const)
+                            : arch === 'fume-hood'
+                              ? ('fume-hood' as const)
+                              : ('tool' as const);
+                      const flaskInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype ===
+                            'chlorine-flask-erlenmeyer',
+                        ) ?? null;
+                      const sodiumInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype ===
+                            'chemical-bottle-na-metal',
+                        ) ?? null;
+                      const toolInfoByArch: Record<string, string> = {
+                        'metal-tongs':
+                          'Kẹp gắp kim loại dài 22 cm — kẹp giữ vật nóng ở khoảng cách an toàn, tránh bỏng tay. Dùng lại cho mọi thao tác cầm vật nóng. Thí nghiệm này: gắp mẩu natri từ lọ ra, đặt vào muỗng đốt (bước 1).',
+                        'combustion-spoon':
+                          'Muỗng đốt / thìa sắt — lòng thìa đựng mẩu chất rắn, cán dài 25 cm đưa vào bình khí. Dùng lại cho mọi thí nghiệm đốt chất rắn trong bình khí. Thí nghiệm này: đựng mẩu natri, hơ trên đèn cồn rồi đưa NHANH vào bình clo (bước 2–4).',
+                        'rubber-stopper-spoon':
+                          'Nút cao su có thìa sắt xuyên qua — nút hình nón cụt, thìa sắt xuyên qua, đậy kín bình ngay khi đưa mẫu vào. Dùng lại cho các thí nghiệm cần đậy kín nhanh. Thí nghiệm này: đậy bình clo ngay sau khi đưa natri vào (bước 4).',
+                        'cork-stopper':
+                          'Nút bần — đậy bình clo lúc chưa làm thí nghiệm (video 1 YouTube). Dùng lại cho mọi bình cần đậy kín bằng nút bần.',
+                        'sodium-knife':
+                          'Dao cắt natri — natri là kim loại mềm, cắt được bằng dao thường. Dùng lại khi cần cắt kim loại mềm. Thí nghiệm này: cắt 1 mẩu natri chuẩn 0,5 g từ khối trong lọ (bước 1).',
+                      };
+                      return (
+                        <NaClControls
+                          instance={activeInstance}
+                          kind={kind}
+                          toolTitle={activeAsset.name.vi}
+                          toolInfo={toolInfoByArch[arch]}
+                          flaskInstance={flaskInstance}
+                          sodiumInstance={sodiumInstance}
+                          hoodOn={effectiveNaClHoodOn()}
+                          litLampOnBench={hasLitAlcoholLamp()}
+                          toolsReady={naClToolsReady()}
+                          onAction={dispatchNaClAction}
+                          onToggleHood={toggleNaClDefaultHood}
+                          onEnsureTools={ensureNaClTools}
+                          onSpawnEquipment={(assetId) =>
+                            onNaClSpawnEquipmentRef.current?.(
+                              assetId,
+                              activeInstance.instanceId,
+                            )
+                          }
+                          onReset={() =>
+                            dispatchNaClAction({ type: 'reset' })
+                          }
                         />
                       );
                     })()}

@@ -197,7 +197,16 @@ export type ProceduralArchetype =
   | 'moment-torque-stand'
   | 'moment-hooked-weight-box'
   | 'ph-paper-booklet'
-  | 'ph-paper-strip';
+  | 'ph-paper-strip'
+  // Thí nghiệm Natri + Clo (2Na + Cl₂ → 2NaCl).
+  | 'chemical-bottle-na-metal'
+  | 'chlorine-flask-erlenmeyer'
+  | 'fume-hood'
+  | 'metal-tongs'
+  | 'combustion-spoon'
+  | 'rubber-stopper-spoon'
+  | 'cork-stopper'
+  | 'sodium-knife';
 
 export interface QuantityValue {
   value: number;
@@ -573,6 +582,69 @@ export interface SceneInstance {
     phBaseMmol?: number;
     phCuMmol?: number;
     phBr2Mmol?: number;
+    // Thí nghiệm Natri + Clo → Muối ăn (2Na + Cl₂ → 2NaCl).
+    /** Bước hiện tại của quy trình 8 bước (0..7; 8 = đã xong). */
+    naClStepIndex?: number;
+    /** Kính bảo hộ + găng tay nitrile đã bật trong giao diện. */
+    naClPpeOn?: boolean;
+    /** Nắp lọ natri đang mở. */
+    naClSodiumCapOpen?: boolean;
+    /** Mốc giờ (giây, nowChemSec) lúc mở nắp lọ natri — để cảnh báo để ngoài không khí lâu. */
+    naClSodiumCapOpenAtSec?: number;
+    /** Khối lượng mẩu natri đã chọn (g) — chuẩn 0,5 g; > 1 g cảnh báo vàng; ≥ 2 g mức đỏ. */
+    naClSodiumMassG?: number | null;
+    /** Đã cắt + gắp mẩu natri bằng kẹp kim loại dài (đã lau dầu). */
+    naClSodiumTaken?: boolean;
+    /** Mẩu natri đã đun nóng chảy/cháy trên đèn cồn. */
+    naClSodiumHeated?: boolean;
+    /** Tủ hút (instance catalog) đang BẬT. */
+    fumeHoodOn?: boolean;
+    /** Nút bình clo đang mở. */
+    naClFlaskOpen?: boolean;
+    /** Loại bình chứa khí clo đã chọn. */
+    naClFlaskContainer?: 'erlenmeyer-glass' | 'plastic' | 'sealed-no-vent';
+    /** Đã đưa nhanh natri vào bình clo (đậy bằng nút cao su có thìa sắt). */
+    naClInserted?: boolean;
+    /** Phản ứng natri cháy trong khí clo đang chạy. */
+    naClReactionRunning?: boolean;
+    /** Tiến trình phản ứng (0..1). */
+    naClReactionProgress?: number;
+    /** Phản ứng đã xong (natri cháy hết). */
+    naClReactionDone?: boolean;
+    /** Bình đã nguội hẳn sau phản ứng. */
+    naClFlaskCooled?: boolean;
+    /** Đã bày tinh thể NaCl lên đĩa thủy tinh. */
+    naClCrystalsOnDish?: boolean;
+    /** Bình clo bị nứt do dùng natri ≥ 2 g. */
+    naClFlaskCracked?: boolean;
+    /** Đã xảy ra nổ (natri vào nước). */
+    naClExploded?: boolean;
+    /** Đã dọn dẹp xong (đậy kín lọ natri + bình clo) — thí nghiệm hoàn thành. */
+    naClCleanedUp?: boolean;
+    /** Mốc giờ (giây, nowChemSec) lúc phản ứng xong — để tính đã nguội chưa (4 s). */
+    naClCoolStartSec?: number;
+    /** Đã thử cầm trực tiếp natri bằng con trỏ chuột (mức đỏ, tắt khi lấy đúng bằng kẹp). */
+    naClGrabbedBare?: boolean;
+    /** Đã thử thả natri vào nước (mức đỏ, khóa tới khi làm lại). */
+    naClDroppedInWater?: boolean;
+    /** Đã thử đưa dụng cụ ướt vào bình clo (mức vàng). */
+    naClWetTool?: boolean;
+    /** Đã thử đặt hóa chất không tương thích cạnh bình clo (mức vàng). */
+    naClIncompatibleNear?: boolean;
+    /** Đã thử đặt natri cháy gần vật dễ cháy (mức đỏ). */
+    naClFlammablesNear?: boolean;
+    /** Đã thử mở bình clo khi tủ hút chưa bật (mức đỏ, tắt khi bật tủ hút). */
+    naClCl2OpenAttemptedHoodOff?: boolean;
+    /** Đã thử mở bình khi phản ứng đang chạy (mức đỏ, tắt khi phản ứng xong). */
+    naClOpenAttemptedWhileBurning?: boolean;
+    /** Đã thử đưa natri chưa đốt nóng vào bình (mức vàng, tắt khi đun nóng xong). */
+    naClNaNotHeatedAttempt?: boolean;
+    /** Kẹp gắp đang giữ mẩu natri. */
+    naClTongsHolding?: boolean;
+    /** Muỗng đốt đang đựng mẩu natri. */
+    naClSpoonLoaded?: boolean;
+    /** Mẩu natri trong muỗng đốt đã đun nóng (sáng cam). */
+    naClSpoonHeated?: boolean;
     // Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
     filterColor?: 'none' | 'red' | 'green' | 'blue' | 'yellow' | 'cyan' | 'magenta';
     filterPosition?: 'after-prism' | 'before-prism';

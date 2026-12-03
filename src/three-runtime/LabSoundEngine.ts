@@ -64,7 +64,11 @@ export type LabSoundPhenomenonType =
   | 'ui-toggle'
   | 'ui-click'
   | 'success'
-  | 'liquid-pour';
+  | 'liquid-pour'
+  /** Thí nghiệm Natri + Clo: tiếng "tít tít" (2 bíp ngắn) khi có cảnh báo mức vàng. */
+  | 'warning-beep'
+  /** Thí nghiệm Natri + Clo: tiếng báo động 3 nốt trầm khi có cảnh báo mức đỏ. */
+  | 'danger-alarm';
 
 export interface LabSoundPlayOptions {
   intensity?: number;
@@ -701,6 +705,41 @@ class LabSoundEngineImpl {
           gain.connect(out);
           osc.start(now);
           osc.stop(now + 0.05);
+          break;
+        }
+
+        case 'warning-beep': {
+          // Tiếng "tít tít": 2 bíp ngắn cao (880 Hz) khi có cảnh báo mức vàng.
+          [0, 0.16].forEach((offset) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, now + offset);
+            gain.gain.setValueAtTime(0.14, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.002, now + offset + 0.09);
+            osc.connect(gain);
+            gain.connect(out);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.1);
+          });
+          break;
+        }
+
+        case 'danger-alarm': {
+          // Tiếng báo động mức đỏ: 3 nốt trầm đi xuống (660 → 520 → 390 Hz).
+          [660, 520, 390].forEach((freq, idx) => {
+            const offset = idx * 0.19;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(freq, now + offset);
+            gain.gain.setValueAtTime(0.09, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.002, now + offset + 0.16);
+            osc.connect(gain);
+            gain.connect(out);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.17);
+          });
           break;
         }
       }

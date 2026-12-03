@@ -2436,6 +2436,91 @@ export const EquipmentThumbnailSvg: React.FC<EquipmentThumbnailSvgProps> = ({
         </g>
       )}
 
+      {/* Thí nghiệm Natri + Clo → Muối ăn (2Na + Cl₂ → 2NaCl) */}
+      {archetype === 'chemical-bottle-na-metal' && (
+        <g>
+          {/* Lọ thủy tinh miệng rộng: dầu vàng nâu + khối natri trắng bạc */}
+          <rect x="34" y="22" width="28" height="50" rx="4" fill="#E0F2FE" fillOpacity="0.45" stroke="#64748B" strokeWidth="1.8" />
+          <rect x="34" y="52" width="28" height="20" fill="#A67C2E" fillOpacity="0.75" />
+          <rect x="40" y="56" width="8" height="7" rx="2" fill="#D7DDE3" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="50" y="60" width="7" height="6" rx="2" fill="#D7DDE3" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="32" y="16" width="32" height="8" rx="2" fill="#1F2937" />
+          <rect x="38" y="32" width="20" height="14" fill="#FFFFFF" stroke="#64748B" strokeWidth="0.8" />
+          <text x="48" y="42" fill="#0F172A" fontSize="8" fontWeight="bold" textAnchor="middle">Na</text>
+        </g>
+      )}
+
+      {archetype === 'chlorine-flask-erlenmeyer' && (
+        <g>
+          {/* Bình nón Erlenmeyer: khí clo vàng lục + nút bần */}
+          <path d="M44 26 L52 26 L52 34 L66 66 L30 66 L44 34 Z" fill="#B7C82E" fillOpacity="0.55" stroke="#64748B" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="41" y="18" width="14" height="10" rx="2" fill="#C89B6A" stroke="#8A6D3B" strokeWidth="1" />
+          <rect x="38" y="46" width="20" height="12" fill="#FFFFFF" stroke="#64748B" strokeWidth="0.8" />
+          <text x="48" y="55" fill="#0F172A" fontSize="7" fontWeight="bold" textAnchor="middle">Cl₂</text>
+          <text x="48" y="76" fill="#475569" fontSize="6" fontWeight="bold" textAnchor="middle">Khí độc</text>
+        </g>
+      )}
+
+      {archetype === 'fume-hood' && (
+        <g>
+          {/* Tủ hút: tủ dưới + khoang kính + hộp nóc có quạt */}
+          <rect x="20" y="52" width="56" height="24" rx="2" fill="#DBE4EC" stroke="#64748B" strokeWidth="1.6" />
+          <rect x="20" y="24" width="56" height="28" rx="2" fill="#F1F5F9" stroke="#64748B" strokeWidth="1.6" />
+          <rect x="26" y="28" width="44" height="20" fill="#BAE6FD" fillOpacity="0.35" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="20" y="14" width="56" height="10" rx="2" fill="#DBE4EC" stroke="#64748B" strokeWidth="1.6" />
+          <circle cx="48" cy="19" r="4" fill="#475569" />
+          <line x1="48" y1="15" x2="48" y2="23" stroke="#F8FAFC" strokeWidth="1.4" />
+          <line x1="44" y1="19" x2="52" y2="19" stroke="#F8FAFC" strokeWidth="1.4" />
+          <circle cx="68" cy="58" r="3" fill="#EF4444" />
+          <text x="48" y="86" fill="#475569" fontSize="6.5" fontWeight="bold" textAnchor="middle">TỦ HÚT</text>
+        </g>
+      )}
+
+      {archetype === 'metal-tongs' && (
+        <g>
+          {/* Kẹp gắp kim loại dài: 2 càng + khớp chuôi + mẩu natri ở đầu kẹp */}
+          <rect x="14" y="40" width="58" height="4" rx="2" fill="#B8C2CC" stroke="#64748B" strokeWidth="1" transform="rotate(-4 48 42)" />
+          <rect x="14" y="50" width="58" height="4" rx="2" fill="#B8C2CC" stroke="#64748B" strokeWidth="1" transform="rotate(4 48 52)" />
+          <circle cx="16" cy="47" r="5" fill="#94A3B8" stroke="#64748B" strokeWidth="1" />
+          <rect x="70" y="42" width="7" height="8" rx="1.5" fill="#D7DDE3" stroke="#94A3B8" strokeWidth="1" />
+        </g>
+      )}
+
+      {archetype === 'combustion-spoon' && (
+        <g>
+          {/* Muỗng đốt: cán dài + lòng thìa + mẩu natri sáng cam */}
+          <rect x="12" y="44" width="56" height="4" rx="2" fill="#B8C2CC" stroke="#64748B" strokeWidth="1" />
+          <ellipse cx="72" cy="46" rx="9" ry="6" fill="#94A3B8" stroke="#64748B" strokeWidth="1.2" />
+          <circle cx="72" cy="44" r="4" fill="#FF8C1A" stroke="#EA580C" strokeWidth="1" />
+        </g>
+      )}
+
+      {archetype === 'rubber-stopper-spoon' && (
+        <g>
+          {/* Nút cao su hình nón cụt + thìa sắt xuyên qua */}
+          <path d="M40 22 L56 22 L60 44 L36 44 Z" fill="#3F3A36" stroke="#1F2937" strokeWidth="1.4" />
+          <rect x="46" y="44" width="4" height="26" fill="#B8C2CC" stroke="#64748B" strokeWidth="1" />
+          <ellipse cx="48" cy="72" rx="7" ry="4.5" fill="#94A3B8" stroke="#64748B" strokeWidth="1" />
+        </g>
+      )}
+
+      {archetype === 'cork-stopper' && (
+        <g>
+          {/* Nút bần hình nón cụt */}
+          <path d="M38 30 L58 30 L62 62 L34 62 Z" fill="#C89B6A" stroke="#8A6D3B" strokeWidth="1.6" />
+          <line x1="40" y1="38" x2="56" y2="38" stroke="#8A6D3B" strokeWidth="1" />
+          <line x1="39" y1="48" x2="57" y2="48" stroke="#8A6D3B" strokeWidth="1" />
+        </g>
+      )}
+
+      {archetype === 'sodium-knife' && (
+        <g>
+          {/* Dao cắt natri: cán đen + lưỡi thép */}
+          <rect x="12" y="43" width="30" height="9" rx="3" fill="#1F2937" />
+          <path d="M42 43 L78 43 L84 47.5 L42 52 Z" fill="#D7DDE3" stroke="#64748B" strokeWidth="1.2" />
+        </g>
+      )}
+
       {archetype === 'moment-hooked-weight-box' && (
         <g>
           {/* Open tilted hardwood lid with acrylic window */}
