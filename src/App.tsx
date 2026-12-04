@@ -210,6 +210,7 @@ import { htmlEquipmentModuleRegistry } from './three-runtime/HtmlEquipmentModule
 import { openLabAssetLoader } from './three-runtime/AssetLoader';
 import { labSoundEngine } from './three-runtime/LabSoundEngine';
 import { exportProjectToPptx } from './services/projectPptxExporter';
+import { exportProjectToHtml } from './services/projectHtmlExporter';
 import { EquipmentThumbnailSvg } from './components/common/EquipmentThumbnailSvg';
 import { NeuralDeviceNetworkModal } from './components/modals/NeuralDeviceNetworkModal';
 import { TrashBinModal } from './components/modals/TrashBinModal';
@@ -8105,6 +8106,13 @@ export default function App() {
                   'success',
                 );
               }}
+              onExportProjectHtmlSuccess={(fileName, projectTitle) => {
+                labSoundEngine.play('success', { intensity: 0.75 });
+                notify(
+                  `Đã xuất bản dự án "${projectTitle}" thành file HTML (${fileName})! Mở file bằng trình duyệt để xem 3D xoay được.`,
+                  'success',
+                );
+              }}
             />
           )}
 
@@ -8552,6 +8560,74 @@ export default function App() {
                           📊
                         </span>
                         <span>Xuất bản file PPT</span>
+                      </button>
+
+                      {/* NÚT [🌐 Xuất bản file HTML] NGAY TRÊN BÀN THÍ NGHIỆM 3D — kèm số đo live */}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const cleanedTitle =
+                            draftProjectName.trim() ||
+                            activePersonalProject?.title ||
+                            activeExperiment?.title ||
+                            'Dự án Thí nghiệm Khoa học 3D';
+                          const exactSavedAt =
+                            lastSavedProjectTime ||
+                            formatExactSaveDateTime(new Date());
+                          const snapshotJson = JSON.stringify(scene.instances);
+
+                          const projectToExport: PersonalLabProject =
+                            activePersonalProject
+                              ? {
+                                  ...activePersonalProject,
+                                  title: cleanedTitle,
+                                  createdAt: exactSavedAt,
+                                  savedInstancesJson: snapshotJson,
+                                }
+                              : {
+                                  projectId: `my-prj-${Date.now()}`,
+                                  title: cleanedTitle,
+                                  imageUrl: '',
+                                  experimentId: scene.experimentId,
+                                  createdAt: exactSavedAt,
+                                  savedInstancesJson: snapshotJson,
+                                };
+
+                          try {
+                            const fileName = await exportProjectToHtml({
+                              project: projectToExport,
+                              instances: scene.instances,
+                              assetsMap,
+                              experiment: activeExperiment,
+                              measuredMassG,
+                              initialVolumeCm3,
+                              finalVolumeCm3,
+                              objectVolumeCm3,
+                              densityGCm3,
+                            });
+                            labSoundEngine.play('success', { intensity: 0.8 });
+                            notify(
+                              `Đã xuất bản dự án "${cleanedTitle}" thành file HTML (${fileName})!`,
+                              'success',
+                            );
+                          } catch {
+                            notify(
+                              'Không thể xuất bản file HTML. Vui lòng thử lại.',
+                              'error',
+                            );
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-[8px] border text-[12.5px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-2xs ${
+                          isDarkMode
+                            ? 'bg-[#13284A] hover:bg-[#1E6BFF] border-[#38BDF8]/70 text-[#7DD3FC] hover:text-white'
+                            : 'bg-[#F0F7FF] hover:bg-[#1E6BFF] border-[#1E6BFF] text-[#09234C] hover:text-white'
+                        }`}
+                        title="Đóng gói cấu hình dự án hiện tại và tải xuống thành file HTML độc lập (kèm số đo đã cân/đo trong buổi làm)"
+                      >
+                        <span role="img" aria-hidden="true">
+                          🌐
+                        </span>
+                        <span>Xuất bản file HTML</span>
                       </button>
 
                       <button

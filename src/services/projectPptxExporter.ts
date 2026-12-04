@@ -188,7 +188,7 @@ function getSubjectNameVi(subject?: ScienceSubject): string {
   }
 }
 
-interface EnrichedDeviceItem {
+export interface EnrichedDeviceItem {
   index: number;
   instance: SceneInstance;
   asset?: AssetDefinition;
@@ -324,7 +324,7 @@ function summarizeStructureNodes(asset?: AssetDefinition): string {
   return sanitizeScientificUnicodeText(asset.summary);
 }
 
-function buildEnrichedDevices(
+export function buildEnrichedDevices(
   instances: SceneInstance[],
   assetsMap: Map<string, AssetDefinition>,
 ): EnrichedDeviceItem[] {
@@ -375,7 +375,7 @@ export interface ScientificFormulaEntry {
  * Tổng hợp bộ công thức khoa học chuẩn SGK (100% Unicode, không LaTeX/$)
  * dựa trên các thiết bị có trong dự án và bài thí nghiệm hiện hành.
  */
-function buildProjectScientificFormulas(
+export function buildProjectScientificFormulas(
   input: ProjectPptxExportInput,
   devices: EnrichedDeviceItem[],
 ): ScientificFormulaEntry[] {
@@ -682,7 +682,7 @@ function drawEquipment2DSymbol(
  * Vẽ Sơ đồ 2D Bàn Thí Nghiệm (Top-Down Schematic + Tia quang học / Liên kết thiết bị)
  * lên một vùng tọa độ trên Canvas.
  */
-function render2DWorkbenchSchematicOnCanvas(
+export function render2DWorkbenchSchematicOnCanvas(
   ctx: CanvasRenderingContext2D,
   boxX: number,
   boxY: number,

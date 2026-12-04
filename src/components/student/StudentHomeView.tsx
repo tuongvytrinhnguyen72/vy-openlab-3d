@@ -6,6 +6,7 @@ import {
   SceneInstance,
 } from '../../domain/types';
 import { exportProjectToPptx } from '../../services/projectPptxExporter';
+import { exportProjectToHtml } from '../../services/projectHtmlExporter';
 import {
   FlaskConical,
   ArrowRight,
@@ -390,6 +391,7 @@ interface StudentPersonalProjectsViewProps {
   onOpenMyKits?: () => void;
   onOpenHelp?: () => void;
   onExportProjectPptxSuccess?: (fileName: string, projectTitle: string) => void;
+  onExportProjectHtmlSuccess?: (fileName: string, projectTitle: string) => void;
 }
 
 export const StudentPersonalProjectsView: React.FC<
@@ -410,6 +412,7 @@ export const StudentPersonalProjectsView: React.FC<
   onOpenMyKits,
   onOpenHelp,
   onExportProjectPptxSuccess,
+  onExportProjectHtmlSuccess,
 }) => {
   const [uploadingProjectId, setUploadingProjectId] = useState<string | null>(
     null,
@@ -420,6 +423,12 @@ export const StudentPersonalProjectsView: React.FC<
   const [exportedProjectId, setExportedProjectId] = useState<string | null>(
     null,
   );
+  const [exportingHtmlProjectId, setExportingHtmlProjectId] = useState<
+    string | null
+  >(null);
+  const [exportedHtmlProjectId, setExportedHtmlProjectId] = useState<
+    string | null
+  >(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [brokenImageIds, setBrokenImageIds] = useState<Set<string>>(
     () => new Set(),
@@ -471,6 +480,54 @@ export const StudentPersonalProjectsView: React.FC<
       setUploadError('Không thể xuất bản file PowerPoint (.pptx). Vui lòng thử lại.');
     } finally {
       setExportingProjectId(null);
+    }
+  };
+
+  const handleExportCardToHtml = async (
+    e: React.MouseEvent,
+    project: PersonalLabProject,
+  ) => {
+    e.stopPropagation();
+    if (exportingHtmlProjectId) return;
+    setExportingHtmlProjectId(project.projectId);
+    try {
+      let parsedInstances: SceneInstance[] = [];
+      if (project.savedInstancesJson) {
+        try {
+          const raw = JSON.parse(project.savedInstancesJson);
+          if (Array.isArray(raw)) {
+            parsedInstances = raw;
+          }
+        } catch {
+          parsedInstances = [];
+        }
+      }
+      const matchedExp =
+        experiments.find((ex) => ex.experimentId === project.experimentId) ||
+        experiments[0] ||
+        null;
+
+      const fileName = await exportProjectToHtml({
+        project,
+        instances: parsedInstances,
+        assetsMap,
+        experiment: matchedExp,
+      });
+
+      setExportedHtmlProjectId(project.projectId);
+      setTimeout(() => {
+        setExportedHtmlProjectId((prev) =>
+          prev === project.projectId ? null : prev,
+        );
+      }, 2800);
+
+      if (onExportProjectHtmlSuccess) {
+        onExportProjectHtmlSuccess(fileName, project.title);
+      }
+    } catch {
+      setUploadError('Không thể xuất bản file HTML. Vui lòng thử lại.');
+    } finally {
+      setExportingHtmlProjectId(null);
     }
   };
 
@@ -886,6 +943,40 @@ export const StudentPersonalProjectsView: React.FC<
                               📊
                             </span>
                             <span>Xuất bản file PPT (.pptx)</span>
+                          </>
+                        )}
+                      </button>
+
+                      {/* NÚT [🌐 Xuất bản file HTML] TRÊN THẺ DỰ ÁN */}
+                      <button
+                        type="button"
+                        onClick={(e) => handleExportCardToHtml(e, project)}
+                        disabled={exportingHtmlProjectId === project.projectId}
+                        title="Tải xuống báo cáo HTML độc lập: mở bằng trình duyệt bất kỳ, xem 3D xoay được, in ra PDF được"
+                        className={`w-full py-2 px-3 rounded-[9px] border text-[12.5px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          exportedHtmlProjectId === project.projectId
+                            ? 'bg-emerald-600 border-emerald-400 text-white shadow-xs'
+                            : isDarkMode
+                              ? 'bg-[#13284A] hover:bg-[#1E6BFF] border-[#2C528C] hover:border-[#38BDF8] text-[#7DD3FC] hover:text-white'
+                              : 'bg-[#F0F7FF] hover:bg-[#1E6BFF] border-[#9EC5F8] hover:border-[#1E6BFF] text-[#09234C] hover:text-white'
+                        }`}
+                      >
+                        {exportedHtmlProjectId === project.projectId ? (
+                          <>
+                            <Check className="w-4 h-4 stroke-[2.8]" />
+                            <span>Đã tải xuống file HTML</span>
+                          </>
+                        ) : exportingHtmlProjectId === project.projectId ? (
+                          <>
+                            <FileSpreadsheet className="w-4 h-4 animate-pulse" />
+                            <span>Đang đóng gói file HTML...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span role="img" aria-hidden="true">
+                              🌐
+                            </span>
+                            <span>Xuất bản file HTML</span>
                           </>
                         )}
                       </button>
