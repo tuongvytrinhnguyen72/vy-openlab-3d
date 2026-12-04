@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import type { SceneInstance } from '../domain/types';
 import {
   SKELETON_AUTO_ROTATE_SPEED_RAD_S,
+  SKELETON_DETACH_SNAP_RADIUS_M,
   SKELETON_FOCUS_WHOLE,
   SKELETON_WHEEL_RADIUS_M,
+  clampSkeletonDetachedCenter,
+  computeSkeletonDetachParkCenter,
   getSkeletonRegion,
 } from './skeleton/skeletonData';
 
@@ -46,6 +49,10 @@ export interface SkeletonRuntime {
   yawRad: number;
   /** Góc xoay đã commit vào instanceState (tránh áp lại state cũ). */
   committedYaw: number;
+  /** Id các vùng xương đang tháo rời khỏi bộ xương. */
+  detached: Set<string>;
+  /** Bóng mờ (ghost) tại ổ cắm của từng vùng đang tháo rời. */
+  ghostGroups: Map<string, THREE.Group>;
 }
 
 export interface SkeletonWorldEntry {
@@ -523,6 +530,8 @@ export function buildSkeletonModel(): THREE.Group {
     regionMaterials,
     yawRad: 0,
     committedYaw: 0,
+    detached: new Set<string>(),
+    ghostGroups: new Map<string, THREE.Group>(),
   };
   root.userData.skeletonRuntime = rt;
   return root;
@@ -594,6 +603,220 @@ export function rollSkeletonWheels(rt: SkeletonRuntime, distanceM: number): void
   }
 }
 
+// ---------------------------------------------------------------------------
+// Tháo rời từng vùng xương (Tran chốt 23:32 +07 ngày 2026-12-04)
+// ---------------------------------------------------------------------------
+
+/** Vật liệu bóng mờ (ghost) tại ổ cắm — vàng hổ phách, trong suốt, không bắt tia. */
+const GHOST_MATERIAL = new THREE.MeshBasicMaterial({
+  color: 0xf59e0b,
+  transparent: true,
+  opacity: 0.22,
+  depthWrite: false,
+});
+
+/** Tâm hộp bao thế giới của một nhóm xương (cập nhật ma trận thế giới trước). */
+function regionGroupCenterWorld(group: THREE.Group, out: THREE.Vector3): boolean {
+  const box = new THREE.Box3().setFromObject(group);
+  if (box.isEmpty()) return false;
+  box.getCenter(out);
+  return true;
+}
+
+/** Tâm thế giới hiện tại của một vùng xương (đang gắn hay đã tháo đều được). */
+export function getSkeletonRegionCenterWorld(
+  rt: SkeletonRuntime,
+  regionId: string,
+  out: THREE.Vector3,
+): boolean {
+  const group = rt.regionGroups.get(regionId);
+  if (!group) return false;
+  rt.root.updateWorldMatrix(true, true);
+  return regionGroupCenterWorld(group, out);
+}
+
+/** Tâm thế giới của ổ cắm của một vùng (bóng mờ nếu có, không thì điểm ngắm chuẩn). */
+export function getSkeletonRegionSocketWorld(
+  rt: SkeletonRuntime,
+  regionId: string,
+  out: THREE.Vector3,
+): boolean {
+  const ghost = rt.ghostGroups.get(regionId);
+  if (ghost) {
+    rt.root.updateWorldMatrix(true, true);
+    return regionGroupCenterWorld(ghost, out);
+  }
+  const region = getSkeletonRegion(regionId);
+  if (!region) return false;
+  const totalYaw = rt.root.rotation.y + rt.yawRad;
+  const local = new THREE.Vector3(
+    region.focusLocal.x,
+    region.focusLocal.y,
+    region.focusLocal.z,
+  );
+  local.applyAxisAngle(new THREE.Vector3(0, 1, 0), totalYaw);
+  rt.root.updateWorldMatrix(true, true);
+  out.copy(rt.root.position).add(local);
+  return true;
+}
+
+/** Vùng xương có đang tháo rời khỏi bộ xương không. */
+export function isSkeletonRegionDetached(
+  rt: SkeletonRuntime,
+  regionId: string,
+): boolean {
+  return rt.detached.has(regionId);
+}
+
+/** Dựng bóng mờ (ghost) của một vùng: bản sao hình dáng tại ổ cắm, không bắt tia. */
+function buildSkeletonGhost(group: THREE.Group, regionId: string): THREE.Group {
+  const ghost = group.clone(true);
+  ghost.name = `skeleton_ghost_${regionId}`;
+  ghost.userData.skeletonRegion = undefined;
+  ghost.userData.skeletonGhost = true;
+  ghost.traverse((o) => {
+    o.userData.skeletonRegion = undefined;
+    o.userData.skeletonGhost = true;
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.material = GHOST_MATERIAL;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      // Bóng mờ không chặn tia chuột — bấm xuyên qua nó tới xương thật.
+      mesh.raycast = () => {};
+    }
+  });
+  return ghost;
+}
+
+/**
+ * Tháo rời một vùng xương: bóng mờ ở lại ổ cắm, xương tách ra lơ lửng
+ * phía trước bộ xương (vị trí "đỗ"). Trả về false khi vùng không tồn tại
+ * hoặc đã tháo rồi.
+ */
+export function detachSkeletonRegion(
+  rt: SkeletonRuntime,
+  regionId: string,
+): boolean {
+  const group = rt.regionGroups.get(regionId);
+  if (!group || rt.detached.has(regionId)) return false;
+  rt.root.updateWorldMatrix(true, true);
+
+  // Tâm ổ cắm (trước khi tháo) = tâm hộp bao hiện tại của vùng.
+  const socketCenter = new THREE.Vector3();
+  if (!regionGroupCenterWorld(group, socketCenter)) return false;
+
+  // Bóng mờ tại ổ cắm (con của spinGroup → xoay theo bộ xương).
+  const ghost = buildSkeletonGhost(group, regionId);
+  ghost.position.copy(group.position);
+  ghost.quaternion.copy(group.quaternion);
+  ghost.scale.copy(group.scale);
+  rt.spinGroup.add(ghost);
+  rt.ghostGroups.set(regionId, ghost);
+
+  // Tách xương khỏi spinGroup → gắn vào root (không xoay theo xương nữa).
+  rt.root.add(group);
+  const totalYaw = rt.root.rotation.y + rt.yawRad;
+  const park = computeSkeletonDetachParkCenter(socketCenter, totalYaw);
+  const centerOffset = socketCenter
+    .clone()
+    .sub(rt.root.getWorldPosition(new THREE.Vector3()));
+  const parkLocal = new THREE.Vector3(park.x, park.y, park.z)
+    .sub(centerOffset);
+  rt.root.worldToLocal(parkLocal);
+  group.position.copy(parkLocal);
+  group.quaternion.identity();
+  group.scale.set(1, 1, 1);
+
+  rt.detached.add(regionId);
+  rt.root.updateWorldMatrix(true, true);
+  return true;
+}
+
+/**
+ * Lắp lại một vùng xương đã tháo: xương về đúng ổ cắm, bóng mờ biến mất.
+ * Trả về false khi vùng không tồn tại hoặc đang gắn rồi.
+ */
+export function reattachSkeletonRegion(
+  rt: SkeletonRuntime,
+  regionId: string,
+): boolean {
+  const group = rt.regionGroups.get(regionId);
+  if (!group || !rt.detached.has(regionId)) return false;
+  const ghost = rt.ghostGroups.get(regionId);
+  if (ghost) {
+    ghost.removeFromParent();
+    rt.ghostGroups.delete(regionId);
+  }
+  rt.spinGroup.add(group);
+  group.position.set(0, 0, 0);
+  group.quaternion.identity();
+  group.scale.set(1, 1, 1);
+  rt.detached.delete(regionId);
+  rt.root.updateWorldMatrix(true, true);
+  return true;
+}
+
+/**
+ * Thả xương đã tháo gần ổ cắm → khớp vào (bắt dính trong bán kính
+ * SKELETON_DETACH_SNAP_RADIUS_M). Thả sai chỗ → KHÔNG dính, KHÔNG có
+ * chữ báo lỗi (hiện tượng tự dạy — nguyên tắc môi trường tự do).
+ */
+export function trySnapSkeletonRegion(
+  rt: SkeletonRuntime,
+  regionId: string,
+): boolean {
+  if (!rt.detached.has(regionId)) return false;
+  const center = new THREE.Vector3();
+  const socket = new THREE.Vector3();
+  if (!getSkeletonRegionCenterWorld(rt, regionId, center)) return false;
+  if (!getSkeletonRegionSocketWorld(rt, regionId, socket)) return false;
+  if (center.distanceTo(socket) > SKELETON_DETACH_SNAP_RADIUS_M) return false;
+  return reattachSkeletonRegion(rt, regionId);
+}
+
+/** Lắp lại tất cả xương đã tháo trong một lần. Trả về id các vùng đã lắp lại. */
+export function reassembleAllSkeletonRegions(rt: SkeletonRuntime): string[] {
+  const done: string[] = [];
+  for (const regionId of [...rt.detached]) {
+    if (reattachSkeletonRegion(rt, regionId)) done.push(regionId);
+  }
+  return done;
+}
+
+/**
+ * Di chuyển xương đã tháo tới tâm thế giới cho trước (khi kéo bằng chuột /
+ * cảm ứng) — kẹp trong phòng, không rơi khỏi sàn. Trả về false khi vùng
+ * không tồn tại hoặc đang gắn.
+ */
+export function moveSkeletonDetachedRegion(
+  rt: SkeletonRuntime,
+  regionId: string,
+  targetCenterWorld: THREE.Vector3,
+): boolean {
+  const group = rt.regionGroups.get(regionId);
+  if (!group || !rt.detached.has(regionId)) return false;
+  rt.root.updateWorldMatrix(true, true);
+  const center = new THREE.Vector3();
+  if (!regionGroupCenterWorld(group, center)) return false;
+  const groupWorldPos = group.getWorldPosition(new THREE.Vector3());
+  const centerOffset = center.clone().sub(groupWorldPos);
+  const clamped = clampSkeletonDetachedCenter(
+    targetCenterWorld.x,
+    targetCenterWorld.y,
+    targetCenterWorld.z,
+  );
+  const nextWorldPos = new THREE.Vector3(
+    clamped.x,
+    clamped.y,
+    clamped.z,
+  ).sub(centerOffset);
+  rt.root.worldToLocal(nextWorldPos);
+  group.position.copy(nextWorldPos);
+  rt.root.updateWorldMatrix(true, true);
+  return true;
+}
+
 /**
  * Tính điểm ngắm thế giới của một vùng (hoặc toàn thân khi regionId null)
  * để camera focus tới. Trả về khoảng cách camera nên đứng.
@@ -603,6 +826,14 @@ export function getSkeletonRegionFocusWorld(
   regionId: string | null,
   out: THREE.Vector3,
 ): number {
+  // Vùng đã tháo: ngắm thẳng vào xương đang lơ lửng, không ngắm ổ cắm trống.
+  if (regionId && rt.detached.has(regionId)) {
+    const center = new THREE.Vector3();
+    if (getSkeletonRegionCenterWorld(rt, regionId, center)) {
+      out.copy(center);
+      return 0.6;
+    }
+  }
   const region = regionId ? getSkeletonRegion(regionId) : null;
   const focusLocal = region
     ? region.focusLocal

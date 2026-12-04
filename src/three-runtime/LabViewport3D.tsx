@@ -235,13 +235,22 @@ import {
   type SkeletonFilter,
 } from './skeleton/skeletonData';
 import {
+  buildSkeletonModel,
+  detachSkeletonRegion,
   findSkeletonRegionId,
+  getSkeletonRegionCenterWorld,
   getSkeletonRegionFocusWorld,
   getSkeletonRuntime,
+  isSkeletonRegionDetached,
+  moveSkeletonDetachedRegion,
+  reattachSkeletonRegion,
+  reassembleAllSkeletonRegions,
   rollSkeletonWheels,
   setSkeletonRegionHighlight,
   setSkeletonYaw,
   stepSkeletonWorld,
+  trySnapSkeletonRegion,
+  type SkeletonRuntime,
   type SkeletonWorldEntry,
 } from './Skeleton3D';
 import { SkeletonControls } from '../components/viewport/SkeletonControls';
@@ -473,6 +482,15 @@ import { ReactionResultCard } from '../components/panels/ReactionResultCard';
 import { labSoundEngine } from './LabSoundEngine';
 import { readDroppedAssetId } from './benchDropUtils';
 import { neuralConnectionEngine } from '../domain/neuralConnectionEngine';
+import {
+  MICROSCOPE_COARSE_STEP,
+  MICROSCOPE_FINE_STEP,
+  MICROSCOPE_OBJECTIVES,
+  MICROSCOPE_SLIDES,
+  eyepieceImageFilter,
+  getMicroscopeSlide,
+  totalBlurPx,
+} from '../domain/microscopeOptics';
 import {
   CIRCUIT_TERMINAL_DEFINITIONS,
   CircuitTerminalId,
@@ -812,6 +830,7 @@ export type QuickLabActionType =
   | 'toggle-burner-flame'
   | 'pour-ice-to-vessel'
   | 'refill-ice-tray'
+  | 'microscope-4x'
   | 'microscope-10x'
   | 'microscope-40x'
   | 'microscope-100x'
@@ -1694,11 +1713,11 @@ export function computeLiveEquipmentReadout(
     };
   }
   if (arch === 'optical-microscope') {
-    const mag = inst.instanceState.magnification ?? 40;
+    const mag = inst.instanceState.magnification ?? 4;
     return {
-      readoutBadge: `Vật kính ${mag}x`,
+      readoutBadge: `Vật kính ${mag}× · Tổng ${mag * 10}×`,
       isDigitalScale: true,
-      interactionHint: 'Xoay mâm vật kính 10x / 40x / 100x soi tiêu bản nhiễm sắc thể cố định',
+      interactionHint: 'Xoay mâm vật kính 4× / 10× / 40× / 100× soi tiêu bản; bấm vào kính để nhìn qua thị kính',
     };
   }
   if (arch === 'dna-double-helix') {
@@ -2562,9 +2581,9 @@ function get360EquipmentPartCallouts(
         {
           id: 'part-2',
           pinNum: 2,
-          partTitle: 'Mâm xoay 3 vật kính (10×, 40×, 100×)',
+          partTitle: 'Mâm xoay 4 vật kính (4×, 10×, 40×, 100×)',
           functionDetail:
-            'Xoay để chọn độ phóng đại phù hợp: vật kính 10× tìm vùng mẫu, 40× và 100× soi chi tiết cấu trúc hiển vi.',
+            'Xoay để chọn độ phóng đại phù hợp: vật kính 4× tìm vùng mẫu, 10× xem tổng thể, 40× và 100× soi chi tiết cấu trúc hiển vi.',
           side: 'right',
           topPercent: 34,
           pinXPercent: 52,
@@ -2573,9 +2592,9 @@ function get360EquipmentPartCallouts(
         {
           id: 'part-3',
           pinNum: 3,
-          partTitle: 'Bàn kính kẹp tiêu bản & Núm chỉnh tinh/thô',
+          partTitle: 'Bàn kính kẹp tiêu bản & Núm chỉnh thô/tinh',
           functionDetail:
-            'Giữ cố định lam kính tiêu bản; vặn ốc sơ cấp/vi cấp để nâng hạ bàn kính lấy nét ảnh rõ nhất.',
+            'Giữ cố định lam kính tiêu bản; vặn ốc to (chỉnh thô, núm lớn) rồi ốc nhỏ (chỉnh tinh, núm nhỏ) để nâng hạ bàn kính lấy nét ảnh rõ nhất.',
           side: 'left',
           topPercent: 56,
           pinXPercent: 47,
@@ -2584,9 +2603,9 @@ function get360EquipmentPartCallouts(
         {
           id: 'part-4',
           pinNum: 4,
-          partTitle: 'Đèn chiếu LED tụ quang & Chân đế gang',
+          partTitle: 'Đèn LED chiếu sáng, tụ quang NA 0.65 & Chân đế',
           functionDetail:
-            'Cung cấp chùm sáng xuyên qua tiêu bản lên vật kính; chân đế nặng chống rung lắc khi soi độ phóng đại lớn.',
+            'Đèn LED dưới bàn kính chiếu xuyên qua tiêu bản lên vật kính (bật/tắt + chỉnh sáng được); tụ quang NA 0.65 và màn chắn điều chỉnh lượng sáng; chân đế nặng chống rung lắc khi soi độ phóng đại lớn.',
           side: 'right',
           topPercent: 66,
           pinXPercent: 50,
@@ -3406,13 +3425,13 @@ function get360EquipmentUsageGuide(
           'Phóng đại ảnh của tiêu bản sinh học (tế bào, bộ nhiễm sắc thể cố định) từ 40× đến 1000× để quan sát cấu trúc hiển vi.',
         steps: [
           'Bước 1: Đặt lam kính tiêu bản lên bàn kính, dùng kẹp giữ cố định và bật đèn chiếu sáng LED dưới tụ quang.',
-          'Bước 2: Xoay mâm vật kính về vật kính nhỏ nhất (10×), vặn ốc sơ cấp đưa vật kính lại gần tiêu bản rồi nhìn vào thị kính tìm vùng mẫu.',
-          'Bước 3: Chuyển mâm xoay sang vật kính 40× hoặc 100× và chỉ vặn nhẹ ốc vi cấp (chỉnh tinh) để lấy nét rõ từng nhiễm sắc thể.',
+          'Bước 2: Xoay mâm vật kính về vật kính nhỏ nhất (4×), vặn ốc to đưa vật kính lại gần tiêu bản rồi nhìn vào thị kính tìm vùng mẫu.',
+          'Bước 3: Chuyển mâm xoay sang vật kính 10×, 40× hoặc 100× và chỉ vặn nhẹ ốc nhỏ (chỉnh tinh) để lấy nét rõ từng nhiễm sắc thể; vật kính 100× cần nhỏ 1 giọt dầu soi.',
         ],
         readingRule:
-          'Độ phóng đại tổng cộng G = G_thị_kính (10×) × G_vật_kính (10× / 40× / 100×) = 100× đến 1000×.',
+          'Độ phóng đại tổng cộng G = G_thị_kính (10×) × G_vật_kính (4× / 10× / 40× / 100×) = 40× đến 1000×.',
         safetyNote:
-          'Khi đang ở vật kính 40× và 100×, tuyệt đối không vặn ốc sơ cấp (ốc to) để tránh làm đầu vật kính ép vỡ tiêu bản thủy tinh.',
+          'Khi đang ở vật kính 40× và 100×, tuyệt đối không vặn ốc to để tránh làm đầu vật kính ép vỡ tiêu bản thủy tinh; sau khi dùng 100× lau sạch dầu soi bằng giấy lau kính chuyên dụng.',
       };
 
     case 'digital-multimeter':
@@ -5265,13 +5284,30 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     y: number;
     text: string;
   } | null>(null);
+  // Tháo rời từng vùng xương (Tran chốt 23:32 +07 ngày 2026-12-04): id các
+  // vùng đang tháo rời (đồng bộ với rt.detached trong Skeleton3D) + trạng
+  // thái kéo xương đã tháo + dấu bấm đúp để tháo.
+  const [skeletonDetachedIds, setSkeletonDetachedIds] = useState<string[]>(
+    [],
+  );
+  const skeletonDetachedIdsRef = useRef<string[]>([]);
+  const activeSkeletonBoneDragRef = useRef<{
+    instanceId: string;
+    regionId: string;
+    pointerId: number;
+    plane: THREE.Plane;
+    grabOffset: THREE.Vector3;
+  } | null>(null);
+  const skeletonLastClickRef = useRef<{
+    regionId: string;
+    time: number;
+  } | null>(null);
   const microscopeEyepieceStateRef = useRef<{
     instanceId: string;
     phase: 'zooming-in' | 'observing' | 'zooming-out';
   } | null>(null);
   microscopeEyepieceStateRef.current = microscopeEyepieceState;
 
-  const [microscopeFineFocus, setMicroscopeFineFocus] = useState<number>(50);
   const preMicroscopeCameraRef = useRef<{
     pos: THREE.Vector3;
     target: THREE.Vector3;
@@ -5323,7 +5359,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       .clone()
       .addScaledVector(worldOpticalAxis, 0.062);
 
-    setMicroscopeFineFocus(50);
     setViewportContextMenu(null);
     setDeviceSheetMode('collapsed');
     setMicroscopeEyepieceState({ instanceId, phase: 'zooming-in' });
@@ -16620,6 +16655,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       pendingGrab = null;
       activeGizmoDrag = null;
       activeRheostatDrag = null;
+      // Hủy kéo xương đã tháo rời của bộ xương người (xương nằm yên tại
+      // chỗ đang kéo dở, không khớp vào đâu, không biến mất).
+      if (activeSkeletonBoneDragRef.current) {
+        activeSkeletonBoneDragRef.current = null;
+        orbit.enabled = true;
+        renderer.domElement.style.cursor = 'default';
+        requestRender();
+      }
       // Hủy cả click chờ lên ổ điện âm sàn độc lập (đợt sửa 3, việc 3).
       pendingFloorOutletClick = null;
       // Hủy kéo vòng xoay 360° (đợt sửa 3, việc 4; sửa 3.1, việc 1+2):
@@ -18777,9 +18820,25 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
           // Bộ xương người: bấm vào xương → vào chế độ Quan sát & Tra cứu
           // 360° (camera focus mượt + mở thẻ thông tin vùng xương vừa bấm).
+          // Bấm đúp vào cùng một vùng trong 400 ms → tháo rời vùng đó
+          // (bóng mờ ở lại ổ cắm, xương lơ lửng phía trước để xem mọi mặt).
           if (hitAsset?.geometry.proceduralArchetype === 'skeleton') {
             const regionId = findSkeletonRegionId(hits[0]?.object);
             enterSkeletonObserve(hitInstId, regionId);
+            if (regionId) {
+              const now = performance.now();
+              const last = skeletonLastClickRef.current;
+              if (
+                last &&
+                last.regionId === regionId &&
+                now - last.time < 400
+              ) {
+                skeletonLastClickRef.current = null;
+                detachSkeletonRegionAt(hitInstId, regionId);
+                return;
+              }
+              skeletonLastClickRef.current = { regionId, time: now };
+            }
           }
 
           const hitSupportArch = hitAsset?.geometry.proceduralArchetype;
@@ -18823,6 +18882,46 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // hành vi cũ (kéo = di chuyển) vì không có phím Shift.
           if (hitInst && !hitInst.locked) {
             const obj = instanceObjectsRef.current.get(hitInstId);
+            // Bộ xương người: kéo xương ĐÃ THÁO RỜI (chỉ trong chế độ xem
+            // 360°) — kéo trực tiếp xương đó, không lăn cả bộ xương, không
+            // xoay vòng (chuột + cảm ứng đều được).
+            if (hitAsset?.geometry.proceduralArchetype === 'skeleton') {
+              const obsDrag = skeletonObserveRef.current;
+              if (obsDrag && obsDrag.instanceId === hitInstId) {
+                const boneRegionId = findSkeletonRegionId(hits[0]?.object);
+                const boneRt = getSkeletonRuntime(obj);
+                if (
+                  boneRegionId &&
+                  boneRt &&
+                  isSkeletonRegionDetached(boneRt, boneRegionId)
+                ) {
+                  const center = new THREE.Vector3();
+                  getSkeletonRegionCenterWorld(boneRt, boneRegionId, center);
+                  const plane = new THREE.Plane();
+                  const camDir = new THREE.Vector3();
+                  camera.getWorldDirection(camDir);
+                  plane.setFromNormalAndCoplanarPoint(camDir, center);
+                  const grabPoint = new THREE.Vector3();
+                  const grabbed = raycaster.ray.intersectPlane(
+                    plane,
+                    grabPoint,
+                  );
+                  activeSkeletonBoneDragRef.current = {
+                    instanceId: hitInstId,
+                    regionId: boneRegionId,
+                    pointerId: e.pointerId,
+                    plane,
+                    grabOffset: grabbed
+                      ? grabPoint.clone().sub(center)
+                      : new THREE.Vector3(),
+                  };
+                  orbit.enabled = false;
+                  renderer.domElement.style.cursor = 'grabbing';
+                  requestRender();
+                  return;
+                }
+              }
+            }
             // Bộ xương người: mặt phẳng kéo là mặt sàn (y = 0), không phải
             // mặt bàn — grabOffset tính từ giao điểm với mặt sàn.
             const grabPlane =
@@ -19104,6 +19203,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       if (
         dragStateRef.current.isDragging ||
         pendingGrab ||
+        activeSkeletonBoneDragRef.current ||
         activeLaserOpticsDrag ||
         laserOpticsDraggingRef.current ||
         activeRotateRingDrag ||
@@ -19149,6 +19249,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         !pointerStillCaptured &&
         (pendingGrab ||
           dragStateRef.current.isDragging ||
+          activeSkeletonBoneDragRef.current ||
           activeGizmoDrag ||
           activeRheostatDrag ||
           activeMagneticDrag ||
@@ -19172,6 +19273,25 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       const rect = renderer.domElement.getBoundingClientRect();
       mouseNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       mouseNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      // Kéo xương đã tháo rời của bộ xương người: di chuyển xương theo mặt
+      // phẳng vuông góc hướng nhìn (kẹp trong phòng, không rơi khỏi sàn).
+      // Thả gần ổ cắm thì khớp vào — xem thêm ở handlePointerUp.
+      const boneDrag = activeSkeletonBoneDragRef.current;
+      if (boneDrag && boneDrag.pointerId === e.pointerId) {
+        raycaster.setFromCamera(mouseNdc, camera);
+        const hitPoint = new THREE.Vector3();
+        if (raycaster.ray.intersectPlane(boneDrag.plane, hitPoint)) {
+          const boneObj = instanceObjectsRef.current.get(boneDrag.instanceId);
+          const boneRt = getSkeletonRuntime(boneObj);
+          if (boneRt) {
+            const targetCenter = hitPoint.clone().sub(boneDrag.grabOffset);
+            moveSkeletonDetachedRegion(boneRt, boneDrag.regionId, targetCenter);
+            requestRender();
+          }
+        }
+        return;
+      }
 
       // 0. Xử lý đang kéo Con Chạy Biến Trở 20Ω (Rheostat Slider)
       if (activeRheostatDrag) {
@@ -21243,6 +21363,24 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
       if (activePointerIds.size < 2) {
         orbit.enableZoom = false;
+      }
+
+      // Kết thúc kéo xương đã tháo rời của bộ xương người: thả gần ổ cắm
+      // thì khớp vào (có tiếng "tách" nhẹ); thả sai chỗ thì xương chỉ nằm
+      // lại đó — KHÔNG có chữ báo lỗi, hiện tượng tự dạy.
+      const boneDragUp = activeSkeletonBoneDragRef.current;
+      if (boneDragUp && boneDragUp.pointerId === e.pointerId) {
+        activeSkeletonBoneDragRef.current = null;
+        orbit.enabled = true;
+        renderer.domElement.style.cursor = 'grab';
+        const boneObj = instanceObjectsRef.current.get(boneDragUp.instanceId);
+        const boneRt = getSkeletonRuntime(boneObj);
+        if (boneRt && trySnapSkeletonRegion(boneRt, boneDragUp.regionId)) {
+          syncSkeletonDetached(boneRt);
+          labSoundEngine.play('dock-hover-snap', 0.9);
+        }
+        setActiveDockHint(null);
+        requestRender();
       }
 
       // 0.07. Đợt 3.10 — Kết thúc kéo đầu giắc dây điện: bắt dính vào cọc
@@ -24767,10 +24905,27 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     });
     resizeObserver.observe(mount);
 
+    // Toàn màn hình: ResizeObserver bỏ qua khung hình 0 trong lúc chuyển cảnh
+    // nên khung 3D có thể tối đen → vẽ lại trễ sau khi đổi chế độ toàn màn hình.
+    const handleFullscreenChange = () => {
+      window.setTimeout(() => {
+        const rect = mount.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          camera.fov = rect.width < 768 && rect.width < rect.height ? 50 : 54;
+          camera.aspect = rect.width / rect.height;
+          camera.updateProjectionMatrix();
+          renderer.setSize(rect.width, rect.height);
+          requestRender();
+        }
+      }, 150);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+
     requestRender();
 
     return () => {
       resizeObserver.disconnect();
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointerleave', handleCanvasPointerLeave);
       renderer.domElement.removeEventListener('contextmenu', handleContextMenu);
@@ -24915,7 +25070,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 galvanometerDeflection: 0,
                 incidentAngleDeg: 40,
                 temperatureC: 25,
-                magnification: 40,
+                magnification: arch === 'optical-microscope' ? 4 : 40,
               },
             },
             targetAsset,
@@ -25385,6 +25540,60 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     applySkeletonObserve(null);
     handleFocusCameraPreset('bench-close');
   }, [applySkeletonObserve, handleFocusCameraPreset]);
+
+  // Tháo rời từng vùng xương — đồng bộ id các vùng đang tháo từ runtime
+  // (Skeleton3D) sang state React để panel SkeletonControls hiển thị.
+  const syncSkeletonDetached = useCallback((rt: SkeletonRuntime) => {
+    const ids = [...rt.detached];
+    skeletonDetachedIdsRef.current = ids;
+    setSkeletonDetachedIds(ids);
+  }, []);
+
+  // Tháo rời một vùng xương (bấm đúp / nút "Tháo xương này ra"): bóng mờ ở
+  // lại ổ cắm, xương lơ lửng phía trước, camera focus vào xương đã tháo.
+  const detachSkeletonRegionAt = useCallback(
+    (instanceId: string, regionId: string) => {
+      const obj = instanceObjectsRef.current.get(instanceId);
+      const rt = getSkeletonRuntime(obj);
+      if (!rt) return;
+      if (detachSkeletonRegion(rt, regionId)) {
+        syncSkeletonDetached(rt);
+        focusSkeletonCamera(instanceId, regionId);
+        requestRenderRef.current();
+      }
+    },
+    [focusSkeletonCamera, syncSkeletonDetached],
+  );
+
+  // Lắp lại một vùng xương đã tháo (nút "Lắp lại xương này" / thả gần ổ cắm).
+  const reattachSkeletonRegionAt = useCallback(
+    (instanceId: string, regionId: string) => {
+      const obj = instanceObjectsRef.current.get(instanceId);
+      const rt = getSkeletonRuntime(obj);
+      if (!rt) return;
+      if (reattachSkeletonRegion(rt, regionId)) {
+        syncSkeletonDetached(rt);
+        focusSkeletonCamera(instanceId, regionId);
+        requestRenderRef.current();
+      }
+    },
+    [focusSkeletonCamera, syncSkeletonDetached],
+  );
+
+  // Lắp lại tất cả xương đã tháo trong một lần bấm.
+  const reassembleAllSkeletonAt = useCallback(
+    (instanceId: string) => {
+      const obj = instanceObjectsRef.current.get(instanceId);
+      const rt = getSkeletonRuntime(obj);
+      if (!rt) return;
+      if (reassembleAllSkeletonRegions(rt).length > 0) {
+        syncSkeletonDetached(rt);
+        focusSkeletonCamera(instanceId, null);
+        requestRenderRef.current();
+      }
+    },
+    [focusSkeletonCamera, syncSkeletonDetached],
+  );
 
   // Chế độ Xem gần phản ứng hóa học: đưa camera lại sát bình chứa đang chọn để
   // nhìn rõ bọt khí, đổi màu, kết tủa. Dùng chung cơ chế cameraGoal (nội suy
@@ -25966,7 +26175,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       multimeterMode: 'DCV',
       multimeterValue: 0,
       galvanometerDeflection: 0,
-      magnification: 40,
+      magnification: arch === 'optical-microscope' ? 4 : 40,
       ...(customMod
         ? { [customMod.moduleControls.stateKey]: customMod.moduleControls.defaultValue }
         : {}),
@@ -31244,6 +31453,22 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         autoRotate={skeletonObserve.autoRotate}
                         labelsVisible={skeletonObserve.labelsVisible}
                         filter={skeletonObserve.filter}
+                        detachedRegionIds={skeletonDetachedIds}
+                        onDetachRegion={(regionId) =>
+                          detachSkeletonRegionAt(
+                            activeInstance.instanceId,
+                            regionId,
+                          )
+                        }
+                        onReattachRegion={(regionId) =>
+                          reattachSkeletonRegionAt(
+                            activeInstance.instanceId,
+                            regionId,
+                          )
+                        }
+                        onReassembleAll={() =>
+                          reassembleAllSkeletonAt(activeInstance.instanceId)
+                        }
                         onSelectRegion={(regionId) => {
                           const obs = skeletonObserveRef.current;
                           if (!obs) return;
@@ -34842,7 +35067,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       </div>
                     )}
 
-                    {/* 6E. Kính hiển vi quang học (Chọn vật kính 10× / 40× / 100×) */}
+                    {/* 6E. Kính hiển vi quang học (Chọn vật kính 4× / 10× / 40× / 100×) */}
                     {arch === 'optical-microscope' && (
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between text-[12px] font-bold">
@@ -34850,12 +35075,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                             Mâm xoay vật kính:
                           </span>
                           <span className="font-mono font-extrabold text-[#5EEAD4]">
-                            {singleAssetSimState.magnification ?? 40}× (Tổng{' '}
-                            {(singleAssetSimState.magnification ?? 40) * 10}×)
+                            {singleAssetSimState.magnification ?? 4}× (Tổng{' '}
+                            {(singleAssetSimState.magnification ?? 4) * 10}×)
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          {([10, 40, 100] as const).map((mag) => (
+                          {MICROSCOPE_OBJECTIVES.map((mag) => (
                             <button
                               key={mag}
                               type="button"
@@ -34866,7 +35091,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                                 }))
                               }
                               className={`flex-1 py-1 rounded-[7px] font-mono text-[11.5px] font-extrabold border cursor-pointer ${
-                                (singleAssetSimState.magnification ?? 40) ===
+                                (singleAssetSimState.magnification ?? 4) ===
                                 mag
                                   ? 'bg-emerald-600 border-emerald-300 text-white'
                                   : 'bg-white/10 border-white/25 text-slate-200'
@@ -36031,17 +36256,67 @@ function buildEquipmentMesh(THREE, ctx) {
           const micInst = instances.find(
             (i) => i.instanceId === microscopeEyepieceState.instanceId,
           );
-          const activeObjMag = micInst?.instanceState.magnification ?? 40;
+          const micState = micInst?.instanceState ?? {};
+          const activeObjMag = micState.magnification ?? 4;
           const totalMag = activeObjMag * 10;
+          const slide = getMicroscopeSlide(micState.microscopeSlideId ?? 'nst');
           const imageScale =
-            activeObjMag === 10 ? 1.48 : activeObjMag === 40 ? 1.92 : 2.48;
-          const focusBlurPx = Number(
-            (Math.abs(microscopeFineFocus - 50) * 0.08).toFixed(2),
-          );
+            activeObjMag === 4
+              ? 1.15
+              : activeObjMag === 10
+                ? 1.48
+                : activeObjMag === 40
+                  ? 1.92
+                  : 2.48;
+          const coarseFocus = micState.microscopeCoarseFocus ?? 20;
+          const fineFocus = micState.microscopeFineFocus ?? 0;
+          const oilOnSlide = micState.microscopeOilOnSlide ?? false;
+          const lensOily = micState.microscopeLensOily ?? false;
+          const lampOn = micState.microscopeLampOn !== false;
+          const lampBrightness = micState.microscopeLampBrightness ?? 80;
+          const diaphragm = micState.microscopeDiaphragm ?? 70;
+          const blurPx = totalBlurPx({
+            coarse: coarseFocus,
+            fine: fineFocus,
+            objectiveMag: activeObjMag,
+            oilOnSlide,
+            lensOily,
+          });
+          const imgFilter = eyepieceImageFilter({
+            lampOn,
+            lampBrightness,
+            diaphragm,
+            blurPx,
+          });
+          const updateMicState = (
+            patch: Partial<SceneInstance['instanceState']>,
+          ) => {
+            if (!micInst) return;
+            onUpdateInstanceStateRef.current?.(micInst.instanceId, patch);
+          };
+          const selectObjective = (
+            mag: (typeof MICROSCOPE_OBJECTIVES)[number],
+          ) => {
+            if (!micInst) return;
+            // Rời vật kính 100x khi đang có dầu → vật kính còn dính dầu cho tới khi lau.
+            if (activeObjMag === 100 && oilOnSlide && mag !== 100) {
+              updateMicState({ microscopeLensOily: true });
+            }
+            onQuickLabAction?.(
+              mag === 4
+                ? 'microscope-4x'
+                : mag === 10
+                  ? 'microscope-10x'
+                  : mag === 40
+                    ? 'microscope-40x'
+                    : 'microscope-100x',
+              micInst.instanceId,
+            );
+          };
 
           return (
             <div
-              className="fixed inset-0 z-[120] flex flex-col items-center justify-between bg-[#05070b]/96 px-4 py-4 sm:px-6 sm:py-5 select-none"
+              className="fixed inset-0 z-[120] flex flex-col items-center justify-between overflow-y-auto bg-[#05070b]/96 px-4 py-4 sm:px-6 sm:py-5 select-none"
               role="dialog"
               aria-modal="true"
               aria-label="Chế độ quan sát qua thị kính kính hiển vi"
@@ -36053,10 +36328,15 @@ function buildEquipmentMesh(THREE, ctx) {
                     Quan sát qua thị kính · Kính hiển vi quang học
                   </h2>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
-                    <span>Tiêu bản tế bào thực vật (Biểu bì có khí khổng)</span>
+                    <span>{slide.nameVi}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono tabular-nums text-sky-300">
                       Vật kính {activeObjMag}× · Thị kính 10× · Tổng {totalMag}×
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums text-slate-400">
+                      Dầu soi: {oilOnSlide ? 'đã nhỏ' : 'chưa nhỏ'} · Kính:{' '}
+                      {lensOily ? 'còn dính dầu' : 'sạch'}
                     </span>
                   </div>
                 </div>
@@ -36081,17 +36361,14 @@ function buildEquipmentMesh(THREE, ctx) {
                   }}
                 >
                   <img
-                    src="/assets/aistudio/image_503a034c.png"
-                    alt="Hình ảnh tiêu bản tế bào quan sát qua thị kính kính hiển vi"
+                    src={slide.image}
+                    alt={slide.alt}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover transition-transform duration-300 ease-out"
                     style={{
-                      objectPosition: '50% 53%',
+                      objectPosition: slide.objectPosition,
                       transform: `scale(${imageScale})`,
-                      filter:
-                        focusBlurPx > 0.05
-                          ? `blur(${focusBlurPx}px) contrast(1.04)`
-                          : 'contrast(1.06) saturate(1.05)',
+                      filter: imgFilter,
                     }}
                   />
 
@@ -36116,60 +36393,201 @@ function buildEquipmentMesh(THREE, ctx) {
                 </div>
               </div>
 
-              {/* Thanh điều chỉnh vật kính & ốc vi cấp nhỏ gọn phía dưới */}
-              <div className="w-full max-w-xl flex flex-wrap items-center justify-center gap-4 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-slate-400 mr-1 whitespace-nowrap">
-                    Vật kính:
-                  </span>
-                  {([10, 40, 100] as const).map((mag) => (
-                    <button
-                      key={mag}
-                      type="button"
-                      onClick={() => {
-                        if (!micInst) return;
-                        onQuickLabAction?.(
-                          mag === 10
-                            ? 'microscope-10x'
-                            : mag === 40
-                              ? 'microscope-40x'
-                              : 'microscope-100x',
-                          micInst.instanceId,
-                        );
-                      }}
-                      className={`min-h-[34px] px-3 py-1 rounded-md font-mono text-xs tabular-nums font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                        activeObjMag === mag
-                          ? 'bg-sky-600 text-white'
-                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
-                      }`}
-                    >
-                      {mag}×
-                    </button>
-                  ))}
+              {/* Bảng điều khiển kính hiển vi: tiêu bản, vật kính, lấy nét, đèn, dầu soi */}
+              <div className="w-full max-w-2xl flex flex-col gap-2.5 px-4 py-3 rounded-xl bg-slate-900 border border-slate-800">
+                {/* Hàng 1: tiêu bản + vật kính */}
+                <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-slate-400 mr-1 whitespace-nowrap">
+                      Tiêu bản:
+                    </span>
+                    {MICROSCOPE_SLIDES.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() =>
+                          updateMicState({ microscopeSlideId: s.id })
+                        }
+                        className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                          slide.id === s.id
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                        }`}
+                      >
+                        {s.id === 'nst' ? 'NST' : 'Biểu bì hành'}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-slate-400 mr-1 whitespace-nowrap">
+                      Vật kính:
+                    </span>
+                    {MICROSCOPE_OBJECTIVES.map((mag) => (
+                      <button
+                        key={mag}
+                        type="button"
+                        onClick={() => selectObjective(mag)}
+                        className={`min-h-[34px] px-3 py-1 rounded-md font-mono text-xs tabular-nums font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                          activeObjMag === mag
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                        }`}
+                      >
+                        {mag}×
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 min-w-[190px]">
-                  <label
-                    htmlFor="microscope-fine-focus"
-                    className="text-xs text-slate-400 whitespace-nowrap"
+                {/* Hàng 2: ốc to (chỉnh thô) + ốc nhỏ (chỉnh tinh) */}
+                <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+                  <div className="flex items-center gap-2.5">
+                    <label
+                      htmlFor="microscope-coarse-focus"
+                      className="text-xs text-slate-400 whitespace-nowrap"
+                    >
+                      Ốc to (thô):
+                    </label>
+                    <input
+                      id="microscope-coarse-focus"
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={MICROSCOPE_COARSE_STEP}
+                      value={coarseFocus}
+                      onChange={(ev) =>
+                        updateMicState({
+                          microscopeCoarseFocus: Number(ev.target.value),
+                        })
+                      }
+                      className="w-28 accent-sky-500 cursor-pointer"
+                    />
+                    <span className="font-mono text-xs tabular-nums text-slate-300 w-9 text-right">
+                      {coarseFocus}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <label
+                      htmlFor="microscope-fine-focus"
+                      className="text-xs text-slate-400 whitespace-nowrap"
+                    >
+                      Ốc nhỏ (tinh):
+                    </label>
+                    <input
+                      id="microscope-fine-focus"
+                      type="range"
+                      min={-10}
+                      max={10}
+                      step={MICROSCOPE_FINE_STEP}
+                      value={fineFocus}
+                      onChange={(ev) =>
+                        updateMicState({
+                          microscopeFineFocus: Number(ev.target.value),
+                        })
+                      }
+                      className="w-28 accent-sky-500 cursor-pointer"
+                    />
+                    <span className="font-mono text-xs tabular-nums text-slate-300 w-9 text-right">
+                      {fineFocus > 0 ? `+${fineFocus}` : `${fineFocus}`}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-xs font-semibold ${
+                      blurPx <= 0.15 ? 'text-emerald-400' : 'text-slate-400'
+                    }`}
                   >
-                    Ốc vi cấp:
-                  </label>
-                  <input
-                    id="microscope-fine-focus"
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={microscopeFineFocus}
-                    onChange={(ev) =>
-                      setMicroscopeFineFocus(Number(ev.target.value))
-                    }
-                    className="w-28 accent-sky-500 cursor-pointer"
-                  />
-                  <span className="font-mono text-xs tabular-nums text-slate-300 w-9 text-right">
-                    {focusBlurPx <= 0.15 ? 'Rõ' : `${microscopeFineFocus}%`}
+                    {blurPx <= 0.15 ? 'Ảnh rõ' : 'Ảnh mờ'}
                   </span>
+                </div>
+
+                {/* Hàng 3: đèn LED + màn chắn */}
+                <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateMicState({ microscopeLampOn: !lampOn })
+                    }
+                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                      lampOn
+                        ? 'bg-amber-500 text-slate-900'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                    }`}
+                  >
+                    {lampOn ? '💡 Đèn: Bật' : '💡 Đèn: Tắt'}
+                  </button>
+                  <div className="flex items-center gap-2.5">
+                    <label
+                      htmlFor="microscope-lamp-brightness"
+                      className="text-xs text-slate-400 whitespace-nowrap"
+                    >
+                      Độ sáng:
+                    </label>
+                    <input
+                      id="microscope-lamp-brightness"
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={lampBrightness}
+                      onChange={(ev) =>
+                        updateMicState({
+                          microscopeLampBrightness: Number(ev.target.value),
+                        })
+                      }
+                      className="w-24 accent-amber-400 cursor-pointer"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <label
+                      htmlFor="microscope-diaphragm"
+                      className="text-xs text-slate-400 whitespace-nowrap"
+                    >
+                      Màn chắn:
+                    </label>
+                    <input
+                      id="microscope-diaphragm"
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={diaphragm}
+                      onChange={(ev) =>
+                        updateMicState({
+                          microscopeDiaphragm: Number(ev.target.value),
+                        })
+                      }
+                      className="w-24 accent-sky-500 cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                {/* Hàng 4: dầu soi (tự do — không khóa, không bắt buộc) */}
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateMicState({ microscopeOilOnSlide: true })
+                    }
+                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                      oilOnSlide
+                        ? 'bg-violet-600 text-white'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                    }`}
+                  >
+                    🩸 Nhỏ 1 giọt dầu soi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateMicState({
+                        microscopeOilOnSlide: false,
+                        microscopeLensOily: false,
+                      })
+                    }
+                    className="min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
+                  >
+                    🧻 Lau kính bằng giấy lau kính
+                  </button>
                 </div>
               </div>
             </div>

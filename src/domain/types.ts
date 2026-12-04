@@ -477,7 +477,23 @@ export interface SceneInstance {
     galvanometerDeflection?: number; // -1..+1 (-50..+50 uA)
     multimeterMode?: 'DCV' | 'DCA' | 'OHM' | 'V' | 'A' | 'Ω';
     multimeterValue?: number;
-    magnification?: 10 | 40 | 100;
+    magnification?: 4 | 10 | 40 | 100;
+    /** Kính hiển vi — tiêu bản đang đặt trên bàn kính ('nst' = nhiễm sắc thể, 'onion' = biểu bì vảy hành). */
+    microscopeSlideId?: 'nst' | 'onion';
+    /** Kính hiển vi — đã nhỏ dầu soi lên tiêu bản (cần cho vật kính 100x). */
+    microscopeOilOnSlide?: boolean;
+    /** Kính hiển vi — vật kính còn dính dầu sau khi dùng 100x (cần lau kính mới hết nhòe). */
+    microscopeLensOily?: boolean;
+    /** Kính hiển vi — đèn LED chiếu sáng bật/tắt. */
+    microscopeLampOn?: boolean;
+    /** Kính hiển vi — độ sáng đèn LED (0..100). */
+    microscopeLampBrightness?: number;
+    /** Kính hiển vi — độ mở màn chắn sáng (0..100). */
+    microscopeDiaphragm?: number;
+    /** Kính hiển vi — vị trí ốc to chỉnh thô (0..100; điểm nét khi cộng với ốc nhỏ = 50). */
+    microscopeCoarseFocus?: number;
+    /** Kính hiển vi — vị trí ốc nhỏ chỉnh tinh (-10..+10). */
+    microscopeFineFocus?: number;
     isHeating?: boolean;
     showHeatedTestTube?: boolean;
     temperatureC?: number;

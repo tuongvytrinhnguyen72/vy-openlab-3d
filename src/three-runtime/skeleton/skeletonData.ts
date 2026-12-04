@@ -563,6 +563,57 @@ export function wheelAngleForRoll(distanceM: number): number {
   return distanceM / SKELETON_WHEEL_RADIUS_M;
 }
 
+// ===========================================================================
+// Tháo rời từng vùng xương (Tran chốt 23:32 +07 ngày 2026-12-04)
+// ===========================================================================
+
+/** Bán kính bắt dính khi thả xương đã tháo gần ổ cắm của nó (m). */
+export const SKELETON_DETACH_SNAP_RADIUS_M = 0.22;
+
+/** Khoảng đẩy xương đã tháo ra khỏi ổ cắm khi tháo (m): về phía trước + hơi lên. */
+export const SKELETON_DETACH_PARK_FORWARD_M = 0.55;
+export const SKELETON_DETACH_PARK_UP_M = 0.12;
+
+/** Giới hạn tâm xương đã tháo trong phòng (m) — không ra khỏi phòng, không chạm sàn. */
+export const SKELETON_DETACHED_CENTER_CLAMP = {
+  minX: -6.6,
+  maxX: 6.6,
+  minY: 0.12,
+  maxY: 1.9,
+  minZ: -3.4,
+  maxZ: 5.8,
+} as const;
+
+/** Kẹp tâm xương đã tháo trong phòng (không ra khỏi phòng, không chạm sàn). */
+export function clampSkeletonDetachedCenter(
+  x: number,
+  y: number,
+  z: number,
+): { x: number; y: number; z: number } {
+  const c = SKELETON_DETACHED_CENTER_CLAMP;
+  return {
+    x: THREE_CLAMP(x, c.minX, c.maxX),
+    y: THREE_CLAMP(y, c.minY, c.maxY),
+    z: THREE_CLAMP(z, c.minZ, c.maxZ),
+  };
+}
+
+/**
+ * Vị trí "đỗ" của xương vừa tháo: ổ cắm + đẩy về phía trước (hướng mặt
+ * bộ xương) + hơi lên, rồi kẹp trong phòng. totalYaw = góc xoay tổng của
+ * bộ xương quanh trục đứng (root.rotation.y + yawRad).
+ */
+export function computeSkeletonDetachParkCenter(
+  socket: { x: number; y: number; z: number },
+  totalYawRad: number,
+): { x: number; y: number; z: number } {
+  return clampSkeletonDetachedCenter(
+    socket.x + Math.sin(totalYawRad) * SKELETON_DETACH_PARK_FORWARD_M,
+    socket.y + SKELETON_DETACH_PARK_UP_M,
+    socket.z + Math.cos(totalYawRad) * SKELETON_DETACH_PARK_FORWARD_M,
+  );
+}
+
 /** Đưa góc yaw về khoảng [-π, π]. */
 export function normalizeYawRad(yaw: number): number {
   let y = yaw % (2 * Math.PI);

@@ -1118,12 +1118,12 @@ export const MULTI_SOURCE_EQUIPMENT_DOSSIERS: Record<
     assetId: 'OL3D-EQP-MIC-0001',
     technicalStandard: 'ISO 8039 · Thông tư 38/2021/TT-BGDĐT · Hình 1.11 trang 8 & Bài 42 SGK KHTN 9',
     exactDimensionsSpec:
-      'Kính hiển vi: 160 × 195 × 295 mm (Chiều dài ống quang học chuẩn 160 mm) · Lam kính tiêu bản NST: 25.4 × 76.2 × 1.1 mm',
-    weightOrCapacitySpec: 'Độ phóng đại: 100x – 400x – 1000x (Thị kính 10x · 3 Vật kính 10x, 40x, 100x) · Khối lượng: 2.4 kg',
+      'Kính hiển vi: 110 × 245 × 145 mm (Chiều dài ống quang học chuẩn 160 mm) · Lam kính tiêu bản NST: 25.4 × 76.2 × 1.1 mm',
+    weightOrCapacitySpec: 'Độ phóng đại: 40x – 100x – 400x – 1000x (Thị kính 10x · 4 Vật kính 4x, 10x, 40x, 100x) · Khối lượng: 1450 g',
     synthesizedFeatures: [
-      'Kính hiển vi quang học 1 ống ngắm nghiêng 45°, mâm xoay 3 vật kính tiêu sắc (10x vành vàng, 40x vành xanh lam, 100x vành trắng).',
+      'Kính hiển vi quang học 1 ống ngắm nghiêng 45°, mâm xoay 4 vật kính tiêu sắc (4x vành đỏ, 10x vành vàng, 40x vành xanh lam, 100x vành trắng).',
       'Bàn sa trượt cơ khí có kẹp giữ tiêu bản cố định Nhiễm sắc thể (NST), ốc điều chỉnh thô (đại cấp) và ốc vi cấp đồng trục, đèn LED chiếu sáng dưới bàn kính.',
-      'Đi kèm hộp tiêu bản cố định Nhiễm sắc thể (Bài 42 SGK KHTN 9) giúp học sinh xoay mâm vật kính 10x → 40x → 100x để quan sát hình thái NST ở kì giữa.',
+      'Đi kèm hộp tiêu bản cố định Nhiễm sắc thể (Bài 42 SGK KHTN 9) giúp học sinh xoay mâm vật kính 4x → 10x → 40x → 100x để quan sát hình thái NST ở kì giữa.',
     ],
     fiveWebSources: [
       {
@@ -1142,7 +1142,7 @@ export const MULTI_SOURCE_EQUIPMENT_DOSSIERS: Record<
         siteName: 'Studocu Vietnam — Thực hành Quan sát Tiêu bản NST (Bài 42 KHTN 9)',
         domain: 'studocu.vn',
         verifiedSpecSummary:
-          'Quy trình 2 bước soi tiêu bản NST: Chọn vật kính 10x tìm vùng có tế bào phân chia trước, sau đó xoay sang vật kính 40x để quan sát rõ hình dạng NST.',
+          'Quy trình soi tiêu bản NST: Chọn vật kính nhỏ nhất (4x) tìm vùng có tế bào phân chia trước, sau đó xoay sang vật kính 10x rồi 40x để quan sát rõ hình dạng NST; vật kính 100x cần nhỏ dầu soi.',
       },
       {
         siteName: 'Luật Việt Nam — Tiêu chuẩn Thiết bị Sinh học THCS',
@@ -1545,9 +1545,9 @@ export const EQUIPMENT_FUNCTIONAL_AND_ENV_AUDITS: Record<
   'OL3D-EQP-MIC-0001': {
     assetId: 'OL3D-EQP-MIC-0001',
     omnidirectionalReadout360:
-      'Thân kính hiển vi sơn tĩnh điện kết hợp mâm xoay 3 vật kính (10x Vàng, 40x Xanh, 100x Trắng) và nhãn độ phóng đại hiển thị 360°.',
+      'Thân kính hiển vi sơn tĩnh điện kết hợp mâm xoay 4 vật kính (4x Đỏ, 10x Vàng, 40x Xanh, 100x Trắng) và nhãn độ phóng đại hiển thị 360°.',
     coreInteractiveFunctions: [
-      'Xoay mâm vật kính chuyển đổi giữa 3 mức phóng đại 10x, 40x và 100x để soi tiêu bản cố định Nhiễm sắc thể trên bàn kính.',
+      'Xoay mâm vật kính chuyển đổi giữa 4 mức phóng đại 4x, 10x, 40x và 100x để soi tiêu bản cố định Nhiễm sắc thể trên bàn kính.',
     ],
     environmentalAndCrossToolInteractions: [
       'Tích hợp sẵn lam kính tiêu bản Nhiễm sắc thể nhuộm tím trên bàn sa trượt cơ học phục vụ thực hành Bài 42 SGK KHTN 9.',

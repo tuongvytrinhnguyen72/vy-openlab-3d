@@ -3,9 +3,11 @@ import {
   ChevronDown,
   ChevronUp,
   LogOut,
+  RotateCcw,
   RotateCw,
   Search,
   Tag,
+  Ungroup,
   X,
 } from 'lucide-react';
 import type { SceneInstance } from '../../domain/types';
@@ -34,12 +36,20 @@ export interface SkeletonControlsProps {
   autoRotate: boolean;
   labelsVisible: boolean;
   filter: SkeletonFilter;
+  /** Id các vùng xương đang tháo rời khỏi bộ xương. */
+  detachedRegionIds: string[];
   onSelectRegion: (id: string | null) => void;
   onToggleAutoRotate: () => void;
   onToggleLabels: () => void;
   onFilterChange: (filter: SkeletonFilter) => void;
   onResetView: () => void;
   onExit: () => void;
+  /** Tháo rời một vùng xương (bóng mờ ở lại ổ cắm). */
+  onDetachRegion: (id: string) => void;
+  /** Lắp lại một vùng xương đã tháo. */
+  onReattachRegion: (id: string) => void;
+  /** Lắp lại tất cả xương đã tháo. */
+  onReassembleAll: () => void;
 }
 
 const FILTERS: SkeletonFilter[] = ['all', 'head', 'trunk', 'upper', 'lower'];
@@ -50,17 +60,30 @@ export const SkeletonControls: React.FC<SkeletonControlsProps> = ({
   autoRotate,
   labelsVisible,
   filter,
+  detachedRegionIds,
   onSelectRegion,
   onToggleAutoRotate,
   onToggleLabels,
   onFilterChange,
   onResetView,
   onExit,
+  onDetachRegion,
+  onReattachRegion,
+  onReassembleAll,
 }) => {
   const [searchText, setSearchText] = useState('');
   const [collapsed, setCollapsed] = useState(false);
 
   const selectedRegion = getSkeletonRegion(selectedRegionId);
+  const isSelectedDetached =
+    selectedRegionId !== null && detachedRegionIds.includes(selectedRegionId);
+  const detachedRegions = useMemo(
+    () =>
+      detachedRegionIds
+        .map((id) => getSkeletonRegion(id))
+        .filter((r): r is SkeletonRegion => r !== null),
+    [detachedRegionIds],
+  );
   const matches = useMemo(
     () => searchSkeletonRegions(searchText).slice(0, 5),
     [searchText],
@@ -242,6 +265,27 @@ export const SkeletonControls: React.FC<SkeletonControlsProps> = ({
               <p className="mt-2 text-xs leading-relaxed text-slate-200">
                 {selectedRegion.func}
               </p>
+              {isSelectedDetached ? (
+                <button
+                  type="button"
+                  onClick={() => onReattachRegion(selectedRegion.id)}
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-emerald-500/50 bg-emerald-500/15 px-2 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+                  title="Lắp xương này trở lại đúng ổ cắm của nó"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Lắp lại xương này
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onDetachRegion(selectedRegion.id)}
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/25"
+                  title="Tháo xương này ra khỏi bộ xương để xem riêng mọi mặt (bóng mờ ở lại ổ cắm)"
+                >
+                  <Ungroup className="h-3.5 w-3.5" />
+                  Tháo xương này ra
+                </button>
+              )}
             </div>
           ) : (
             <div className="rounded-lg border border-slate-700/60 bg-slate-800/50 p-2.5">
@@ -303,6 +347,40 @@ export const SkeletonControls: React.FC<SkeletonControlsProps> = ({
             </div>
           </div>
 
+          {/* Xương đã tháo rời — lắp lại từng xương hoặc tất cả một lần */}
+          {detachedRegions.length > 0 && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
+              <div className="text-xs font-semibold text-amber-200">
+                Xương đã tháo rời ({detachedRegions.length})
+              </div>
+              <div className="mt-1 text-[11px] leading-snug text-slate-400">
+                Kéo xương về gần bóng mờ vàng tại ổ cắm để lắp lại.
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {detachedRegions.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => onReattachRegion(r.id)}
+                    className="rounded-md border border-amber-500/40 bg-slate-800 px-2 py-1 text-[11px] text-amber-200 hover:bg-slate-700"
+                    title={`Lắp lại ${r.nameVi}`}
+                  >
+                    {r.nameVi} · Lắp lại
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={onReassembleAll}
+                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-emerald-500/50 bg-emerald-500/15 px-2 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+                title="Lắp lại tất cả xương đã tháo về đúng ổ cắm của chúng"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Lắp lại tất cả
+              </button>
+            </div>
+          )}
+
           {/* Đặt lại góc nhìn / Thoát */}
           <div className="flex flex-wrap gap-1.5 border-t border-slate-700/60 pt-2.5">
             <button
@@ -324,8 +402,9 @@ export const SkeletonControls: React.FC<SkeletonControlsProps> = ({
           </div>
 
           <div className="text-[10px] leading-snug text-slate-500">
-            Kéo vòng xanh quanh chân đế để xoay xương quanh trục đứng · Kéo
-            thân bộ xương để lăn chân đế trên sàn · Instance:{' '}
+            Bấm đúp vào xương để tháo rời · Kéo xương đã tháo về gần bóng mờ
+            để lắp lại · Kéo vòng xanh quanh chân đế để xoay xương quanh trục
+            đứng · Kéo thân bộ xương để lăn chân đế trên sàn · Instance:{' '}
             {instance.instanceId}
           </div>
         </>

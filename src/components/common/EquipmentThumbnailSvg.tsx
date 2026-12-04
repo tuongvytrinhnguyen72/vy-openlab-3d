@@ -956,6 +956,8 @@ export const EquipmentThumbnailSvg: React.FC<EquipmentThumbnailSvgProps> = ({
           <rect x="44" y="46" width="16" height="2.5" fill="#38BDF8" />
           <line x1="48" y1="32" x2="48" y2="43" stroke="#EAB308" strokeWidth="3.5" />
           <line x1="54" y1="32" x2="58" y2="42" stroke="#3B82F6" strokeWidth="3.5" />
+          <line x1="42" y1="32" x2="38" y2="42" stroke="#EF4444" strokeWidth="3.5" />
+          <line x1="60" y1="32" x2="64" y2="42" stroke="#FFFFFF" strokeWidth="3.5" />
         </g>
       )}
 

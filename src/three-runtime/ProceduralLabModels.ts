@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { AssetDefinition, ProceduralArchetype, SceneInstance } from '../domain/types';
+import {
+  MICROSCOPE_EYEPIECE_TILT_RAD,
+  MICROSCOPE_OBJECTIVE_RING_COLORS,
+  MICROSCOPE_OBJECTIVES,
+  objectiveTurretAngleRad,
+} from '../domain/microscopeOptics';
 import { htmlEquipmentModuleRegistry } from './HtmlEquipmentModuleRegistry';
 import {
   applyDcCircuitInstanceStateToObject3D,
@@ -3369,7 +3375,8 @@ export function buildProceduralEquipmentGroup(
         metalness: 0.65,
       });
 
-      // 1. Heavy Microscope Base & Illuminator (Hình 42.6 SGK KHTN 9 - Kính hiển vi 10x, 40x, 100x)
+      // 1. Heavy Microscope Base & Illuminator: đèn LED + tụ quang NA 0.65 + màn chắn
+      // (Hình 42.6 SGK KHTN 9 - Kính hiển vi 4x, 10x, 40x, 100x)
       const baseMesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.11, 0.022, 0.145),
         enamelMat,
@@ -3378,44 +3385,120 @@ export function buildProceduralEquipmentGroup(
       baseMesh.castShadow = true;
       bodyGroup.add(baseMesh);
 
-      // 2. Curved C-Arm Pillar + Coarse/Fine Focus Knobs (Ốc sơ cấp & Ốc thứ cấp)
-      const pillarMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.028, 0.175, 0.032),
-        enamelMat,
-      );
-      pillarMesh.position.set(0, 0.105, -0.048);
-      bodyGroup.add(pillarMesh);
-
-      const knobMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.014, 0.014, 0.046, 20).rotateZ(Math.PI / 2),
+      const lampHousing = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.024, 0.026, 0.008, 24),
         darkStageMat,
       );
-      knobMesh.position.set(0, 0.068, -0.046);
-      bodyGroup.add(knobMesh);
+      lampHousing.position.set(0, 0.026, 0.002);
+      bodyGroup.add(lampHousing);
 
-      // 3. Mechanical Stage + Fixed Chromosome Glass Slide (Hộp tiêu bản cố định NST - Hình 1.11)
+      const lampMesh = new THREE.Mesh(
+        new THREE.CircleGeometry(0.02, 24).rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({
+          color: 0xfff7cc,
+          emissive: 0xfde68a,
+          emissiveIntensity: 1.2,
+          roughness: 0.4,
+        }),
+      );
+      lampMesh.name = 'microscope_lamp';
+      lampMesh.position.set(0, 0.0305, 0.002);
+      bodyGroup.add(lampMesh);
+
+      const diaphragmMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.016, 0.016, 0.002, 20),
+        darkStageMat,
+      );
+      diaphragmMesh.name = 'diaphragm';
+      diaphragmMesh.position.set(0, 0.076, 0.002);
+      bodyGroup.add(diaphragmMesh);
+
+      const condenserMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.014, 0.018, 20),
+        darkStageMat,
+      );
+      condenserMesh.name = 'condenser';
+      condenserMesh.position.set(0, 0.086, 0.002);
+      bodyGroup.add(condenserMesh);
+
+      // 2. Curved C-Arm (cánh tay cong hình chữ C) + 2 núm chỉnh riêng biệt:
+      // ốc to (chỉnh thô, núm lớn) và ốc nhỏ (chỉnh tinh, núm nhỏ) đồng trục 2 bên.
+      const cArmCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.022, -0.052),
+        new THREE.Vector3(0, 0.08, -0.068),
+        new THREE.Vector3(0, 0.14, -0.062),
+        new THREE.Vector3(0, 0.185, -0.032),
+      ]);
+      const cArmMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(cArmCurve, 20, 0.014, 12, false),
+        enamelMat,
+      );
+      cArmMesh.name = 'c_arm';
+      cArmMesh.castShadow = true;
+      bodyGroup.add(cArmMesh);
+
+      const focusAxle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.005, 0.005, 0.07, 12).rotateZ(Math.PI / 2),
+        darkStageMat,
+      );
+      focusAxle.position.set(0, 0.068, -0.0675);
+      bodyGroup.add(focusAxle);
+
+      const coarseKnobMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.016, 0.016, 0.018, 20).rotateZ(Math.PI / 2),
+        darkStageMat,
+      );
+      coarseKnobMesh.name = 'coarse_knob';
+      coarseKnobMesh.position.set(-0.027, 0.068, -0.0675);
+      bodyGroup.add(coarseKnobMesh);
+
+      const fineKnobMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.01, 0.01, 0.014, 20).rotateZ(Math.PI / 2),
+        darkStageMat,
+      );
+      fineKnobMesh.name = 'fine_knob';
+      fineKnobMesh.position.set(0.027, 0.068, -0.0675);
+      bodyGroup.add(fineKnobMesh);
+
+      // 3. Mechanical Stage + kẹp giữ tiêu bản + lam kính chuẩn 25.4 × 76.2 mm
+      // (Hộp tiêu bản cố định NST - Hình 1.11). Cả nhóm bàn kính nâng/hạ theo lấy nét.
+      const stageGroup = new THREE.Group();
+      stageGroup.name = 'stage';
+      stageGroup.position.set(0, 0.098, 0.002);
+
       const stageMesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.086, 0.008, 0.086),
         darkStageMat,
       );
-      stageMesh.position.set(0, 0.098, 0.002);
-      bodyGroup.add(stageMesh);
+      stageGroup.add(stageMesh);
 
       const slideMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.056, 0.002, 0.022),
+        new THREE.BoxGeometry(0.0762, 0.002, 0.0254),
         createGlassMaterial(isSoftwareGl),
       );
-      slideMesh.position.set(0, 0.103, 0.005);
-      bodyGroup.add(slideMesh);
+      slideMesh.position.set(0, 0.005, 0.003);
+      stageGroup.add(slideMesh);
 
       const stainedSample = new THREE.Mesh(
         new THREE.CylinderGeometry(0.006, 0.006, 0.0025, 16),
         new THREE.MeshBasicMaterial({ color: 0xa855f7 }),
       );
-      stainedSample.position.set(0, 0.1035, 0.005);
-      bodyGroup.add(stainedSample);
+      stainedSample.position.set(0, 0.0055, 0.003);
+      stageGroup.add(stainedSample);
 
-      // 4. Revolving Turret Nosepiece (`plunger`) with 3 Objectives: 10x (Yellow), 40x (Blue), 100x (White Oil)
+      const clipGeo = new THREE.BoxGeometry(0.008, 0.004, 0.028);
+      const clipL = new THREE.Mesh(clipGeo, darkStageMat);
+      clipL.name = 'slide_clip_l';
+      clipL.position.set(-0.03, 0.005, 0.003);
+      stageGroup.add(clipL);
+      const clipR = new THREE.Mesh(clipGeo, darkStageMat);
+      clipR.name = 'slide_clip_r';
+      clipR.position.set(0.03, 0.005, 0.003);
+      stageGroup.add(clipR);
+      bodyGroup.add(stageGroup);
+
+      // 4. Revolving Turret Nosepiece (`plunger`) với 4 vật kính:
+      // 4x (đỏ), 10x (vàng), 40x (xanh lam), 100x (trắng, nhúng dầu).
       const turretGroup = new THREE.Group();
       turretGroup.name = 'plunger';
       turretGroup.position.set(0, 0.152, 0.005);
@@ -3426,19 +3509,22 @@ export function buildProceduralEquipmentGroup(
       );
       turretGroup.add(turretDisc);
 
-      const objColors = [0xeab308, 0x3b82f6, 0xf8fafc];
-      objColors.forEach((col, idx) => {
-        const ang = (idx * Math.PI * 2) / 3;
+      MICROSCOPE_OBJECTIVES.forEach((mag, idx) => {
+        const ang = (idx * Math.PI) / 2;
         const objLens = new THREE.Mesh(
           new THREE.CylinderGeometry(0.005, 0.004, 0.028, 16),
-          new THREE.MeshStandardMaterial({ color: col, metalness: 0.7, roughness: 0.25 }),
+          new THREE.MeshStandardMaterial({
+            color: MICROSCOPE_OBJECTIVE_RING_COLORS[mag],
+            metalness: 0.7,
+            roughness: 0.25,
+          }),
         );
         objLens.position.set(Math.sin(ang) * 0.012, -0.016, Math.cos(ang) * 0.012);
         turretGroup.add(objLens);
       });
       root.add(turretGroup);
 
-      // 5. Upper Head & Inclined Eyepiece Tube (Thị kính)
+      // 5. Upper Head & Inclined Eyepiece Tube (Thị kính WF10x nghiêng 45°)
       const headMesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.036, 0.032, 0.072),
         enamelMat,
@@ -3451,8 +3537,8 @@ export function buildProceduralEquipmentGroup(
         darkStageMat,
       );
       eyepieceTube.name = 'eyepiece_tube';
-      eyepieceTube.position.set(0, 0.215, 0.018);
-      eyepieceTube.rotation.x = 0.55;
+      eyepieceTube.position.set(0, 0.213, 0.014);
+      eyepieceTube.rotation.x = MICROSCOPE_EYEPIECE_TILT_RAD;
       bodyGroup.add(eyepieceTube);
 
       root.add(bodyGroup);
@@ -5078,13 +5164,38 @@ export function applyInstanceStateToObject3D(
     }
   }
 
-  // 9. Optical Microscope objective turret rotation (10x, 40x, 100x)
+  // 9. Optical Microscope: xoay mâm 4 vật kính, đèn LED, 2 núm lấy nét, nâng/hạ bàn kính
   if (arch === 'optical-microscope') {
+    const st = instance.instanceState;
     const turret = instanceRoot.getObjectByName('plunger');
     if (turret) {
-      const mag = instance.instanceState.magnification ?? 40;
-      turret.rotation.y =
-        mag === 10 ? 0 : mag === 40 ? (Math.PI * 2) / 3 : (Math.PI * 4) / 3;
+      turret.rotation.y = objectiveTurretAngleRad(st.magnification ?? 4);
+    }
+    // Đèn LED: độ sáng theo trạng thái đèn + độ sáng đã chỉnh.
+    const lamp = instanceRoot.getObjectByName('microscope_lamp');
+    if (lamp) {
+      const mat = (lamp as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      const on = st.microscopeLampOn !== false;
+      const bright = st.microscopeLampBrightness ?? 80;
+      mat.emissiveIntensity = on ? 0.2 + (bright / 100) * 1.6 : 0.02;
+    }
+    // 2 núm lấy nét xoay theo vị trí ốc to / ốc nhỏ.
+    const coarseKnob = instanceRoot.getObjectByName('coarse_knob');
+    if (coarseKnob) {
+      coarseKnob.rotation.x =
+        ((st.microscopeCoarseFocus ?? 20) / 100) * Math.PI * 2;
+    }
+    const fineKnob = instanceRoot.getObjectByName('fine_knob');
+    if (fineKnob) {
+      fineKnob.rotation.x =
+        ((st.microscopeFineFocus ?? 0) / 10) * Math.PI * 2;
+    }
+    // Bàn kính nâng/hạ theo lấy nét (điểm nét: ốc to + ốc nhỏ = 50).
+    const stage = instanceRoot.getObjectByName('stage');
+    if (stage) {
+      const focus =
+        (st.microscopeCoarseFocus ?? 20) + (st.microscopeFineFocus ?? 0);
+      stage.position.y = 0.098 + (focus - 50) * 0.00008;
     }
   }
 

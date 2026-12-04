@@ -83,15 +83,15 @@ export const BEHAVIOR_DEFINITIONS: Record<string, BehaviorDefinition> = {
   },
   'bhv-optical-focal': {
     id: 'bhv-optical-focal',
-    name: 'Mô-đun Tiêu cự Thấu kính hội tụ (Optical Focal Bench)',
-    version: '0.8.0',
+    name: 'Mô-đun Tiêu cự Kính hiển vi (Optical Microscope Focus)',
+    version: '1.0.0',
     moduleApiVersion: '1.0.0',
     supportedAssetKinds: ['equipment'],
     supportedCapabilities: ['opticalFocus'],
     safetyLevel: 'measurement',
-    implementationState: 'not-implemented',
-    description: 'Dự kiến tính toán đường truyền tia sáng và vị trí ảnh thật trên màn hứng ảnh (sẽ triển khai ở Giai đoạn 5).',
-    allowedParameters: ['focalLengthMm', 'lensDiameterMm'],
+    implementationState: 'implemented',
+    description: 'Lấy nét thật bằng ốc to (chỉnh thô) + ốc nhỏ (chỉnh tinh), độ phóng đại tổng = thị kính 10x × vật kính (4x/10x/40x/100x), dầu soi cho vật kính 100x, đèn LED + tụ quang NA 0.65 + màn chắn sáng.',
+    allowedParameters: ['focalLengthMm', 'lensDiameterMm', 'objectiveMag', 'coarseFocus', 'fineFocus', 'oilApplied'],
   },
 };
 

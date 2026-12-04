@@ -6584,17 +6584,20 @@ export default function App() {
       }
 
       if (
-        (action === 'microscope-10x' ||
+        (action === 'microscope-4x' ||
+          action === 'microscope-10x' ||
           action === 'microscope-40x' ||
           action === 'microscope-100x') &&
         inst
       ) {
         const mag =
-          action === 'microscope-10x'
-            ? 10
-            : action === 'microscope-40x'
-              ? 40
-              : 100;
+          action === 'microscope-4x'
+            ? 4
+            : action === 'microscope-10x'
+              ? 10
+              : action === 'microscope-40x'
+                ? 40
+                : 100;
         setScene((prev) => ({
           ...prev,
           sceneRevision: prev.sceneRevision + 1,
@@ -6612,7 +6615,7 @@ export default function App() {
         }));
         labSoundEngine.play('mechanical-click', { value: mag });
         notify(
-          `Đã xoay mâm vật kính kính hiển vi sang độ phóng đại ${mag}x để quan sát tiêu bản Nhiễm sắc thể (Bài 42 SGK KHTN 9).`,
+          `Đã xoay mâm vật kính kính hiển vi sang vật kính ${mag}× (tổng ${mag * 10}×) để quan sát tiêu bản.`,
           'success',
         );
         return;

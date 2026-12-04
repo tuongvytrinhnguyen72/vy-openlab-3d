@@ -116,7 +116,7 @@ function getDefaultAnnotations(asset: AssetDefinition): RealPhotoAnnotationPin[]
       xPercent: 50,
       yPercent: 58,
       label: asset.measurementMetadata.isMeasuringInstrument
-        ? `Cơ cấu đọc số đo — Giới hạn đo: ${asset.measurementMetadata.rangeMax?.value ?? ''} ${asset.measurementMetadata.rangeMax?.unit ?? ''}, ĐCNN: ${asset.measurementMetadata.leastCount?.value ?? ''} ${asset.measurementMetadata.leastCount?.unit ?? ''}`
+        ? `Cơ cấu đọc số đo — Giới hạn đo: ${asset.measurementMetadata.rangeMax?.value ?? ''} ${asset.measurementMetadata.rangeMax?.unit ?? ''}${asset.measurementMetadata.leastCount ? `, ĐCNN: ${asset.measurementMetadata.leastCount.value} ${asset.measurementMetadata.leastCount.unit}` : ''}`
         : `Kích thước chuẩn: Cao ${asset.geometry.dimensions.height.value} ${asset.geometry.dimensions.height.unit} × Rộng ${asset.geometry.dimensions.widthOrDiameter.value} ${asset.geometry.dimensions.widthOrDiameter.unit}`,
     },
     {
