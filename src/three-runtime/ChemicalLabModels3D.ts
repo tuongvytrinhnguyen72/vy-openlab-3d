@@ -2282,8 +2282,10 @@ export function buildBomexBeaker100Model(isSoftwareGl = false): THREE.Group {
   );
   liquidGeo.translate(0, defaultLiquidHeight / 2, 0);
 
+  // Chất lỏng mặc định trong cốc BOMEX là nước thường — xanh lơ đại dương
+  // 0x0284c7 theo skill nước (FLUID_PROFILES 'clean-water')
   const liquidMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0x38bdf8),
+    color: new THREE.Color(0x0284c7),
     roughness: 0.06,
     metalness: 0.0,
     transmission: isSoftwareGl ? 0 : 0.72,
@@ -2299,13 +2301,13 @@ export function buildBomexBeaker100Model(isSoftwareGl = false): THREE.Group {
   liquidMesh.renderOrder = 2;
   liquidGroup.add(liquidMesh);
 
-  // Mặt thoáng chất lỏng và viền khum lõm (concave meniscus)
+  // Mặt thoáng chất lỏng và viền khum lõm (concave meniscus) — nước 0x0284c7
   const capGeo = new THREE.CircleGeometry(liquidRadius, 48);
   capGeo.rotateX(-Math.PI / 2);
   const capMesh = new THREE.Mesh(
     capGeo,
     new THREE.MeshPhysicalMaterial({
-      color: 0x7dd3fc,
+      color: 0x0284c7,
       roughness: 0.04,
       metalness: 0.05,
       transparent: true,

@@ -790,9 +790,20 @@ function hEqOfSpecies(def: StoichReactionDef, speciesId: string): number {
  *  5. Br₂ còn dư sau bước 2 → cờ bleaching = true.
  * Thể tích tính trên thể tích dung dịch THỰC TẾ trong bình (G6).
  */
+/**
+ * Tính pH từ lượng CÒN DƯ sau phản ứng.
+ *
+ * @param extraHEqMol — số mol H⁺ KHÁN GIẢ từ mẻ trước (mol, không bắt
+ *  buộc): acid mạnh đã có trong bình nhưng không tham gia phản ứng
+ *  này (VD: HNO₃ cũ sau R13 vừa đủ khi giải lại R13 sau khi rót thêm
+ *  AgNO₃). Mẻ giải chỉ tính thuốc thử mới; H⁺ khán giả vẫn còn trong
+ *  dung dịch nên phải cộng thêm, nếu không pH sẽ sai (VD: 1,63 thay
+ *  vì 1,16 đúng). Mặc định 0 — các lần gọi cũ không đổi.
+ */
 export function computePostReactionPh(
   solution: StoichSolution,
   totalVolumeMl: number,
+  extraHEqMol = 0,
 ): PostReactionPh {
   const def = STOICH_REACTIONS[solution.reactionId];
   if (!def) throw new Error(`Không có phản ứng "${solution.reactionId}"`);
@@ -834,6 +845,9 @@ export function computePostReactionPh(
     const prod = solution.products[def.baseProduct.id];
     if (prod) ohEq += prod.moles * def.baseProduct.ohEqPerMol;
   }
+  // H⁺ khán giả từ mẻ trước (không tham gia phản ứng này) — vẫn còn
+  // trong dung dịch nên cộng vào H⁺ ròng.
+  if (extraHEqMol > 0) hEq += extraHEqMol;
 
   // Bẫy OH⁻ bởi Cu²⁺ rồi Br₂ (giữ đúng thứ tự phPaperEngine.ts).
   const baseAfterCu = Math.max(0, ohEq - 2 * cuMol);
@@ -952,12 +966,15 @@ export function stoichToPhInput(
   let baseMmol = 0;
   let cuMmol = 0;
   let br2Mmol = 0;
+  let hno3Mmol = 0;
   for (const [id, amt] of Object.entries(solution.excess)) {
     const h = hEqOfSpecies(def, id);
     if (h > 0) acidMmol += amt.moles * h * 1000;
     if (id === 'naoh') baseMmol += amt.moles * 1000;
     if (id === 'cuso4') cuMmol += amt.moles * 1000;
     if (id === 'br2') br2Mmol += amt.moles * 1000;
+    // HNO₃ dư (VD: R20 chưa trung hòa hết) — theo dõi riêng khỏi HCl.
+    if (id === 'hno3') hno3Mmol += amt.moles * Math.max(1, h) * 1000;
   }
   if (def.kind === 'dissolution') {
     baseMmol += (solution.reactedMoles['naoh'] ?? 0) * 1000;
@@ -965,6 +982,11 @@ export function stoichToPhInput(
   if (def.acidProduct) {
     const prod = solution.products[def.acidProduct.id];
     if (prod) acidMmol += prod.moles * def.acidProduct.hEqPerMol * 1000;
+    // HNO₃ là sản phẩm (VD: R13 tạo HNO₃) — theo dõi riêng để lần
+    // giải lại sau không tính nó thành HCl.
+    if (def.acidProduct.id === 'hno3' && prod) {
+      hno3Mmol += prod.moles * def.acidProduct.hEqPerMol * 1000;
+    }
   }
   if (def.baseProduct) {
     const prod = solution.products[def.baseProduct.id];
@@ -1014,6 +1036,9 @@ export function stoichToPhInput(
     liquid,
     liquidMl: Math.max(1, totalVolumeMl),
     acidMmol,
+    // Phần acid là HNO₃ (sản phẩm R13 / dư R20) — để publish* ghi
+    // riêng vào phHno3Mmol, tách khỏi HCl khi giải lại.
+    hno3Mmol: hno3Mmol > 0 ? Number(hno3Mmol.toFixed(3)) : undefined,
     baseMmol,
     cuMmol,
     br2Mmol,
@@ -1251,6 +1276,11 @@ export interface VesselStateLike {
   phCuMmol?: number;
   phBr2Mmol?: number;
   phAgMmol?: number;
+  /** Số mol HNO₃ riêng trong bình (mmol) — phần acid là HNO₃ (sản
+   *  phẩm của R13). phAcidMmol là TỔNG H⁺ (HCl + HNO₃ + ...); lượng
+   *  HCl = phAcidMmol − phHno3Mmol. Tách riêng để rót thêm AgNO₃
+   *  sau khi R13 vừa đủ không tính HNO₃ cũ thành HCl mới. */
+  phHno3Mmol?: number;
   /** Các chất đã hòa tan trong dung dịch của bình (id → mmol) —
    *  tái sử dụng: FeCl₃ (R21), HNO₃ (R20), muối tạo thành... */
   vesselDissolvedMmol?: Record<string, number>;
@@ -1286,8 +1316,13 @@ function liquidMolesFromTracking(
   const cu = st.phCuMmol ?? 0;
   const br2 = st.phBr2Mmol ?? 0;
   const ag = st.phAgMmol ?? 0;
+  const hno3 = st.phHno3Mmol ?? 0;
   if (eq.acid > 0) {
-    const mmol = acid;
+    // Tách HNO₃ khỏi HCl: dung dịch 'hno3' lấy đúng phần HNO₃;
+    // HCl/H₂SO₄ lấy phần acid còn lại (trạng thái cũ chưa theo dõi
+    // hno3 thì hno3 = 0 nên vẫn ra đúng như trước).
+    const mmol =
+      liquid === 'hno3' ? (hno3 > 0 ? hno3 : acid) : Math.max(0, acid - hno3);
     return { moles: mmol / 1000, ml: eq.acid > 0 ? mmol / eq.acid : 0 };
   }
   if (eq.base > 0) {
@@ -1347,6 +1382,29 @@ function solidInputFor(
 }
 
 /**
+ * H⁺ khán giả (mmol) — acid mạnh đã có trong bình nhưng không nằm
+ * trong lượng đầu vào của mẻ giải này (VD: HNO₃ cũ sau R13 vừa đủ
+ * khi giải lại R13 sau khi rót thêm AgNO₃). Dùng để tính pH đúng:
+ * pH phải tính trên TỔNG H⁺ còn trong bình, không chỉ H⁺ của mẻ
+ * giải mới. Lần giải đầu tiên (đầu vào = toàn bộ acid đã cho) thì
+ * ra 0 nên các lần gọi cũ không đổi.
+ */
+export function spectatorAcidMmol(
+  st: VesselStateLike,
+  inputs: StoichInputAmount[],
+): number {
+  const hEqPerMol: Record<string, number> = { hcl: 1, h2so4: 2, hno3: 1 };
+  const inputEqMmol = inputs.reduce((sum, i) => {
+    const h = hEqPerMol[i.speciesId] ?? 0;
+    if (!h) return sum;
+    const moles =
+      i.unit === 'mL' ? (i.amount * (i.concentrationM ?? 0)) / 1000 : i.amount;
+    return sum + moles * h * 1000;
+  }, 0);
+  return Math.max(0, (st.phAcidMmol ?? 0) - inputEqMmol);
+}
+
+/**
  * Suy ra định lượng của bình từ trạng thái hiện tại. Trả về null khi
  * bình chưa có phản ứng nào (hoặc chưa có đủ chất để tính).
  * Ưu tiên phản ứng ống nghiệm (vesselGasReaction) như ReactionResultCard;
@@ -1392,10 +1450,18 @@ export function vesselStoichFromState(
     const inputs: StoichInputAmount[] = [];
     // Đổi số mol đã theo dõi ngược ra thể tích đã rót (mmol / nồng độ):
     // VD: HCl 30 mmol / 1 M = 30 mL; NaOH 2 mmol / 0,1 M = 20 mL.
+    // LƯU Ý (lỗi biên 2026-12-04): phAcidMmol là TỔNG H⁺ — sau R13
+    // vừa đủ, acid còn lại là HNO₃ (sản phẩm), không phải HCl. Lượng
+    // HCl thật = acid tổng − HNO₃; nếu tính cả HNO₃ thành HCl thì
+    // rót thêm AgNO₃ sẽ tính thừa AgCl.
+    const hno3Mmol = (st.phHno3Mmol ?? 0) / 1000;
+    const hclMmol = Math.max(0, acid - hno3Mmol);
     if (liqRx === 'agno3-hcl') {
       inputs.push({ speciesId: 'agno3', amount: (ag * 1000) / 0.1, unit: 'mL', concentrationM: 0.1 });
-      inputs.push({ speciesId: 'hcl', amount: (acid * 1000) / 1, unit: 'mL', concentrationM: 1 });
+      inputs.push({ speciesId: 'hcl', amount: (hclMmol * 1000) / 1, unit: 'mL', concentrationM: 1 });
     } else if (liqRx === 'naoh-hcl') {
+      // Trung hòa: NaOH trung hòa TOÀN BỘ H⁺ (HCl + HNO₃ nếu có) nên
+      // dùng acid tổng — chỉ R13 (AgNO₃) mới cần tách riêng HCl.
       inputs.push({ speciesId: 'naoh', amount: (base * 1000) / 0.1, unit: 'mL', concentrationM: 0.1 });
       inputs.push({ speciesId: 'hcl', amount: (acid * 1000) / 1, unit: 'mL', concentrationM: 1 });
     } else if (liqRx === 'naoh-h2so4') {
@@ -1405,9 +1471,11 @@ export function vesselStoichFromState(
       inputs.push({ speciesId: 'naoh', amount: (base * 1000) / 0.1, unit: 'mL', concentrationM: 0.1 });
       inputs.push({ speciesId: 'cuso4', amount: (cu * 1000) / 0.69, unit: 'mL', concentrationM: 0.69 });
     } else if (liqRx === 'hno3-naoh') {
-      // R20: acid HNO₃ là sản phẩm của R13 (theo dõi bằng phAcidMmol
-      // sau khi đã trừ lượng HCl đã phản ứng) + NaOH 0,1 M.
-      inputs.push({ speciesId: 'hno3', amount: (acid * 1000) / 1, unit: 'mL', concentrationM: 1 });
+      // R20: acid HNO₃ là sản phẩm của R13 (theo dõi RIÊNG bằng
+      // phHno3Mmol) + NaOH 0,1 M. Dùng phAcidMmol làm dự phòng cho
+      // trạng thái cũ chưa tách HNO₃.
+      const hno3AcidMmol = st.phHno3Mmol ?? (st.phAcidMmol ?? 0);
+      inputs.push({ speciesId: 'hno3', amount: hno3AcidMmol / 1, unit: 'mL', concentrationM: 1 });
       inputs.push({ speciesId: 'naoh', amount: (base * 1000) / 0.1, unit: 'mL', concentrationM: 0.1 });
     } else if (liqRx === 'fecl3-naoh') {
       // R21: FeCl₃ theo dõi bằng vesselDissolvedMmol (nồng độ thay đổi
@@ -1427,7 +1495,13 @@ export function vesselStoichFromState(
     }
     if (inputs.some((i) => i.amount <= 0)) return null;
     const solution = solveStoichiometry(liqRx, inputs);
-    const ph = computePostReactionPh(solution, totalVolumeMl);
+    // pH tính trên TỔNG H⁺ còn trong bình (gồm H⁺ khán giả từ mẻ
+    // trước — VD: HNO₃ cũ sau R13 vừa đủ).
+    const ph = computePostReactionPh(
+      solution,
+      totalVolumeMl,
+      spectatorAcidMmol(st, inputs) / 1000,
+    );
     return { reactionId: liqRx, solution, ph, totalVolumeMl };
   }
   return null;

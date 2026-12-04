@@ -3614,10 +3614,11 @@ function buildEvaporatingDishRuntime(
   const dishWaterTopR = 0.204;
   const dishWaterBotR = 0.105;
   const dishWaterBodyH = 0.08;
+  // Nước trong đĩa bay hơi — xanh lơ đại dương 0x0284c7 theo skill nước
   const dishWaterBody = new THREE.Mesh(
     new THREE.CylinderGeometry(dishWaterTopR, dishWaterBotR, dishWaterBodyH, 40),
     new THREE.MeshPhysicalMaterial({
-      color: 0x0ea5e9,
+      color: 0x0284c7,
       emissive: 0x0284c7,
       emissiveIntensity: 0.22,
       roughness: 0.08,
@@ -3634,7 +3635,7 @@ function buildEvaporatingDishRuntime(
   const surfaceCap = new THREE.Mesh(
     new THREE.CircleGeometry(dishWaterTopR * 0.99, 36).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
+      color: 0x0284c7,
       transparent: true,
       opacity: 0.62,
       side: THREE.DoubleSide,
@@ -3656,7 +3657,7 @@ function buildEvaporatingDishRuntime(
       true,
     ),
     new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
+      color: 0x0284c7,
       transparent: true,
       opacity: 0.68,
       side: THREE.DoubleSide,
@@ -3668,12 +3669,13 @@ function buildEvaporatingDishRuntime(
   meniscusWall.renderOrder = 3;
   liquidGroup.add(meniscusWall);
 
+  // Vòng ngấn meniscus — highlight 0x7dd3fc của nước sạch theo skill
   const meniscusRing = new THREE.Mesh(
     new THREE.RingGeometry(dishWaterTopR * 0.72, dishWaterTopR * 1.004, 36).rotateX(
       -Math.PI / 2,
     ),
     new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
+      color: 0x7dd3fc,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.95,
@@ -3685,12 +3687,13 @@ function buildEvaporatingDishRuntime(
   meniscusRing.renderOrder = 3;
   liquidGroup.add(meniscusRing);
 
+  // Gợn sóng trên mặt nước — meniscusColor 0x004e89 của nước sạch theo skill
   const rippleRing = new THREE.Mesh(
     new THREE.RingGeometry(dishWaterTopR * 0.28, dishWaterTopR * 0.44, 32).rotateX(
       -Math.PI / 2,
     ),
     new THREE.MeshBasicMaterial({
-      color: 0xbae6fd,
+      color: 0x004e89,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.52,

@@ -610,40 +610,184 @@ function createGlassMaterial(_isSoftwareGl: boolean): THREE.MeshPhysicalMaterial
   });
 }
 
-// Nước trong, xanh nhạt, nhìn rõ là nước (quyết của Tran 13:00 +07 ngày
-// 2026-12-04): màu xanh nhạt 0x7dd3fc, trong suốt hơn (opacity 0.6),
-// phát sáng nhẹ thôi (0.08) để không đục/mờ như trước.
-function createWaterMaterial(colorHex = 0x7dd3fc, opacity = 0.6): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
-    color: colorHex,
-    emissive: 0x38bdf8,
-    emissiveIntensity: 0.08,
-    roughness: 0.02,
-    metalness: 0.0,
-    ior: 1.333,
-    reflectivity: 0.96,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
-    transparent: true,
-    opacity,
-    depthWrite: false,
-  });
+// Bảng màu chất lỏng PBR theo skill nước (openlab-water, xuất từ bản
+// OpenLab v2.6.1 + V61/V62, ngày 2026-12-04). Chỉ mang MÀU + VẬT LIỆU
+// sang; KHÔNG mang hệ vật lý nước của skill (FluidThermalSolver,
+// ChemicalSolutionSolver, meniscusMath, LabSoundEngine...). Nước thường
+// H₂O = 'clean-water': xanh lơ đại dương 0x0284c7 (Tran: xem cách rót +
+// màu nước thường, 16:25 +07 ngày 2026-12-04). Đường ngấn meniscus
+// highlight giữ màu 0x7dd3fc theo skill.
+export type FluidKind =
+  | 'clean-water'
+  | 'copper-sulfate'
+  | 'permanganate'
+  | 'precipitate-cloudy';
+
+export interface FluidPhysicalProfile {
+  kind: FluidKind;
+  nameVi: string;
+  ior: number;
+  transmission: number;
+  roughness: number;
+  metalness: number;
+  thickness: number;
+  attenuationDistance: number;
+  attenuationColor: number;
+  baseColor: number;
+  specularIntensity: number;
+  clearcoat: number;
+  clearcoatRoughness: number;
+  opacity: number;
+  meniscusColor: number;
+  meniscusHighlight: number;
+  capillaryHeightFactor: number;
 }
 
-function createStreamMaterial(colorHex = 0x7dd3fc, opacity = 0.95): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
-    color: colorHex,
-    emissive: 0x38bdf8,
-    emissiveIntensity: 0.15,
-    roughness: 0.03,
-    metalness: 0.05,
+export const FLUID_PROFILES: Record<FluidKind, FluidPhysicalProfile> = {
+  'clean-water': {
+    kind: 'clean-water',
+    nameVi: 'Nước sạch tinh khiết (Xanh lam đại dương đậm đà chuẩn PBR)',
     ior: 1.333,
-    reflectivity: 0.98,
+    transmission: 0.46,
+    roughness: 0.01,
+    metalness: 0.0,
+    thickness: 0.08,
+    attenuationDistance: 0.022,
+    attenuationColor: 0x004e89,
+    baseColor: 0x0284c7,
+    specularIntensity: 1.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.01,
+    opacity: 0.96,
+    meniscusColor: 0x004e89,
+    meniscusHighlight: 0x7dd3fc,
+    capillaryHeightFactor: 1.3,
+  },
+  'copper-sulfate': {
+    kind: 'copper-sulfate',
+    nameVi: 'Dung dịch đồng(II) sunfat CuSO4',
+    ior: 1.342,
+    transmission: 0.86,
+    roughness: 0.018,
+    metalness: 0.02,
+    thickness: 0.08,
+    attenuationDistance: 0.14,
+    attenuationColor: 0x0284c7,
+    baseColor: 0x0369a1,
+    specularIntensity: 0.98,
     clearcoat: 1.0,
     clearcoatRoughness: 0.02,
+    opacity: 0.76,
+    meniscusColor: 0x38bdf8,
+    meniscusHighlight: 0xe0f2fe,
+    capillaryHeightFactor: 1.05,
+  },
+  permanganate: {
+    kind: 'permanganate',
+    nameVi: 'Dung dịch thuốc tím KMnO4',
+    ior: 1.348,
+    transmission: 0.74,
+    roughness: 0.022,
+    metalness: 0.02,
+    thickness: 0.08,
+    attenuationDistance: 0.085,
+    attenuationColor: 0x701a75,
+    baseColor: 0x831843,
+    specularIntensity: 0.96,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    opacity: 0.85,
+    meniscusColor: 0xa21caf,
+    meniscusHighlight: 0xfdf4ff,
+    capillaryHeightFactor: 0.95,
+  },
+  'precipitate-cloudy': {
+    kind: 'precipitate-cloudy',
+    nameVi: 'Huyền phù đục / Kết tủa trắng BaSO4',
+    ior: 1.365,
+    transmission: 0.32,
+    roughness: 0.22,
+    metalness: 0.0,
+    thickness: 0.05,
+    attenuationDistance: 0.04,
+    attenuationColor: 0xf8fafc,
+    baseColor: 0xf1f5f9,
+    specularIntensity: 0.82,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.08,
+    opacity: 0.92,
+    meniscusColor: 0xe2e8f0,
+    meniscusHighlight: 0xffffff,
+    capillaryHeightFactor: 0.82,
+  },
+};
+
+// Nước trong, xanh lơ đại dương 0x0284c7 theo bảng FLUID_PROFILES
+// 'clean-water' của skill nước (thay màu xanh nhạt 0x7dd3fc, opacity 0.6
+// trước đây — quyết của Tran 13:00 +07 ngày 2026-12-04).
+export function createWaterMaterial(
+  fluidKindOrColor: FluidKind | number = 'clean-water',
+  customOpacity?: number,
+): THREE.MeshPhysicalMaterial {
+  let profile: FluidPhysicalProfile;
+  if (typeof fluidKindOrColor === 'string' && FLUID_PROFILES[fluidKindOrColor]) {
+    profile = FLUID_PROFILES[fluidKindOrColor];
+  } else {
+    profile = { ...FLUID_PROFILES['clean-water'] };
+    if (typeof fluidKindOrColor === 'number') {
+      profile.attenuationColor = fluidKindOrColor;
+    }
+  }
+  // (Skill dùng thêm normalMap sóng mao dẫn getWaterWaveletNormalMap —
+  // app mình chưa có map đó nên bỏ qua, giữ vật liệu PBR còn lại.)
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: profile.baseColor,
+    attenuationColor: new THREE.Color(profile.attenuationColor),
+    attenuationDistance: profile.attenuationDistance,
+    transmission: profile.transmission,
+    ior: profile.ior,
+    thickness: profile.thickness,
+    roughness: profile.roughness,
+    metalness: profile.metalness,
+    specularIntensity: profile.specularIntensity,
+    clearcoat: profile.clearcoat,
+    clearcoatRoughness: profile.clearcoatRoughness,
+    transparent: true,
+    opacity: customOpacity ?? profile.opacity,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  mat.name = `fluid_mat_${profile.kind}`;
+  return mat;
+}
+
+export function createStreamMaterial(
+  fluidKindOrColor: FluidKind | number = 'clean-water',
+  opacity = 0.9,
+): THREE.MeshPhysicalMaterial {
+  let profile: FluidPhysicalProfile = FLUID_PROFILES['clean-water'];
+  if (typeof fluidKindOrColor === 'string' && FLUID_PROFILES[fluidKindOrColor]) {
+    profile = FLUID_PROFILES[fluidKindOrColor];
+  }
+  const colorVal =
+    typeof fluidKindOrColor === 'number'
+      ? fluidKindOrColor
+      : profile.attenuationColor;
+  return new THREE.MeshPhysicalMaterial({
+    color: profile.baseColor,
+    attenuationColor: new THREE.Color(colorVal),
+    attenuationDistance: profile.attenuationDistance,
+    transmission: profile.transmission,
+    roughness: 0.008,
+    metalness: 0.0,
+    ior: 1.333,
+    specularIntensity: 1.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.01,
     transparent: true,
     opacity,
     depthWrite: false,
+    side: THREE.DoubleSide,
   });
 }
 
@@ -652,11 +796,11 @@ function addConcaveMeniscusAndRipples(
   radius: number,
   waterHeight: number,
 ): void {
-  // 1. Glossy top water surface cap
+  // 1. Glossy top water surface cap — màu nước sạch 0x0284c7 theo skill
   const surfaceCap = new THREE.Mesh(
     new THREE.CircleGeometry(radius * 0.992, 36).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
+      color: 0x0284c7,
       transparent: true,
       opacity: 0.62,
       side: THREE.DoubleSide,
@@ -673,7 +817,7 @@ function addConcaveMeniscusAndRipples(
   const meniscusWall = new THREE.Mesh(
     new THREE.CylinderGeometry(radius * 1.002, radius * 0.965, meniscusWallH, 36, 1, true),
     new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
+      color: 0x0284c7,
       transparent: true,
       opacity: 0.68,
       side: THREE.DoubleSide,
@@ -685,11 +829,12 @@ function addConcaveMeniscusAndRipples(
   meniscusWall.renderOrder = 3;
   liquidGroup.add(meniscusWall);
 
-  // 3. Crisp outer meniscus contact ring highlight
+  // 3. Crisp outer meniscus contact ring highlight — giữ 0x7dd3fc
+  // (meniscusHighlight của nước sạch theo skill)
   const meniscusRing = new THREE.Mesh(
     new THREE.RingGeometry(radius * 0.72, radius * 1.004, 36).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
+      color: 0x7dd3fc,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.95,
@@ -702,10 +847,11 @@ function addConcaveMeniscusAndRipples(
   liquidGroup.add(meniscusRing);
 
   // 4. Inner concentric surface ripple ring (shimmers during pouring/dispensing)
+  // — màu meniscusColor 0x004e89 của nước sạch theo skill
   const rippleRing = new THREE.Mesh(
     new THREE.RingGeometry(radius * 0.28, radius * 0.44, 32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
-      color: 0xbae6fd,
+      color: 0x004e89,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.52,
@@ -1139,7 +1285,7 @@ export function buildProceduralEquipmentGroup(
       // 5. Internal water column & 3D concave capillary meniscus (`liquid_surface`)
       const liquidGroup = new THREE.Group();
       liquidGroup.name = 'liquid_surface';
-      const waterMat = createWaterMaterial(0x7dd3fc, 0.6);
+      const waterMat = createWaterMaterial('clean-water');
       const waterHeight = 0.105; // ~50 ml default
       const waterGeo = new THREE.CylinderGeometry(0.0156, 0.0156, waterHeight, 32);
       waterGeo.translate(0, waterHeight / 2, 0);
@@ -1212,7 +1358,7 @@ export function buildProceduralEquipmentGroup(
       liquidGroup.name = 'liquid_surface';
       const liquidGeo = new THREE.CylinderGeometry(0.0338, 0.0335, 0.038, 32);
       liquidGeo.translate(0, 0.019, 0);
-      const liquidMat = createWaterMaterial(0x7dd3fc, 0.6);
+      const liquidMat = createWaterMaterial('clean-water');
       const liquidMesh = new THREE.Mesh(liquidGeo, liquidMat);
       liquidMesh.renderOrder = 2;
       liquidGroup.add(liquidMesh);
@@ -1350,7 +1496,7 @@ export function buildProceduralEquipmentGroup(
 
       // Water inside the angled spout tube (`spout_water` — strictly hidden when idle; ONLY visible during active overflow!)
       const spoutWaterGeo = new THREE.CylinderGeometry(0.0033, 0.0041, 0.054, 18);
-      const spoutWaterMat = createStreamMaterial(0x0ea5e9, 0.88);
+      const spoutWaterMat = createStreamMaterial('clean-water');
       const spoutWater = new THREE.Mesh(spoutWaterGeo, spoutWaterMat);
       spoutWater.name = 'spout_water';
       spoutWater.position.set(0.063, elevY + 0.0815, 0);
@@ -1365,7 +1511,7 @@ export function buildProceduralEquipmentGroup(
       const waterHeight = 0.045;
       const waterGeo = new THREE.CylinderGeometry(0.0384, 0.0384, waterHeight, 36);
       waterGeo.translate(0, waterHeight / 2, 0);
-      const waterMat = createWaterMaterial(0x7dd3fc, 0.6);
+      const waterMat = createWaterMaterial('clean-water');
       const waterMesh = new THREE.Mesh(waterGeo, waterMat);
       waterMesh.renderOrder = 2;
       liquidGroup.add(waterMesh);
@@ -1387,7 +1533,7 @@ export function buildProceduralEquipmentGroup(
       ]);
       const streamOuter = new THREE.Mesh(
         new THREE.TubeGeometry(jetCurve, 28, 0.0028, 14, false),
-        createStreamMaterial(0x38bdf8, 0.86),
+        createStreamMaterial('clean-water'),
       );
       streamOuter.name = 'stream_outer';
       streamOuter.renderOrder = 5;
@@ -1407,7 +1553,7 @@ export function buildProceduralEquipmentGroup(
       streamGroup.add(streamCore);
 
       // 5 Cascading water droplets along the parabolic trajectory
-      const dropMat = createStreamMaterial(0x7dd3fc, 0.92);
+      const dropMat = createStreamMaterial('clean-water');
       const dropGeo = new THREE.SphereGeometry(0.0026, 12, 12);
       for (let d = 0; d < 5; d++) {
         const drop = new THREE.Mesh(dropGeo, dropMat);
@@ -1900,7 +2046,7 @@ export function buildProceduralEquipmentGroup(
       liquidGroup.name = 'liquid_surface';
       const solGeo = new THREE.CylinderGeometry(0.031, 0.040, 0.036, 28);
       solGeo.translate(0, 0.018, 0);
-      const solMat = createWaterMaterial(0x7dd3fc, 0.6);
+      const solMat = createWaterMaterial('clean-water');
       const solMesh = new THREE.Mesh(solGeo, solMat);
       solMesh.renderOrder = 2;
       liquidGroup.add(solMesh);
@@ -2634,10 +2780,11 @@ export function buildProceduralEquipmentGroup(
       // 3. Two immiscible liquid layers inside (`liquid_surface`: aqueous bottom + ester/oil top)
       const liqGroup = new THREE.Group();
       liqGroup.name = 'liquid_surface';
+      // Lớp nước phía dưới (aqueous layer) — nước thường 0x0284c7 theo skill
       const aqLayer = new THREE.Mesh(
         new THREE.CylinderGeometry(0.026, 0.006, 0.042, 24),
         new THREE.MeshStandardMaterial({
-          color: 0x38bdf8,
+          color: 0x0284c7,
           transparent: true,
           opacity: 0.65,
         }),
@@ -2664,7 +2811,7 @@ export function buildProceduralEquipmentGroup(
       sepStreamGroup.name = 'spout_stream';
       const sepStreamMesh = new THREE.Mesh(
         new THREE.CylinderGeometry(0.0020, 0.0028, 0.068, 14),
-        createStreamMaterial(0x38bdf8, 0.88),
+        createStreamMaterial('clean-water'),
       );
       sepStreamMesh.name = 'stream_outer';
       sepStreamMesh.position.set(0, 0.054, 0);
@@ -2672,7 +2819,7 @@ export function buildProceduralEquipmentGroup(
       sepStreamGroup.add(sepStreamMesh);
 
       const sepDropGeo = new THREE.SphereGeometry(0.0022, 10, 10);
-      const sepDropMat = createStreamMaterial(0x7dd3fc, 0.92);
+      const sepDropMat = createStreamMaterial('clean-water');
       for (let d = 0; d < 4; d++) {
         const drop = new THREE.Mesh(sepDropGeo, sepDropMat);
         drop.name = `droplet_${d}`;
@@ -2770,7 +2917,7 @@ export function buildProceduralEquipmentGroup(
           Math.PI * 0.45,
           Math.PI * 0.55,
         ),
-        createWaterMaterial(0x7dd3fc, 0.6),
+        createWaterMaterial('clean-water'),
       );
       liqSphere.position.y = 0.042;
       liqGroup.add(liqSphere);
@@ -3191,7 +3338,7 @@ export function buildProceduralEquipmentGroup(
       liquidGroup.name = 'liquid_surface';
       const liquidGeo = new THREE.CylinderGeometry(0.0368, 0.0365, 0.042, 32);
       liquidGeo.translate(0, 0.021, 0);
-      const liquidMesh = new THREE.Mesh(liquidGeo, createWaterMaterial(0x7dd3fc, 0.6));
+      const liquidMesh = new THREE.Mesh(liquidGeo, createWaterMaterial('clean-water'));
       liquidMesh.renderOrder = 2;
       liquidGroup.add(liquidMesh);
       addConcaveMeniscusAndRipples(liquidGroup, 0.0368, 0.042);
@@ -3712,7 +3859,7 @@ export function buildProceduralEquipmentGroup(
       const waterHeight = 0.062;
       const waterGeo = new THREE.CylinderGeometry(0.050, 0.050, waterHeight, 36);
       waterGeo.translate(0, waterHeight / 2, 0);
-      const waterMat = createWaterMaterial(0x7dd3fc, 0.6);
+      const waterMat = createWaterMaterial('clean-water');
       const waterMesh = new THREE.Mesh(waterGeo, waterMat);
       waterMesh.renderOrder = 2;
       liquidGroup.add(waterMesh);
@@ -3729,7 +3876,7 @@ export function buildProceduralEquipmentGroup(
       const streamLen = 0.212;
       const streamMesh = new THREE.Mesh(
         new THREE.CylinderGeometry(0.0028, 0.0040, streamLen, 18),
-        createStreamMaterial(0x38bdf8, 0.90),
+        createStreamMaterial('clean-water'),
       );
       streamMesh.name = 'stream_outer';
       streamMesh.position.set(0.095, standElevationY - 0.014 - streamLen * 0.5, 0);
@@ -3751,7 +3898,7 @@ export function buildProceduralEquipmentGroup(
       streamGroup.add(streamCore);
 
       const dispDropGeo = new THREE.SphereGeometry(0.0028, 12, 12);
-      const dispDropMat = createStreamMaterial(0x7dd3fc, 0.94);
+      const dispDropMat = createStreamMaterial('clean-water');
       for (let d = 0; d < 6; d++) {
         const drop = new THREE.Mesh(dispDropGeo, dispDropMat);
         drop.name = `droplet_${d}`;
@@ -4636,6 +4783,7 @@ export function applyInstanceStateToObject3D(
           liquidGroup.userData.__customSubstanceTint = true;
         } else if (liquidGroup.userData.__customSubstanceTint) {
           // Khôi phục lại màu nước chuẩn mặc định nếu cốc đã được đổ hết và rót nước lại
+          // (nước sạch 0x0284c7 theo skill; vòng ngấn giữ 0x7dd3fc)
           liquidGroup.traverse((child) => {
             if (!(child instanceof THREE.Mesh)) return;
             const mat = child.material;
@@ -4644,25 +4792,23 @@ export function applyInstanceStateToObject3D(
                 mat instanceof THREE.MeshBasicMaterial ||
                 mat instanceof THREE.MeshPhysicalMaterial
               ) {
-                mat.color.setHex(0x7dd3fc);
+                mat.color.setHex(0x0284c7);
                 mat.opacity = arch === 'beaker-bomex-100' ? 0.86 : 0.62;
               }
             } else if (child.name === 'meniscus_wall') {
               if (mat instanceof THREE.MeshBasicMaterial) {
                 mat.color.setHex(
-                  arch === 'beaker-bomex-100' ? 0xe0f2fe : 0x7dd3fc,
+                  arch === 'beaker-bomex-100' ? 0xe0f2fe : 0x0284c7,
                 );
                 mat.opacity = 0.68;
               }
             } else if (child.name === 'meniscus_ring') {
               if (mat instanceof THREE.MeshBasicMaterial) {
-                mat.color.setHex(0xe0f2fe);
+                mat.color.setHex(0x7dd3fc);
                 mat.opacity = 0.95;
               }
             } else if (mat instanceof THREE.MeshPhysicalMaterial) {
-              mat.color.setHex(
-                arch === 'beaker-bomex-100' ? 0x38bdf8 : 0x0ea5e9,
-              );
+              mat.color.setHex(0x0284c7);
               mat.emissive.setHex(
                 arch === 'beaker-bomex-100' ? 0x000000 : 0x0284c7,
               );
@@ -5811,8 +5957,10 @@ function buildPascalHydraulicPressModel(): THREE.Group {
     transmission: 0.25,
     depthWrite: false,
   });
+  // Vòng ngấn meniscus của cột chất lỏng Pascal — highlight 0x7dd3fc
+  // (thân cột đã là nước sạch 0x0284c7)
   const meniscusMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
+    color: 0x7dd3fc,
     transparent: true,
     opacity: 0.96,
   });

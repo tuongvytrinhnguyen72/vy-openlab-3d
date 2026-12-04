@@ -9510,6 +9510,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         phCuMmol: r3(vesselInst.instanceState.phCuMmol ?? 0),
         phBr2Mmol: r3(vesselInst.instanceState.phBr2Mmol ?? 0),
         phAgMmol: r3(vesselInst.instanceState.phAgMmol ?? 0),
+        // HNO₃ riêng vơi theo đúng tỉ lệ (để rót tiếp không tính nhầm thành HCl).
+        phHno3Mmol: r3(vesselInst.instanceState.phHno3Mmol ?? 0),
         vesselDissolvedMmol: scaleDissolvedMmol(
           vesselInst.instanceState.vesselDissolvedMmol,
           remainFrac,
@@ -9527,6 +9529,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         pipetteCuMmol: draw.cuMmol,
         pipetteBr2Mmol: draw.br2Mmol,
         pipetteAgMmol: draw.agMmol,
+        pipetteHno3Mmol: draw.hno3Mmol,
         pipetteDissolvedMmol: draw.dissolvedMmol,
         pipetteSourceLabelVi: sourceLabel,
       });
@@ -10579,11 +10582,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     pouringStreamGroup.name = 'active_pouring_stream_group';
     pouringStreamGroup.visible = false;
 
+    // Tia rót nước thường — màu nước sạch 0x0284c7 theo skill nước
+    // (FLUID_PROFILES 'clean-water': attenuation 0x004e89, transmission
+    // 0.46). Màu/độ trong của tia được đặt lại theo chất lỏng nguồn trong
+    // lúc rót (xem pourStreamColorHex / tiltOuterHex dưới đây).
     const pourOuterMat = new THREE.MeshPhysicalMaterial({
-      color: 0x7dd3fc,
-      emissive: 0x38bdf8,
+      color: 0x0284c7,
+      emissive: 0x004e89,
       emissiveIntensity: 0.15,
-      roughness: 0.04,
+      attenuationColor: new THREE.Color(0x004e89),
+      attenuationDistance: 0.022,
+      transmission: 0.46,
+      roughness: 0.01,
       metalness: 0.05,
       ior: 1.333,
       reflectivity: 0.96,
@@ -10601,12 +10611,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     pourOuterMesh.renderOrder = 6;
     pouringStreamGroup.add(pourOuterMesh);
 
+    // Lõi tia: xanh nhạt 0x7dd3fc (meniscusHighlight của nước sạch) trong
+    // mờ 0.5 — lõi trắng đục 0.94 nhìn như que nhựa (lỗi đợt trước).
     const pourCoreMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.0012, 0.0018, 0.14, 12),
       new THREE.MeshBasicMaterial({
-        color: 0xe0f2fe,
+        color: 0x7dd3fc,
         transparent: true,
-        opacity: 0.94,
+        opacity: 0.5,
         depthWrite: false,
       }),
     );
@@ -10628,9 +10640,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const pourCoreLowerMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.0010, 0.0016, 0.14, 12),
       new THREE.MeshBasicMaterial({
-        color: 0xe0f2fe,
+        color: 0x7dd3fc,
         transparent: true,
-        opacity: 0.94,
+        opacity: 0.5,
         depthWrite: false,
       }),
     );
@@ -11397,26 +11409,33 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     pourSrcInst?.instanceState.liquidSubstance === 'agno3' ||
                     pourSrcInst?.instanceState.liquidSubstance === 'hcl' ||
                     pourSrcInst?.instanceState.liquidSubstance === 'h2so4';
-                  const pourStreamColorHex =
+                  const isCuSO4Pour =
                     pourSrcArch === 'chemical-bottle-cuso4' ||
-                    pourSrcInst?.instanceState.liquidSubstance === 'cuso4'
-                      ? 0x0284c7
-                      : pourSrcArch === 'chemical-bottle-br2' ||
-                          pourSrcInst?.instanceState.liquidSubstance === 'br2'
-                        ? 0xd97706
-                        : isColorlessAgNO3Pour
-                          ? 0xf8fafc
-                          : 0x7dd3fc;
-                  const pourCoreColorHex =
-                    pourSrcArch === 'chemical-bottle-cuso4' ||
-                    pourSrcInst?.instanceState.liquidSubstance === 'cuso4'
-                      ? 0x7dd3fc
-                      : pourSrcArch === 'chemical-bottle-br2' ||
-                          pourSrcInst?.instanceState.liquidSubstance === 'br2'
-                        ? 0xfbbf24
-                        : isColorlessAgNO3Pour
-                          ? 0xffffff
-                          : 0xe0f2fe;
+                    pourSrcInst?.instanceState.liquidSubstance === 'cuso4';
+                  const isBr2Pour =
+                    pourSrcArch === 'chemical-bottle-br2' ||
+                    pourSrcInst?.instanceState.liquidSubstance === 'br2';
+                  // Tia rót cùng màu chất lỏng nguồn: nước thường 0x0284c7
+                  // theo skill nước; CuSO₄ giữ 0x0284c7, Br₂ giữ 0xd97706,
+                  // chất lỏng không màu (HCl/H₂SO₄/AgNO₃) giữ 0xf8fafc.
+                  const pourStreamColorHex = isCuSO4Pour
+                    ? 0x0284c7
+                    : isBr2Pour
+                      ? 0xd97706
+                      : isColorlessAgNO3Pour
+                        ? 0xf8fafc
+                        : 0x0284c7;
+                  const pourCoreColorHex = isCuSO4Pour
+                    ? 0x7dd3fc
+                    : isBr2Pour
+                      ? 0xfbbf24
+                      : isColorlessAgNO3Pour
+                        ? 0xffffff
+                        : 0x7dd3fc;
+                  // Lõi tia trong mờ (0.5) cho nước + chất lỏng không màu —
+                  // lõi trắng đục 0.94 nhìn như que nhựa (lỗi đợt trước).
+                  // Chỉ CuSO₄/Br₂ giữ lõi sáng 0.94 vì lõi của chúng có màu.
+                  const pourCoreOpacity = isCuSO4Pour || isBr2Pour ? 0.94 : 0.5;
                   // Đoạn trên: miệng bình → điểm giữa cong; đoạn dưới: điểm
                   // giữa → mặt chất lỏng đích. Đặt bằng quaternion: tia nối
                   // liền miệng tới mặt chất lỏng, đầu dày ở miệng và mỏng
@@ -11443,7 +11462,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     placePourStreamSegment(coreM, _pourFrom, _pourMid, pulse * 0.9);
                     if (coreM.material instanceof THREE.MeshBasicMaterial) {
                       coreM.material.color.setHex(pourCoreColorHex);
-                      coreM.material.opacity = isColorlessAgNO3Pour ? 0.5 : 0.94;
+                      coreM.material.opacity = pourCoreOpacity;
                     }
                   }
                   const outerLower = streamGrp.getObjectByName('pour_outer_lower') as
@@ -11459,7 +11478,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     placePourStreamSegment(coreLower, _pourMid, _pourTo, pulse * 0.78);
                     if (coreLower.material instanceof THREE.MeshBasicMaterial) {
                       coreLower.material.color.setHex(pourCoreColorHex);
-                      coreLower.material.opacity = isColorlessAgNO3Pour ? 0.5 : 0.94;
+                      coreLower.material.opacity = pourCoreOpacity;
                     }
                   }
 
@@ -13396,6 +13415,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         : srcAsset.geometry.proceduralArchetype === 'chemical-bottle-h2so4'
                           ? 'h2so4'
                           : srcInst.instanceState.liquidSubstance;
+                // Tia rót nghiêng cùng màu chất lỏng nguồn: nước thường
+                // 0x0284c7 theo skill nước (nhánh mặc định).
                 const tiltOuterHex =
                   tiltSub === 'cuso4'
                     ? 0x0284c7
@@ -13403,7 +13424,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       ? 0xd97706
                       : tiltSub === 'hcl' || tiltSub === 'h2so4' || tiltSub === 'agno3'
                         ? 0xf8fafc
-                        : 0x38bdf8;
+                        : 0x0284c7;
                 const tiltCoreHex =
                   tiltSub === 'cuso4'
                     ? 0x7dd3fc
@@ -13411,9 +13432,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       ? 0xfbbf24
                       : tiltSub === 'hcl' || tiltSub === 'h2so4' || tiltSub === 'agno3'
                         ? 0xffffff
-                        : 0xe0f2fe;
+                        : 0x7dd3fc;
                 const isTiltColorless =
                   tiltSub === 'hcl' || tiltSub === 'h2so4' || tiltSub === 'agno3';
+                // Lõi tia trong mờ (0.5) cho nước + chất lỏng không màu —
+                // lõi trắng đục 0.94 nhìn như que nhựa (lỗi đợt trước).
+                const tiltCoreOpacity =
+                  tiltSub === 'cuso4' || tiltSub === 'br2' ? 0.94 : 0.5;
                 const outerLower = streamGrp.getObjectByName('pour_outer_lower') as
                   | THREE.Mesh
                   | undefined;
@@ -13435,7 +13460,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   placePourStreamSegment(coreM, _pourFrom, _pourMid, pulse * 0.9);
                   if (coreM.material instanceof THREE.MeshBasicMaterial) {
                     coreM.material.color.setHex(tiltCoreHex);
-                    coreM.material.opacity = isTiltColorless ? 0.5 : 0.94;
+                    coreM.material.opacity = tiltCoreOpacity;
                   }
                 }
                 if (outerLower) {
@@ -13445,7 +13470,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   placePourStreamSegment(coreLower, _pourMid, _pourTo, pulse * 0.78);
                   if (coreLower.material instanceof THREE.MeshBasicMaterial) {
                     coreLower.material.color.setHex(tiltCoreHex);
-                    coreLower.material.opacity = isTiltColorless ? 0.5 : 0.94;
+                    coreLower.material.opacity = tiltCoreOpacity;
                   }
                 }
 

@@ -49,6 +49,7 @@ import {
   SOLUTION_MOLARITY_M,
   STOICH_REACTIONS,
   solveStoichiometry,
+  spectatorAcidMmol,
   stoichToPhInput,
   vesselStoichFromState,
   type StoichInputAmount,
@@ -446,6 +447,9 @@ export interface PublishedProductsPatch {
   phCuMmol: number;
   phBr2Mmol: number;
   phAgMmol: number;
+  /** Số mol HNO₃ riêng (mmol) — phần acid là HNO₃ (sản phẩm R13),
+   *  tách khỏi HCl để giải lại R13 không tính thừa AgCl. */
+  phHno3Mmol: number;
   vesselDissolvedMmol: Record<string, number>;
   vesselPrecipitate: 'none' | PrecipitateId | 'ag2o';
   vesselPrecipitateMassG: number;
@@ -538,6 +542,8 @@ export function publishTubeReactionProducts(
     phCuMmol: Number((ph.cuMmol ?? 0).toFixed(3)),
     phBr2Mmol: Number((ph.br2Mmol ?? 0).toFixed(3)),
     phAgMmol: agExcessMmol,
+    // HNO₃ riêng (sản phẩm R13 / dư R20) — tách khỏi HCl.
+    phHno3Mmol: Number((ph.hno3Mmol ?? 0).toFixed(3)),
     vesselDissolvedMmol,
     vesselPrecipitate: precipitate,
     vesselPrecipitateMassG: Number(precipitateMassG.toFixed(3)),
@@ -571,17 +577,68 @@ export function publishLiquidReactionProducts(
     return null;
   }
   if (!solved) return null;
-  const { solution, totalVolumeMl } = solved;
-  const ph = stoichToPhInput(solution, totalVolumeMl);
+  const { solution } = solved;
+  const def = STOICH_REACTIONS[solution.reactionId];
+  const reactedMol = (id: string) => solution.reactedMoles[id] ?? 0;
+  const hEqOf = (id: string) =>
+    def?.reactants.find((r) => r.id === id)?.hEqPerMol ?? 0;
+
+  // --- Số dư sau phản ứng: BẢO TOÀN (trước − đã phản ứng + tạo mới).
+  // Mẻ giải chỉ tính phần thuốc thử HIỆN CÓ trong bình (đã gồm mẻ
+  // trước còn dư + phần mới rót vào); acid/chất tan KHÁN GIẢ từ mẻ
+  // trước (VD: HNO₃ cũ sau R13 vừa đủ — không tham gia R13) phải
+  // được giữ lại. Ghi đè bằng số dư của riêng mẻ giải sẽ làm mất
+  // HNO₃ cũ (lỗi biên R13: rót thêm AgNO₃ tính thừa AgCl) và sai
+  // pH/lần rót sau. Với mẻ giải đầu tiên (chưa có khán giả) thì
+  // công thức này cho đúng số dư như cũ (dư + sản phẩm).
+  const consumedAcidEqMmol = ['hcl', 'h2so4', 'hno3'].reduce(
+    (sum, id) => sum + reactedMol(id) * hEqOf(id) * 1000,
+    0,
+  );
+  const producedAcidEqMmol = def?.acidProduct
+    ? (solution.products[def.acidProduct.id]?.moles ?? 0) *
+      def.acidProduct.hEqPerMol *
+      1000
+    : 0;
+  const producedBaseEqMmol = def?.baseProduct
+    ? (solution.products[def.baseProduct.id]?.moles ?? 0) *
+      def.baseProduct.ohEqPerMol *
+      1000
+    : 0;
+  const r3 = (v: number) => Number(Math.max(0, v).toFixed(3));
+  // HNO₃ riêng: trước − HNO₃ đã phản ứng (R20) + HNO₃ tạo mới (R13).
+  // Không bao giờ vượt tổng acid (trung hòa hỗn hợp HCl+HNO₃ thì
+  // phần còn lại tính theo tổng acid).
+  const postHno3Mmol = Math.min(
+    r3(
+      (st.phHno3Mmol ?? 0) -
+        reactedMol('hno3') * Math.max(1, hEqOf('hno3')) * 1000 +
+        (def?.acidProduct?.id === 'hno3' ? producedAcidEqMmol : 0),
+    ),
+    r3((st.phAcidMmol ?? 0) - consumedAcidEqMmol + producedAcidEqMmol),
+  );
+  const postAcidMmol = r3(
+    (st.phAcidMmol ?? 0) - consumedAcidEqMmol + producedAcidEqMmol,
+  );
+  const postBaseMmol = r3(
+    (st.phBaseMmol ?? 0) -
+      reactedMol('naoh') * 1000 +
+      producedBaseEqMmol,
+  );
+  const postCuMmol = r3((st.phCuMmol ?? 0) - reactedMol('cuso4') * 1000);
+  const postBr2Mmol = r3((st.phBr2Mmol ?? 0) - reactedMol('br2') * 1000);
+  const postAgMmol = r3((st.phAgMmol ?? 0) - reactedMol('agno3') * 1000);
 
   const dissolved = { ...(st.vesselDissolvedMmol ?? {}) };
-  // Ghi đè các sản phẩm tan của phản ứng lỏng–lỏng này bằng TỔNG
-  // (xóa giá trị cũ của cùng id trước khi ghi — tránh đếm trùng).
+  // Sản phẩm tan CỘNG DỒN với mẻ trước (VD: HNO₃ mẻ R13 trước + mẻ
+  // mới rót thêm AgNO₃) — ghi đè sẽ làm mất sản phẩm mẻ trước.
   for (const [id, mmol] of Object.entries(productAqueousMmol(solution))) {
-    dissolved[normalizeDissolvedId(id)] = Number(mmol.toFixed(3));
+    const key = normalizeDissolvedId(id);
+    dissolved[key] = Number(((dissolved[key] ?? 0) + mmol).toFixed(3));
   }
   // Chất dư dạng dung dịch (VD: FeCl₃ dư sau R21, HNO₃ dư sau R20)
-  // vẫn còn tan trong bình — ghi vào sổ chất tan.
+  // vẫn còn tan trong bình — ghi vào sổ chất tan (ghi đè: số dư là
+  // lượng CÒN LẠI, không cộng dồn).
   for (const [id, amt] of Object.entries(solution.excess)) {
     if (amt.moles <= 0.0000001) continue;
     const reactant = reactantOf(solution.reactionId, id);
@@ -603,16 +660,20 @@ export function publishLiquidReactionProducts(
     if (product?.phase !== 'solid') continue;
     const ppt = SOLID_PRODUCT_TO_PRECIPITATE[id];
     if (ppt) {
-      precipitate = ppt;
+      // Kết tủa CỘNG DỒN với mẻ trước khi cùng loại (VD: AgCl mẻ R13
+      // trước + mẻ mới) — ghi đè sẽ làm "mất" kết tủa mẻ trước.
       // Làm tròn 3 chữ số thập phân: kết tủa thường nhỏ (VD Cu(OH)₂
       // 0,011 g) — làm tròn 2 chữ số sẽ mất gần hết (0,01 g).
-      precipitateMassG = Number(amt.grams.toFixed(3));
+      if (precipitate === ppt) {
+        precipitateMassG = Number((precipitateMassG + amt.grams).toFixed(3));
+      } else {
+        precipitate = ppt;
+        precipitateMassG = Number(amt.grams.toFixed(3));
+      }
     }
   }
 
-  const agExcessMmol = Number(
-    ((solution.excess['agno3']?.moles ?? 0) * 1000).toFixed(3),
-  );
+  const agExcessMmol = postAgMmol;
 
   // R13 vừa đủ (HCl hết hẳn): acid còn lại là HNO₃ — đổi danh tính
   // dung dịch để lần rót NaOH sau giải đúng R20 (thay vì R10).
@@ -625,11 +686,15 @@ export function publishLiquidReactionProducts(
   }
 
   return {
-    phAcidMmol: Number((ph.acidMmol ?? 0).toFixed(3)),
-    phBaseMmol: Number((ph.baseMmol ?? 0).toFixed(3)),
-    phCuMmol: Number((ph.cuMmol ?? 0).toFixed(3)),
-    phBr2Mmol: Number((ph.br2Mmol ?? 0).toFixed(3)),
+    // Số dư bảo toàn (trước − đã phản ứng + tạo mới) — xem ghi chú
+    // ở đầu hàm: ghi đè bằng số dư mẻ giải sẽ làm mất khán giả.
+    phAcidMmol: postAcidMmol,
+    phBaseMmol: postBaseMmol,
+    phCuMmol: postCuMmol,
+    phBr2Mmol: postBr2Mmol,
     phAgMmol: agExcessMmol,
+    // HNO₃ riêng (sản phẩm R13 / dư R20) — tách khỏi HCl.
+    phHno3Mmol: postHno3Mmol,
     vesselDissolvedMmol: dissolved,
     vesselPrecipitate: precipitate,
     vesselPrecipitateMassG: Number(precipitateMassG.toFixed(3)),
@@ -689,6 +754,9 @@ export interface PipetteDrawResult {
   cuMmol: number;
   br2Mmol: number;
   agMmol: number;
+  /** Số mol HNO₃ riêng trong phần acid hút được (mmol) — để rót vào
+   *  AgNO₃ không tính HNO₃ thành HCl. */
+  hno3Mmol: number;
   dissolvedMmol: Record<string, number>;
   /** Chất lỏng chính mang theo (để pipette hiển thị đúng màu). */
   liquidSubstance: TubeLiquidId;
@@ -714,6 +782,7 @@ export function pipetteDrawFromVessel(
     cuMmol: r3(st.phCuMmol ?? 0),
     br2Mmol: r3(st.phBr2Mmol ?? 0),
     agMmol: r3(st.phAgMmol ?? 0),
+    hno3Mmol: r3(st.phHno3Mmol ?? 0),
     dissolvedMmol: scaleDissolvedMmol(st.vesselDissolvedMmol, frac),
     liquidSubstance: st.liquidSubstance ?? 'water',
   };
@@ -1048,7 +1117,13 @@ export function vesselStoichForCard(st: VesselCompositionLike) {
       return {
         reactionId: st.vesselLastReactionId,
         solution,
-        ph: computePostReactionPh(solution, totalVolumeMl),
+        // pH tính trên TỔNG H⁺ còn trong bình (gồm H⁺ khán giả từ mẻ
+        // trước — VD: HNO₃ cũ sau R13 vừa đủ khi rót thêm AgNO₃).
+        ph: computePostReactionPh(
+          solution,
+          totalVolumeMl,
+          spectatorAcidMmol(st, st.vesselLastReactionInputs) / 1000,
+        ),
         totalVolumeMl,
       };
     } catch {
@@ -1084,6 +1159,7 @@ export function pipetteHasTrackedMoles(pipette: {
   pipetteCuMmol?: number;
   pipetteBr2Mmol?: number;
   pipetteAgMmol?: number;
+  pipetteHno3Mmol?: number;
   pipetteDissolvedMmol?: Record<string, number>;
 }): boolean {
   return (
@@ -1092,6 +1168,7 @@ export function pipetteHasTrackedMoles(pipette: {
     pipette.pipetteCuMmol !== undefined ||
     pipette.pipetteBr2Mmol !== undefined ||
     pipette.pipetteAgMmol !== undefined ||
+    pipette.pipetteHno3Mmol !== undefined ||
     pipette.pipetteDissolvedMmol !== undefined
   );
 }

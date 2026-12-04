@@ -1236,6 +1236,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             key === 'agno3'
                               ? Number((0.1 * PIPETTE_MAX_ML).toFixed(3))
                               : 0,
+                          // Không có lọ HNO₃ riêng — pipette nạp từ lọ
+                          // không bao giờ mang HNO₃.
+                          pipetteHno3Mmol: 0,
                           pipetteDissolvedMmol: {},
                           pipetteSourceLabelVi:
                             key === 'naoh'
@@ -1298,6 +1301,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                   pipetteCuMmol: 0,
                                   pipetteBr2Mmol: 0,
                                   pipetteAgMmol: 0,
+                                  pipetteHno3Mmol: 0,
                                   pipetteDissolvedMmol: {},
                                   pipetteSourceLabelVi: undefined,
                                 })
@@ -1512,6 +1516,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         phCuMmol: 0,
                         phBr2Mmol: 0,
                         phAgMmol: 0,
+                        phHno3Mmol: 0,
                         // TÁI SỬ DỤNG: rửa sạch thì xóa luôn sổ chất tan,
                         // kết tủa, nhãn nguồn, cờ/lượng gốc đã công bố.
                         vesselDissolvedMmol: {},
@@ -1563,6 +1568,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       // chuyển hết sang bình.
                       const pipSt = filledPipette.instanceState;
                       const tracked = pipetteHasTrackedMoles(pipSt);
+                      const dropFallbackEq = {
+                        ...pourEquivalents(pipetteSub, pipetteMl),
+                        ag:
+                          pipetteSub === 'agno3' ? 0.1 * pipetteMl : 0,
+                      };
                       const dropEq = tracked
                         ? {
                             acid: pipSt.pipetteAcidMmol ?? 0,
@@ -1570,11 +1580,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             cu: pipSt.pipetteCuMmol ?? 0,
                             br2: pipSt.pipetteBr2Mmol ?? 0,
                             ag: pipSt.pipetteAgMmol ?? 0,
+                            // HNO₃ riêng pipette mang theo (R13).
+                            hno3: pipSt.pipetteHno3Mmol ?? 0,
                           }
                         : {
-                            ...pourEquivalents(pipetteSub, pipetteMl),
-                            ag:
-                              pipetteSub === 'agno3' ? 0.1 * pipetteMl : 0,
+                            ...dropFallbackEq,
+                            hno3:
+                              pipetteSub === 'hno3'
+                                ? dropFallbackEq.acid
+                                : 0,
                           };
                       const dropDissolved = tracked
                         ? (pipSt.pipetteDissolvedMmol ?? {})
@@ -1609,6 +1623,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         ),
                         phAgMmol: Number(
                           ((st.phAgMmol ?? 0) + dropEq.ag).toFixed(3),
+                        ),
+                        // HNO₃ riêng cộng theo (tách khỏi HCl — lỗi biên R13).
+                        phHno3Mmol: Number(
+                          ((st.phHno3Mmol ?? 0) + dropEq.hno3).toFixed(3),
                         ),
                         vesselDissolvedMmol: mergeDissolvedMmol(
                           st.vesselDissolvedMmol,
@@ -1656,6 +1674,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         pipetteCuMmol: 0,
                         pipetteBr2Mmol: 0,
                         pipetteAgMmol: 0,
+                        pipetteHno3Mmol: 0,
                         pipetteDissolvedMmol: {},
                         pipetteSourceLabelVi: undefined,
                       });

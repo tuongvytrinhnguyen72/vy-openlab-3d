@@ -3500,6 +3500,7 @@ export default function App() {
                   phCuMmol: 0,
                   phBr2Mmol: 0,
                   phAgMmol: 0,
+                  phHno3Mmol: 0,
                   vesselDissolvedMmol: { naoh: sol.naohMmol },
                   naohSourceLabelVi: sol.sourceLabelVi,
                   reactionProductsPublished: true,
@@ -4579,6 +4580,12 @@ export default function App() {
                           3,
                         ),
                       ),
+                      // HNO₃ riêng vơi theo đúng tỉ lệ (tách khỏi HCl).
+                      phHno3Mmol: Number(
+                        (
+                          (inst.instanceState.phHno3Mmol ?? 0) * remainFrac
+                        ).toFixed(3),
+                      ),
                       vesselDissolvedMmol: scaleDissolvedMmol(
                         inst.instanceState.vesselDissolvedMmol,
                         remainFrac,
@@ -4606,6 +4613,7 @@ export default function App() {
                       pipetteCuMmol: r3(inst.instanceState.pipetteCuMmol),
                       pipetteBr2Mmol: r3(inst.instanceState.pipetteBr2Mmol),
                       pipetteAgMmol: r3(inst.instanceState.pipetteAgMmol),
+                      pipetteHno3Mmol: r3(inst.instanceState.pipetteHno3Mmol),
                       pipetteDissolvedMmol: scaleDissolvedMmol(
                         inst.instanceState.pipetteDissolvedMmol,
                         remainFrac,
@@ -4629,6 +4637,7 @@ export default function App() {
                       pipetteCuMmol: r3(inst.instanceState.pipetteCuMmol),
                       pipetteBr2Mmol: r3(inst.instanceState.pipetteBr2Mmol),
                       pipetteAgMmol: r3(inst.instanceState.pipetteAgMmol),
+                      pipetteHno3Mmol: r3(inst.instanceState.pipetteHno3Mmol),
                       pipetteDissolvedMmol: scaleDissolvedMmol(
                         inst.instanceState.pipetteDissolvedMmol,
                         remainFrac,
@@ -4981,6 +4990,12 @@ export default function App() {
             srcMoleTotal > 0 && sourceAvailMl > 0.5
               ? Math.min(1, pourAmountMl / sourceAvailMl)
               : 0;
+          // Dung dịch tinh khiết từ lọ (không theo dõi): tính từ nồng độ
+          // lọ. Nếu nguồn là HNO₃ thì toàn bộ acid là HNO₃.
+          const fallbackEq = {
+            ...pourEquivalents(srcSub, pourAmountMl),
+            ag: srcSub === 'agno3' ? 0.1 * pourAmountMl : 0,
+          };
           const pouredEq =
             srcMoleTotal > 0
               ? pipetteTrackedMoles
@@ -5000,6 +5015,10 @@ export default function App() {
                     ag:
                       (draggedInst.instanceState.pipetteAgMmol ?? 0) *
                       pourFrac,
+                    // HNO₃ riêng trong acid pipette mang theo (R13).
+                    hno3:
+                      (draggedInst.instanceState.pipetteHno3Mmol ?? 0) *
+                      pourFrac,
                   }
                 : {
                     acid:
@@ -5010,10 +5029,13 @@ export default function App() {
                     br2:
                       (draggedInst.instanceState.phBr2Mmol ?? 0) * pourFrac,
                     ag: (draggedInst.instanceState.phAgMmol ?? 0) * pourFrac,
+                    // HNO₃ riêng trong acid bình nguồn (R13).
+                    hno3:
+                      (draggedInst.instanceState.phHno3Mmol ?? 0) * pourFrac,
                   }
               : {
-                  ...pourEquivalents(srcSub, pourAmountMl),
-                  ag: srcSub === 'agno3' ? 0.1 * pourAmountMl : 0,
+                  ...fallbackEq,
+                  hno3: srcSub === 'hno3' ? fallbackEq.acid : 0,
                 };
           // TÁI SỬ DỤNG: chất tan rót theo cùng tỉ lệ thể tích.
           const pouredDissolved =
@@ -5089,6 +5111,12 @@ export default function App() {
             ),
             phAgMmol: Number(
               ((inst.instanceState.phAgMmol ?? 0) + pouredEq.ag).toFixed(3),
+            ),
+            // HNO₃ riêng cộng theo (tách khỏi HCl — lỗi biên R13).
+            phHno3Mmol: Number(
+              ((inst.instanceState.phHno3Mmol ?? 0) + pouredEq.hno3).toFixed(
+                3,
+              ),
             ),
             vesselDissolvedMmol: mergeDissolvedMmol(
               inst.instanceState.vesselDissolvedMmol,
@@ -7225,6 +7253,12 @@ export default function App() {
                       3,
                     ),
                   ),
+                  // HNO₃ riêng vơi theo đúng tỉ lệ (tách khỏi HCl).
+                  phHno3Mmol: Number(
+                    (
+                      (inst.instanceState.phHno3Mmol ?? 0) * remainFrac
+                    ).toFixed(3),
+                  ),
                   vesselDissolvedMmol: scaleDissolvedMmol(
                     inst.instanceState.vesselDissolvedMmol,
                     remainFrac,
@@ -7280,6 +7314,12 @@ export default function App() {
                 srcMoleTotal > 0 && srcAvail > 0.5
                   ? Math.min(1, actualDrain / srcAvail)
                   : 0;
+              // Dung dịch tinh khiết từ lọ (không theo dõi): tính từ nồng
+              // độ lọ. Nếu nguồn là HNO₃ thì toàn bộ acid là HNO₃.
+              const tiltFallbackEq = {
+                ...pourEquivalents(srcSub, actualDrain),
+                ag: srcSub === 'agno3' ? 0.1 * actualDrain : 0,
+              };
               const tiltPouredEq =
                 srcMoleTotal > 0
                   ? {
@@ -7293,10 +7333,13 @@ export default function App() {
                         (curSrc.instanceState.phBr2Mmol ?? 0) * tiltPourFrac,
                       ag:
                         (curSrc.instanceState.phAgMmol ?? 0) * tiltPourFrac,
+                      // HNO₃ riêng trong acid bình nguồn (R13).
+                      hno3:
+                        (curSrc.instanceState.phHno3Mmol ?? 0) * tiltPourFrac,
                     }
                   : {
-                      ...pourEquivalents(srcSub, actualDrain),
-                      ag: srcSub === 'agno3' ? 0.1 * actualDrain : 0,
+                      ...tiltFallbackEq,
+                      hno3: srcSub === 'hno3' ? tiltFallbackEq.acid : 0,
                     };
               const prevSubstance = inst.instanceState.liquidSubstance;
               const nextSubstance = isPouringAgNO3
@@ -7371,6 +7414,12 @@ export default function App() {
                 phAgMmol: Number(
                   (
                     (inst.instanceState.phAgMmol ?? 0) + tiltPouredEq.ag
+                  ).toFixed(3),
+                ),
+                // HNO₃ riêng cộng theo (tách khỏi HCl — lỗi biên R13).
+                phHno3Mmol: Number(
+                  (
+                    (inst.instanceState.phHno3Mmol ?? 0) + tiltPouredEq.hno3
                   ).toFixed(3),
                 ),
                 vesselDissolvedMmol: mergeDissolvedMmol(

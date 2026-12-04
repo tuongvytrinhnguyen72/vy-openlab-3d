@@ -247,6 +247,10 @@ export interface PhSolutionInput {
   /** Số mol đương lượng acid mạnh (H⁺) đã cho vào (mmol). Không có →
    * suy ra từ dung dịch chính + thể tích. */
   acidMmol?: number;
+  /** Số mol HNO₃ trong acidMmol (mmol) — phần acid là HNO₃ (sản phẩm
+   *  R13), để tách khỏi HCl khi giải lại phản ứng. Không có → coi như
+   *  toàn bộ acidMmol là acid gốc (tương thích trạng thái cũ). */
+  hno3Mmol?: number;
   /** Số mol đương lượng base (OH⁻) đã cho vào (mmol). */
   baseMmol?: number;
   /** Số mol Cu²⁺ trong bình (mmol) — bẫy kiềm (tạo Cu(OH)₂↓). */

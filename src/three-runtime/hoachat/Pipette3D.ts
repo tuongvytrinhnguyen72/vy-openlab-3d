@@ -35,7 +35,8 @@ export const PIPETTE_LIQUID_STYLE: Record<
   fecl3: { color: 0x9a3412, opacity: 0.9 },
   'cu-no3-2': { color: 0x60a5fa, opacity: 0.85 },
   nacl: { color: 0xe8f4fc, opacity: 0.4 },
-  water: { color: 0x7dd3fc, opacity: 0.55 },
+  // Nước thường trong ống hút — xanh lơ đại dương 0x0284c7 theo skill nước
+  water: { color: 0x0284c7, opacity: 0.55 },
 };
 
 const GLASS_MAT = (): THREE.MeshPhysicalMaterial =>

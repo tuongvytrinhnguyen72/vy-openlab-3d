@@ -143,7 +143,10 @@ function testTiltPourReceives(): void {
   );
   check(
     'B5. Chất lỏng không màu (H₂SO₄/HCl/AgNO₃) trong suốt hơn (lõi 0,5, vỏ 0,32)',
-    pourBlock.includes('isTiltColorless ? 0.5 : 0.94') &&
+    // Lõi 0.5 cho mọi chất trừ CuSO₄/Br₂ (lõi có màu mới giữ 0.94) —
+    // đổi màu nước 2026-12-04: lõi tia nước cũng 0.5, không còn lõi
+    // trắng đục 0.94 như que nhựa. Vỏ vẫn 0.32 cho chất lỏng không màu.
+    pourBlock.includes("tiltSub === 'cuso4' || tiltSub === 'br2' ? 0.94 : 0.5") &&
       pourBlock.includes('isTiltColorless ? 0.32 : 0.78'),
   );
   check(

@@ -606,6 +606,10 @@ export interface SceneInstance {
     pipetteCuMmol?: number;
     pipetteBr2Mmol?: number;
     pipetteAgMmol?: number;
+    /** Số mol HNO₃ riêng pipette đang mang (mmol) — phần HNO₃ trong
+     *  pipetteAcidMmol (HNO₃ là sản phẩm của R13, không phải HCl:
+     *  rót vào AgNO₃ thì HNO₃ không được tính lại thành HCl). */
+    pipetteHno3Mmol?: number;
     /** Các chất tan pipette đang mang (id → mmol) — lấy từ bình. */
     pipetteDissolvedMmol?: Record<string, number>;
     /** Nhãn nguồn dung dịch trong pipette (VD: "NaOH tự điều chế (từ
@@ -647,12 +651,17 @@ export interface SceneInstance {
      * base = OH⁻ (NaOH lỏng 0,1 mmol/mL; NaOH rắn 25 mmol/g),
      * cu = Cu²⁺ (CuSO₄ 10% ≈ 0,69 mmol/mL — bẫy kiềm tạo Cu(OH)₂↓),
      * br2 = Br₂ (nước bromine ≈ 0,21 mmol/mL — bẫy kiềm + tẩy màu giấy),
-     * ag = Ag⁺ (AgNO₃ 0,1 M ≈ 0,1 mmol/mL — để thẻ định lượng tính R13/R14). */
+     * ag = Ag⁺ (AgNO₃ 0,1 M ≈ 0,1 mmol/mL — để thẻ định lượng tính R13/R14),
+     * hno3 = HNO₃ (mmol — PHẦN acid là HNO₃ trong acid tổng; HNO₃ là
+     * SẢN PHẨM của R13, không phải HCl: khi giải lại R13 (rót thêm
+     * AgNO₃ sau khi vừa đủ) thì lượng HCl = acid − hno3, tránh tính
+     * thừa AgCl). */
     phAcidMmol?: number;
     phBaseMmol?: number;
     phCuMmol?: number;
     phBr2Mmol?: number;
     phAgMmol?: number;
+    phHno3Mmol?: number;
     // Giấy quỳ tím (tập quỳ xanh / tập quỳ đỏ + mẩu quỳ rời) — đợt định lượng.
     /** Màu gốc của tập/mẩu quỳ: 'blue' (quỳ xanh) | 'red' (quỳ đỏ). */
     litmusStripColor?: 'blue' | 'red';
