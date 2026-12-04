@@ -121,7 +121,9 @@ import {
   getRobervalWeightBoxRuntime,
   RobervalDockedObjectEntry,
   RobervalWeightId,
+  ROBERVAL_WEIGHT_BOX_RETURN_RADIUS_M,
   setRobervalDropHighlights,
+  setWeightBoxItemOnBench,
   setWeightBoxItemPlacement,
   stepRobervalWorld,
 } from './RobervalBalance3D';
@@ -1246,7 +1248,7 @@ export function computeLiveEquipmentReadout(
       readoutBadge: '100 · 50 · 20 · 20 · 10 · 5 g',
       isDigitalScale: false,
       interactionHint:
-        'Kéo từng quả nặng từ hộp thả lên đĩa Cân Roberval (200g), hoặc nhấp nhanh lên quả để đặt/thu về hộp',
+        'Kéo từng quả nặng từ hộp thả lên đĩa Cân Roberval (200g) hoặc thả lên mặt bàn, hoặc nhấp nhanh lên quả để đặt lên đĩa phải / thu về hộp',
     };
   }
   if (arch === 'roberval-eraser') {
@@ -14189,11 +14191,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       // Cho phép nhấp trực tiếp vào cọc cắm điện 4mm, hitbox Laser quang học, hitbox dụng cụ hỗ trợ
       // hoặc hitbox thân lực kế STB (vỏ Acrylic mỏng khó bấm chính xác — hitbox
       // vô hình rộng quanh thân mới là vùng bấm thiết kế; đợt sửa 3.1, việc 4)
+      // hoặc hitbox quả cân Hộp quả nặng (đợt sửa 2026-12-04: hit-mesh vô
+      // hình rộng hơn thân thép 18% là vùng bấm thiết kế — nếu không cho
+      // qua, học sinh chỉ bấm được đúng thân thép nhỏ xíu, bấm lệch là
+      // kéo cả hộp thay vì lấy quả cân ra).
       if (
         obj.userData?.isTerminal === true ||
         obj.userData?.laserOpticsHitProxy === true ||
         obj.userData?.supportToolHitProxy === true ||
-        obj.userData?.dynamometerHitProxy === true
+        obj.userData?.dynamometerHitProxy === true ||
+        obj.userData?.robervalWeightHitProxy === true
       ) {
         return true;
       }
@@ -19407,9 +19414,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 setActiveDockHint(
                   `⚖️ Thả quả nặng ${item.def.label} lên Đĩa ${bestSide === 'right' ? 'PHẢI' : 'TRÁI'} của Cân Roberval (200g)!`,
                 );
+              } else if (
+                wbObj &&
+                Math.hypot(
+                  item.dragTargetWorld.x - wbObj.position.x,
+                  item.dragTargetWorld.z - wbObj.position.z,
+                ) <= ROBERVAL_WEIGHT_BOX_RETURN_RADIUS_M
+              ) {
+                setActiveDockHint(
+                  `🧰 Thả để cất quả nặng ${item.def.label} về Hộp quả nặng!`,
+                );
               } else {
                 setActiveDockHint(
-                  `🧰 Đang cầm quả nặng ${item.def.label} — Kéo tới đĩa Cân Roberval (200g) để đặt, hoặc thả ra ngoài để cất về hộp`,
+                  `🧰 Đang cầm quả nặng ${item.def.label} — Kéo tới đĩa Cân Roberval (200g) để đặt, thả lên mặt bàn để đặt xuống bàn, hoặc thả gần hộp để cất về`,
                 );
               }
             }
@@ -21747,15 +21764,45 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 );
               }
             } else {
-              setWeightBoxItemPlacement(
-                scene,
-                wbObj,
-                finishedRob.weightId,
-                null,
-                null,
-                null,
+              // Thả ra ngoài đĩa cân: thả gần hộp thì cất về hộp, thả xa
+              // hộp thì quả cân nằm lại trên mặt bàn (không tự nhảy về
+              // hộp nữa — Tran báo 15:23 ngày 2026-12-04: quả cân phải
+              // lấy ra khỏi hộp được và dùng được thật).
+              const boxWorld = new THREE.Vector3();
+              wbObj.getWorldPosition(boxWorld);
+              const dropPos = item.dragTargetWorld.clone();
+              dropPos.y = BENCH_SURFACE_Y;
+              const distToBox = Math.hypot(
+                dropPos.x - boxWorld.x,
+                dropPos.z - boxWorld.z,
               );
-              labSoundEngine.play('wood-place', 0.7);
+              if (distToBox <= ROBERVAL_WEIGHT_BOX_RETURN_RADIUS_M) {
+                setWeightBoxItemPlacement(
+                  scene,
+                  wbObj,
+                  finishedRob.weightId,
+                  null,
+                  null,
+                  null,
+                );
+                labSoundEngine.play('wood-place', 0.7);
+                onNotifyRef.current(
+                  `🧰 Đã cất quả nặng ${item.def.label} về Hộp quả nặng.`,
+                  'info',
+                );
+              } else {
+                setWeightBoxItemOnBench(
+                  scene,
+                  wbObj,
+                  finishedRob.weightId,
+                  dropPos,
+                );
+                labSoundEngine.play('wood-place', 0.7);
+                onNotifyRef.current(
+                  `🧰 Quả nặng ${item.def.label} đang nằm trên mặt bàn — kéo lại gần hộp để cất về, hoặc nhấp nhanh để đặt lên đĩa phải.`,
+                  'info',
+                );
+              }
             }
           }
         }

@@ -77,6 +77,10 @@ export interface WeightBoxItemState {
   panSlot: THREE.Vector3;
   placedOnBalanceId: string | null;
   placedPanSide: 'left' | 'right' | null;
+  /** Quả cân đang nằm tự do trên mặt bàn (thả ra ngoài, không ở trong hộp, không ở trên đĩa cân). */
+  placedOnBench: boolean;
+  /** Vị trí trên mặt bàn (tọa độ thế giới) khi placedOnBench = true. */
+  benchPosition: THREE.Vector3;
   highlightMeshes: THREE.Mesh[];
   isDragging: boolean;
   dragTargetWorld: THREE.Vector3;
@@ -345,6 +349,14 @@ export function buildRobervalWeightBoxModel(): THREE.Group {
       robervalSubPart: 'weight-item',
       robervalWeightId: wDef.id,
       robervalWeightMassG: wDef.massG,
+      // Cờ hit-proxy cho bộ lọc isPreciselyPickableHit (LabViewport3D):
+      // hit-mesh vô hình này là vùng bấm thiết kế của quả cân (rộng hơn
+      // thân thép 18%) — nếu không có cờ, bộ lọc loại nó vì vật liệu
+      // visible:false và học sinh chỉ bấm được đúng thân thép nhỏ xíu,
+      // bấm lệch là kéo cả hộp thay vì lấy quả cân ra (Tran báo 15:23
+      // ngày 2026-12-04). Cùng mẫu với dynamometerHitProxy /
+      // laserOpticsHitProxy / supportToolHitProxy đã có sẵn.
+      robervalWeightHitProxy: true,
     };
     g.add(hitMesh);
 
@@ -359,6 +371,8 @@ export function buildRobervalWeightBoxModel(): THREE.Group {
       panSlot: new THREE.Vector3(px, 0, pz),
       placedOnBalanceId: null,
       placedPanSide: null,
+      placedOnBench: false,
+      benchPosition: new THREE.Vector3(),
       highlightMeshes: [bodyMesh],
       isDragging: false,
       dragTargetWorld: new THREE.Vector3(),
@@ -776,6 +790,7 @@ export function setWeightBoxItemPlacement(
           : balRt.handles.rightPanSurfaceAnchor;
       item.placedOnBalanceId = targetBalanceId;
       item.placedPanSide = panSide;
+      item.placedOnBench = false;
       targetAnchor.attach(item.group);
       return true;
     }
@@ -784,10 +799,46 @@ export function setWeightBoxItemPlacement(
   // Return to wooden box socket
   item.placedOnBalanceId = null;
   item.placedPanSide = null;
+  item.placedOnBench = false;
   boxRt.boxGroup.attach(item.group);
   // Ensure scene reference stays valid even if unused
   void scene;
   return false;
+}
+
+/**
+ * Bán kính (m, trên mặt bàn) quanh tâm Hộp quả nặng: thả quả cân đang kéo
+ * vào trong vòng này thì cất về hộp, thả xa hơn thì quả cân nằm lại trên
+ * mặt bàn (không tự nhảy về hộp nữa). Hộp rộng 0,096 m nên 0,18 m vừa đủ
+ * bao quanh hộp + một vành đệm nhỏ.
+ */
+export const ROBERVAL_WEIGHT_BOX_RETURN_RADIUS_M = 0.18;
+
+/**
+ * Đặt 1 quả cân nằm tự do trên mặt bàn (thả ra ngoài, không lên đĩa cân,
+ * không về hộp). Quả cân vẫn thuộc về hộp sở hữu nó (kéo lại được, nhấp
+ * nhanh để đặt lên đĩa phải) nhưng không tính khối lượng vào cân.
+ */
+export function setWeightBoxItemOnBench(
+  scene: THREE.Scene,
+  weightBoxRoot: THREE.Object3D,
+  weightId: RobervalWeightId,
+  benchWorldPos: THREE.Vector3,
+): boolean {
+  const boxRt = getRobervalWeightBoxRuntime(weightBoxRoot);
+  if (!boxRt) return false;
+  const item = boxRt.items[weightId];
+  if (!item) return false;
+
+  item.isDragging = false;
+  item.placedOnBalanceId = null;
+  item.placedPanSide = null;
+  item.placedOnBench = true;
+  item.benchPosition.copy(benchWorldPos);
+  scene.attach(item.group);
+  item.group.position.copy(benchWorldPos);
+  item.group.rotation.set(0, 0, 0);
+  return true;
 }
 
 // Pre-allocated math helpers (zero GC in 60FPS render loop)
@@ -991,6 +1042,10 @@ export function stepRobervalWorld(
 
       if (item.placedOnBalanceId && item.placedPanSide) {
         _targetLocalPos.copy(item.panSlot);
+      } else if (item.placedOnBench) {
+        // Nằm tự do trên mặt bàn: nhóm đã gắn vào scene nên tọa độ cục
+        // bộ chính là tọa độ thế giới đã lưu.
+        _targetLocalPos.copy(item.benchPosition);
       } else {
         _targetLocalPos.copy(item.trayPosition);
       }
