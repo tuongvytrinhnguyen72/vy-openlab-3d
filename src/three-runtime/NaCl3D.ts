@@ -1165,6 +1165,21 @@ export function buildCombustionSpoonModel(): THREE.Group {
   piece.visible = false;
   piece.position.set(0.125, 0.009, 0);
   root.add(piece);
+  // Bột phosphor đỏ nâu trong lòng thìa (sáng cam rực khi đang cháy
+  // trong không khí — thí nghiệm P + O₂, R18). Ẩn mặc định.
+  const pPieceMat = new THREE.MeshStandardMaterial({
+    color: 0x8b1a1a,
+    roughness: 0.95,
+    metalness: 0.0,
+    emissive: 0x000000,
+    emissiveIntensity: 1,
+  });
+  const pPiece = new THREE.Mesh(new THREE.SphereGeometry(0.008, 14, 10), pPieceMat);
+  pPiece.name = 'spoon_phosphorus';
+  pPiece.scale.set(1, 0.45, 1);
+  pPiece.visible = false;
+  pPiece.position.set(0.125, 0.008, 0);
+  root.add(pPiece);
 
   return root;
 }

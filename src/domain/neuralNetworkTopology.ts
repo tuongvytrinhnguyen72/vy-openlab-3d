@@ -1673,6 +1673,24 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     glyphIcon: '🎈'
   },
   {
+    id: 'red-phosphorus-bottle',
+    assetId: 'OL3D-EQP-PRP-0001',
+    nameVi: 'Lọ bột phosphor đỏ · P (Johnson Fine Chemicals, 25 g)',
+    nameStudent: 'Lọ phosphor đỏ',
+    shortKeyword: 'Phosphor đỏ',
+    nameEn: 'Red Phosphorus Powder Bottle (Johnson Fine Chemicals)',
+    category: 'G05_CHEM_HEATING',
+    subject: 'chemistry',
+    grades: ['grade9'],
+    ports: [],
+    studentPorts: ['Nắp vặn đỏ', 'Nhãn PHOSPHORUS RED'],
+    description: 'Lọ nhựa trắng nắp vặn đỏ chứa 25 g bột phosphor đỏ nâu (Johnson Fine Chemicals). Mở nắp, dùng thìa inox lấy một nhúm đặt lên muỗng đốt, hơ trên đèn cồn cho P cháy vàng cam rồi đưa nhanh vào bình O₂ tinh khiết: chớp sáng trắng-vàng chói lòa, khói trắng dày đặc P₂O₅. Dùng cho thí nghiệm 4P + 5O₂ → 2P₂O₅ (SGK Hóa 8 Bài 24; nhãn cụm Bài 21 — KHTN 9).',
+    studentTip: 'Không cầm trực tiếp phosphor bằng tay — chỉ dùng thìa inox. Lọ để mở nắp lâu sẽ hút ẩm, vón cục, cháy yếu hơn — lấy xong đậy kín ngay.',
+    mathFormula: '4\\text{P} + 5\\text{O}_2 \\rightarrow 2\\text{P}_2\\text{O}_5',
+    sgkFormula: 'Phosphor đỏ cháy trong oxi: ngọn lửa sáng chói, khói trắng dày đặc',
+    glyphIcon: '🔥'
+  },
+  {
     id: 'gas-syringe',
     assetId: 'OL3D-EQP-GSY-0001',
     nameVi: 'Xi-lanh thu khí 100 mL',
@@ -3888,6 +3906,61 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
     experimentContext: 'So sánh đốt nhôm trong không khí và trong oxi tinh khiết'
   },
   {
+    id: 'SYN-PRP-SPN',
+    source: 'red-phosphorus-bottle',
+    target: 'combustion-spoon',
+    type: 'mechanical_support',
+    weight: 0.93,
+    signalSpeed: 1.2,
+    causalRule: 'Mở nắp lọ phosphor đỏ, dùng thìa inox lấy một nhúm bột đỏ nâu đặt lên muỗng đốt rồi đậy kín nắp ngay — không cầm trực tiếp phosphor bằng tay',
+    studentCausal: 'Lấy một nhúm phosphor đỏ lên muỗng đốt → Muỗng có bột đỏ, sẵn sàng hơ trên đèn cồn!',
+    experimentContext: 'Đốt phosphor đỏ trong khí oxi'
+  },
+  {
+    id: 'SYN-PRP-O2F',
+    source: 'red-phosphorus-bottle',
+    target: 'o2-flask',
+    type: 'mechanical_support',
+    weight: 0.92,
+    signalSpeed: 1.2,
+    causalRule: 'Phosphor đỏ từ lọ Johnson Fine Chemicals được đốt trong bình O₂ tinh khiết 250 mL — chớp sáng trắng-vàng chói lòa, khói trắng dày đặc P₂O₅',
+    studentCausal: 'Đốt phosphor đỏ trong bình O₂ → Chớp sáng chói lòa, khói trắng đầy bình!',
+    experimentContext: 'Đốt phosphor đỏ trong khí oxi'
+  },
+  {
+    id: 'SYN-SPN-O2F-P',
+    source: 'combustion-spoon',
+    target: 'o2-flask',
+    type: 'fluid_receptacle',
+    weight: 0.94,
+    signalSpeed: 1.3,
+    causalRule: 'Đưa nhanh muỗng đốt có phosphor đang cháy vàng cam vào bình O₂ tinh khiết rồi đậy nút có khe thoát khói: 4P + 5O₂ → 2P₂O₅, chớp sáng trắng-vàng chói lòa, khói trắng dày đặc',
+    studentCausal: 'Đưa muỗng phosphor đang cháy vào bình O₂ → Cháy bùng sáng chói, khói trắng dày đặc!',
+    experimentContext: 'Đốt phosphor đỏ trong khí oxi'
+  },
+  {
+    id: 'SYN-WSB-O2F',
+    source: 'wash-bottle',
+    target: 'o2-flask',
+    type: 'fluid_spout',
+    weight: 0.92,
+    signalSpeed: 1.3,
+    causalRule: 'Bình tia phun nước vào bình O₂ sau khi phản ứng phosphor + oxi nguội hẳn, hòa tan bột trắng P₂O₅ thành dung dịch acid H₃PO₄ (pH ≈ 1–2)',
+    studentCausal: 'Phun nước từ bình tia vào bình → Bột trắng P₂O₅ tan thành dung dịch acid H₃PO₄!',
+    experimentContext: 'Hòa tan điphotpho pentaoxit thành acid photphoric'
+  },
+  {
+    id: 'SYN-O2F-LTM',
+    source: 'o2-flask',
+    target: 'litmus-paper-booklet-blue',
+    type: 'submersion',
+    weight: 0.9,
+    signalSpeed: 1.2,
+    causalRule: 'Nhúng mẩu quỳ tím xanh vào dung dịch trong bình O₂ sau khi hòa tan P₂O₅: quỳ xanh chuyển đỏ vì dung dịch là acid H₃PO₄ (pH ≈ 1–2)',
+    studentCausal: 'Nhúng quỳ xanh vào dung dịch trong bình → Quỳ chuyển đỏ: đây là acid!',
+    experimentContext: 'Thử quỳ tím dung dịch acid photphoric'
+  },
+  {
     id: 'SYN-FUSE-HLD',
     source: 'dc-fuse-1a',
     target: 'dc-battery-holder',
@@ -5030,6 +5103,84 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
         activeDeviceIds: ['crystallizing-dish'],
         activeSynapseIds: [],
         focusNote: 'Không đổ nước lên đĩa đang nóng (sốc nhiệt nứt vỡ) và tuyệt đối không dùng nước dập lửa nhôm — dùng cát khô.'
+      }
+    ]
+  },
+  {
+    id: 'EXP-P-O2',
+    title: 'Đốt phosphor đỏ trong khí oxi — Bài 21 (KHTN 9)',
+    subject: 'Hóa học',
+    grade: 'KHTN 9',
+    gradeCode: 'grade9',
+    deviceIds: ['red-phosphorus-bottle', 'o2-flask', 'combustion-spoon', 'alcohol-lamp', 'wash-bottle', 'litmus-paper-booklet-blue', 'fume-hood'],
+    description: 'Lấy một nhúm phosphor đỏ từ lọ Johnson Fine Chemicals đặt lên muỗng đốt, hơ trên đèn cồn cho P cháy vàng cam trong không khí rồi đưa nhanh muỗng đang cháy vào bình O₂ tinh khiết: chớp sáng trắng-vàng chói lòa, khói trắng dày đặc P₂O₅, cuối còn đốm tàn lửa cam rồi tắt, bột trắng bám thành bình. Đợi khói tan và bình nguội hẳn rồi phun nước vào bình: P₂O₅ tan thành acid H₃PO₄, quỳ xanh → đỏ. Bài này KHÔNG có danh sách bước khóa: học sinh tự do làm, sai thứ tự cũng được, engine dự trù kết quả theo từng thao tác.',
+    studentGoal: 'Vì sao phosphor đỏ cháy trong oxi tinh khiết sáng chói và mạnh hơn hẳn trong không khí, và khói trắng sau phản ứng là chất gì?',
+    coreEquation: '4\\text{P} + 5\\text{O}_2 \\rightarrow 2\\text{P}_2\\text{O}_5',
+    sgkFormula: 'Thí nghiệm minh họa theo SGK Hóa 8 Bài 24 (chương trình cũ): phosphor đỏ cháy trong oxi tinh khiết với ngọn lửa sáng chói, khói trắng dày đặc',
+    steps: [
+      {
+        stepNumber: 1,
+        title: 'Gợi ý 1: Chuẩn bị an toàn (tự do làm)',
+        instruction: 'Bật kính bảo hộ + găng tay và tủ hút trước khi làm. Thí nghiệm này chỉ giáo viên được làm demo trong tủ hút với đầy đủ bảo hộ — học sinh tuyệt đối không tự làm ở nhà.',
+        activeDeviceIds: ['red-phosphorus-bottle'],
+        activeSynapseIds: [],
+        focusNote: 'Khói P₂O₅ rất độc và ăn mòn — CHỈ mở bình O₂ khi tủ hút đã bật. Ánh sáng khi P cháy trong O₂ rất chói, hại mắt — phải đeo kính bảo hộ.'
+      },
+      {
+        stepNumber: 2,
+        title: 'Gợi ý 2: Chọn lượng P (ô nhập tự do)',
+        instruction: 'Nhập số gam P muốn lấy rồi nhấn OK (mặc định 0,2 g — lượng chuẩn; nút chọn nhanh 0,1 / 0,25 g). Từ 0,5 g trở lên thì bị chặn đỏ.',
+        activeDeviceIds: ['red-phosphorus-bottle'],
+        activeSynapseIds: [],
+        focusNote: 'Điểm vừa đủ cho bình O₂ 250 mL là 0,25 g P — lấy 0,2 g thì O₂ còn dư 50 mL; lấy 0,5 g thì P dư 0,25 g.'
+      },
+      {
+        stepNumber: 3,
+        title: 'Gợi ý 3: Lấy P lên muỗng đốt',
+        instruction: 'Mở nắp lọ phosphor đỏ, dùng thìa inox lấy một nhúm bột đỏ nâu đặt lên muỗng đốt, đậy kín nắp ngay sau khi lấy. Không cầm trực tiếp phosphor bằng tay.',
+        activeDeviceIds: ['red-phosphorus-bottle', 'combustion-spoon'],
+        activeSynapseIds: ['SYN-PRP-SPN'],
+        focusNote: 'Lọ để mở nắp quá 30 s thì báo vàng; để ẩm lâu (quá 120 s) thì P vón cục, cháy yếu hơn.'
+      },
+      {
+        stepNumber: 4,
+        title: 'Gợi ý 4: Đốt P trên đèn cồn',
+        instruction: 'Châm đèn cồn rồi hơ muỗng trên lửa cho P cháy vàng cam trong không khí. P chưa đốt mà đưa vào bình O₂ thì không có phản ứng — phải đốt trước.',
+        activeDeviceIds: ['combustion-spoon', 'alcohol-lamp'],
+        activeSynapseIds: ['SYN-SPN-ALC'],
+        focusNote: 'Trong không khí P cháy vàng cam, yếu hơn trong O₂ — tự quan sát so sánh khi đưa vào bình.'
+      },
+      {
+        stepNumber: 5,
+        title: 'Gợi ý 5: Đưa muỗng vào bình O₂',
+        instruction: 'Bật tủ hút, tháo kẹp Keck rồi mở nút bình O₂, đưa nhanh muỗng đang cháy vào bình và đậy nút có khe thoát khói (không đậy kín hoàn toàn khi đang cháy).',
+        activeDeviceIds: ['combustion-spoon', 'o2-flask', 'fume-hood'],
+        activeSynapseIds: ['SYN-PRP-O2F', 'SYN-SPN-O2F-P'],
+        focusNote: 'Mở bình khi tủ hút chưa bật thì bị chặn đỏ. Đậy kín hoàn toàn khi đang cháy thì áp suất tăng, bình có thể nổ.'
+      },
+      {
+        stepNumber: 6,
+        title: 'Gợi ý 6: Quan sát chớp sáng + khói trắng',
+        instruction: 'Quan sát trong bình: chớp sáng trắng-vàng chói lòa, khói trắng dày đặc (P₂O₅), cuối còn đốm tàn lửa cam rồi tắt, bột trắng bám thành bình. Đợi khói tan hẳn (bật tủ hút thì tan nhanh hơn) rồi mới mở bình.',
+        activeDeviceIds: ['o2-flask'],
+        activeSynapseIds: [],
+        focusNote: 'Mở bình khi khói chưa tan thì bị chặn đỏ vì khói P₂O₅ độc. Bật kính bảo hộ vì ánh sáng rất chói.'
+      },
+      {
+        stepNumber: 7,
+        title: 'Gợi ý 7: Phun nước hòa tan P₂O₅',
+        instruction: 'Đợi bình nguội hẳn rồi mở nút, dùng bình tia phun nước vào bình: bột trắng P₂O₅ tan thành dung dịch acid H₃PO₄ (pH ≈ 1–2). Phun nước khi bình còn nóng thì chưa phun được.',
+        activeDeviceIds: ['o2-flask', 'wash-bottle'],
+        activeSynapseIds: ['SYN-WSB-O2F'],
+        focusNote: '0,458 g P₂O₅ trong 10 mL nước cho H₃PO₄ ≈ 0,65 M, pH ≈ 1,1. Phun thêm nước thì dung dịch loãng dần, pH tăng dần.'
+      },
+      {
+        stepNumber: 8,
+        title: 'Gợi ý 8: Thử quỳ + dọn dẹp',
+        instruction: 'Nhúng mẩu quỳ tím xanh vào dung dịch trong bình: quỳ xanh chuyển đỏ (acid H₃PO₄). Dọn dẹp sau khi bình nguội hẳn: đậy kín lọ P và bình O₂, cất muỗng đốt.',
+        activeDeviceIds: ['o2-flask', 'litmus-paper-booklet-blue'],
+        activeSynapseIds: ['SYN-O2F-LTM'],
+        focusNote: 'Dung dịch H₃PO₄ trong bình có thể lấy ra dùng lại làm chất phản ứng (tái sử dụng sản phẩm). Dọn dẹp khi bình còn nóng thì bị chặn đỏ.'
       }
     ]
   }

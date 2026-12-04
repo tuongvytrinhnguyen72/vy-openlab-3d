@@ -307,6 +307,8 @@ function liquidLabelVi(liquid: TubeLiquidId): string {
       return 'Dung dịch HNO₃ (từ AgNO₃ + HCl)';
     case 'fecl3':
       return 'Dung dịch FeCl₃';
+    case 'h3po4':
+      return 'Dung dịch H₃PO₄ (từ P₂O₅ + H₂O)';
     case 'hcl':
       return 'Dung dịch HCl 1 M';
     case 'h2so4':
@@ -384,7 +386,18 @@ export function measureSolutionPh(input: PhSolutionInput): PhMeasurement {
   let dominantDissolvedExplanation = '';
   const dissolved = input.dissolvedMmol;
   if (dissolved) {
-    for (const id of DISSOLVED_HYDROLYSIS_PRIORITY) {
+    // --- 3a. H₃PO₄ (từ P₂O₅ + H₂O, bài P + O₂ R18): acid yếu đa nấc —
+    // pH tính từ Ka1 theo nồng độ thực tế, KHÔNG tra bảng cố định.
+    // VD: 0,458 g P₂O₅ trong 10 mL → H₃PO₄ 0,65 M → pH ≈ 1,1.
+    const h3po4Mmol = dissolved['h3po4'] ?? 0;
+    if (h3po4Mmol > 0.02) {
+      const concM = h3po4Mmol / totalMl; // mmol/mL = mol/L
+      const ka1 = 7.5e-3;
+      const hConc = (-ka1 + Math.sqrt(ka1 * ka1 + 4 * ka1 * concM)) / 2;
+      dominantDissolvedPh = -Math.log10(Math.max(1e-14, hConc));
+      dominantDissolvedExplanation = `Acid photphoric H₃PO₄ phân li nấc 1 (Ka1 = 7,5×10⁻³) — dung dịch có pH ≈ ${dominantDissolvedPh.toFixed(1).replace('.', ',')} (ước tính PTN).`;
+    }
+    if (dominantDissolvedPh === null) for (const id of DISSOLVED_HYDROLYSIS_PRIORITY) {
       const mmol = dissolved[id] ?? 0;
       if (mmol > 0.02 && DISSOLVED_HYDROLYSIS_PH[id] !== undefined) {
         dominantDissolvedPh = DISSOLVED_HYDROLYSIS_PH[id];

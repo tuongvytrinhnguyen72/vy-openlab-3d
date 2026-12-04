@@ -128,6 +128,11 @@ import {
   alO2StateFromInstance,
 } from './three-runtime/alO2/alO2Engine';
 import {
+  pO2InstancePatchFromState,
+  pO2Reduce,
+  pO2StateFromInstance,
+} from './three-runtime/pO2/pO2Engine';
+import {
   ASSUMED_DEFAULTS as MOMENLUC_ASSUMED_DEFAULTS,
   DEFAULT_VISUAL_LAYERS as MOMENLUC_DEFAULT_VISUAL_LAYERS,
   createInitialMomentWeights,
@@ -3630,6 +3635,81 @@ export default function App() {
         };
       });
       if (notifyMsg) notify(notifyMsg, 'success');
+    }, 125);
+    return () => window.clearInterval(timer);
+  }, [scene.instances, notify]);
+
+  // pO2Reduce (action 'tick'). Đốt phosphor đỏ trong oxi: P cháy trên
+  // muỗng trong không khí (0,05 g/s) rồi cháy bùng trong bình O₂ (~2,5 s);
+  // khói trắng tan dần (tủ hút BẬT ~6 s, TẮT ~20 s); đếm thời gian nguội
+  // (4 s) mới được mở bình hay dọn dẹp; lọ P mở nắp thì tích lũy thời
+  // gian để báo vàng (> 30 s) và vón cục (> 120 s). Trạng thái sống trên
+  // instanceState của bình O₂ (trường pO2*); tủ hút đọc từ trường
+  // pO2HoodOn đã đồng bộ lúc dispatch (tick trong App.tsx không có
+  // effectiveNaClHoodOn như viewport).
+  useEffect(() => {
+    const hasActivePO2 = scene.instances.some(
+      (inst) =>
+        inst.visible &&
+        (inst.instanceState.pO2Burning ||
+          inst.instanceState.pO2SpoonIgnited ||
+          inst.instanceState.pO2JarOpen ||
+          (inst.instanceState.pO2SmokeLevel ?? 0) > 0.005 ||
+          (inst.instanceState.pO2HotSec ?? 0) > 0),
+    );
+    if (!hasActivePO2) return;
+    const timer = window.setInterval(() => {
+      let notifyMsg: string | null = null;
+      let notifyKind: 'success' | 'warning' | 'info' = 'success';
+      setScene((prev) => {
+        let changed = false;
+        const nextInstances = prev.instances.map((inst) => {
+          const st = inst.instanceState;
+          if (!inst.visible) return inst;
+          if (
+            st.pO2Burning ||
+            st.pO2SpoonIgnited ||
+            st.pO2JarOpen ||
+            (st.pO2SmokeLevel ?? 0) > 0.005 ||
+            (st.pO2HotSec ?? 0) > 0
+          ) {
+            const beforeBurning = Boolean(st.pO2Burning);
+            const beforeAirBurnDone = Boolean(st.pO2AirBurnDone);
+            const beforeHot = (st.pO2HotSec ?? 0) > 0;
+            const beforeSmoke = (st.pO2SmokeLevel ?? 0) > 0.15;
+            const state = pO2StateFromInstance(st, Boolean(st.pO2HoodOn));
+            const result = pO2Reduce(state, { type: 'tick', dtSec: 0.125 });
+            if (beforeBurning && !result.state.burning) {
+              notifyMsg = `✅ Phosphor cháy xong trong bình O₂: tạo ${result.state.p2o5MassG.toFixed(2)} g bột trắng P₂O₅, tỏa ${(
+                result.state.pBurnedG * 24.27
+              ).toFixed(1)} kJ. Đợi khói tan và bình nguội hẳn rồi mới mở nút.`;
+            } else if (!beforeAirBurnDone && result.state.airBurnDone) {
+              notifyMsg =
+                '⚠️ P trên muỗng đã cháy hết trong không khí mà chưa đưa vào bình O₂ — lấy thêm P rồi đốt lại nếu muốn so sánh độ cháy trong O₂ tinh khiết.';
+              notifyKind = 'warning';
+            } else if (beforeHot && result.state.hotSec <= 0) {
+              notifyMsg = '❄️ Bình O₂ đã nguội hẳn — có thể mở nút bình và phun nước hòa tan P₂O₅.';
+            } else if (beforeSmoke && result.state.smokeLevel <= 0.15) {
+              notifyMsg = '🌬️ Khói trắng P₂O₅ trong bình đã tan — có thể mở nút bình (nhớ tủ hút đang bật).';
+              notifyKind = 'info';
+            }
+            changed = true;
+            const patch = pO2InstancePatchFromState(result.state);
+            return {
+              ...inst,
+              instanceState: { ...st, ...patch },
+            };
+          }
+          return inst;
+        });
+        if (!changed) return prev;
+        return {
+          ...prev,
+          sceneRevision: prev.sceneRevision + 1,
+          instances: nextInstances,
+        };
+      });
+      if (notifyMsg) notify(notifyMsg, notifyKind);
     }, 125);
     return () => window.clearInterval(timer);
   }, [scene.instances, notify]);

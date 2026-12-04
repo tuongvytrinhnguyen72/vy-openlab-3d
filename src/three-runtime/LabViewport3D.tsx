@@ -321,6 +321,26 @@ import {
 import { AlO2Controls } from '../components/viewport/AlO2Controls';
 import { AlO2DangerBanner } from '../components/viewport/AlO2DangerBanner';
 import {
+  stepPO2FlaskAnimation,
+  updatePO2BottleVisuals,
+  updateSpoonPhosphorusVisuals,
+} from './PO2-3D';
+import {
+  activePO2AmberWarning,
+  activePO2RedDanger,
+  isPO2ReactionRunning,
+  pO2InstancePatchFromState,
+  pO2Reduce,
+  pO2StateFromInstance,
+  type PO2Action,
+} from './pO2/pO2Engine';
+import {
+  setPO2Alerts,
+  subscribePO2Danger,
+} from './pO2/pO2DangerStore';
+import { PO2Controls } from '../components/viewport/PO2Controls';
+import { PO2DangerBanner } from '../components/viewport/PO2DangerBanner';
+import {
   computeOpticalLampKnobDragOffset,
   dragOpticalLampKnobAtWorldPoint,
   getOpticalBeamLampRuntime,
@@ -6562,6 +6582,209 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     setAlO2Alerts(activeAlO2RedDanger(state), activeAlO2AmberWarning(state));
   };
 
+  // ===========================================================================
+  // THÍ NGHIỆM ĐỐT PHOSPHOR ĐỎ TRONG KHÍ OXI (4P + 5O₂ → 2P₂O₅, R18)
+  // ===========================================================================
+  // MÔ HÌNH TỰ DO (Tran chốt 22:51 +07): panel KHÔNG hiện danh sách bước,
+  // KHÔNG khóa bước — học sinh tự do làm, engine tính kết quả từ trạng
+  // thái. Hệ cảnh báo 2 mức + TẤT CẢ các mức chặn đỏ GIỮ NGUYÊN.
+  // Trạng thái thí nghiệm sống trên instanceState của BÌNH O₂ (trường
+  // pO2*), dùng chung bình với bài Al. Dùng chung đèn cồn + muỗng đốt +
+  // tủ hút + bình tia + quỳ tím với các thí nghiệm khác. Kẹp Keck đỏ là
+  // node trên bình O₂ (dùng chung hàm alO2KeckClampOn/toggleAlO2KeckClamp).
+
+  /** Bình O₂ đang làm thí nghiệm P + O₂ (instance đầu tiên trên bàn). */
+  const findPO2Flask = () => findAlO2O2Flask();
+
+  /** Lọ phosphor đỏ trên bàn (nếu có). */
+  const findPO2Bottle = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'red-phosphorus-bottle',
+    ) ?? null;
+
+  /** Phản ứng P + O₂ có đang cháy không (trên muỗng hoặc trong bình). */
+  const isPO2Burning = () => {
+    const flask = findPO2Flask();
+    if (!flask) return false;
+    const state = pO2StateFromInstance(
+      flask.instanceState,
+      effectiveNaClHoodOn(),
+    );
+    return isPO2ReactionRunning(state);
+  };
+
+  /** Tính lại cảnh báo 2 mức của P + O₂ từ trạng thái bình và ghi vào
+   *  store riêng (store tự chống trùng theo id nên gọi mỗi frame cũng
+   *  an toàn). */
+  const refreshPO2DangerStore = () => {
+    const flask = findPO2Flask();
+    if (!flask) {
+      setPO2Alerts(null, null);
+      return;
+    }
+    const state = pO2StateFromInstance(
+      flask.instanceState,
+      effectiveNaClHoodOn(),
+    );
+    setPO2Alerts(activePO2RedDanger(state), activePO2AmberWarning(state));
+  };
+
+  /**
+   * Điều phối trung tâm thí nghiệm P + O₂: dựng PO2State từ
+   * instanceState của bình O₂ (+ tủ hút hiệu dụng), chạy máy trạng thái
+   * pO2Reduce, ghi patch trở lại instanceState, đồng bộ nắp lọ P đỏ,
+   * cập nhật banner cảnh báo 2 mức + thông báo + âm thanh.
+   * Chặn thao tác khi phản ứng Natri + Clo / Sắt + Clo / Đốt bột nhôm
+   * đang cháy (dùng chung đèn cồn + muỗng đốt + tủ hút).
+   */
+  const dispatchPO2Action = (action: PO2Action) => {
+    const flask = findPO2Flask();
+    if (!flask) {
+      onNotifyRef.current(
+        '⚗️ Chưa có bình O₂ trên bàn — đặt bình O₂ (OL3D-EQP-O2F-0001) lên bàn trước để bắt đầu thí nghiệm Đốt phosphor đỏ trong oxi.',
+        'warning',
+      );
+      return;
+    }
+    if (
+      action.type !== 'reset' &&
+      (isNaClReactionRunning() || isFeClReactionRunning() || isAlO2ReactionRunning())
+    ) {
+      onNotifyRef.current(
+        '⚠️ Phản ứng Natri + Clo / Sắt + Clo / Đốt bột nhôm đang chạy — đợi phản ứng xong rồi mới làm thí nghiệm Đốt phosphor đỏ trong oxi (dùng chung đèn cồn + muỗng đốt).',
+        'warning',
+      );
+      return;
+    }
+    const state = pO2StateFromInstance(
+      flask.instanceState,
+      effectiveNaClHoodOn(),
+    );
+    const result = pO2Reduce(state, action);
+    const patch = pO2InstancePatchFromState(result.state);
+    onUpdateInstanceStateRef.current?.(flask.instanceId, patch);
+    // Đồng bộ nắp lọ P đỏ (hoạt hình nắp trượt đọc flag trên lọ).
+    const bottle = findPO2Bottle();
+    if (
+      bottle &&
+      (action.type === 'open-jar' ||
+        action.type === 'close-jar' ||
+        action.type === 'reset' ||
+        action.type === 'cleanup')
+    ) {
+      onUpdateInstanceStateRef.current?.(bottle.instanceId, {
+        pO2JarOpen: result.state.jarOpen,
+      });
+    }
+    // Cảnh báo 2 mức (banner đỏ / bảng vàng) + âm thanh + thông báo.
+    const danger = activePO2RedDanger(result.state);
+    const warning = activePO2AmberWarning(result.state);
+    setPO2Alerts(danger, warning);
+    if (result.danger) {
+      labSoundEngine.play('danger-alarm', 1);
+    } else if (result.warning) {
+      labSoundEngine.play('warning-beep', 0.9);
+    } else if (result.sound) {
+      labSoundEngine.play(result.sound, 0.9);
+    } else if (danger) {
+      labSoundEngine.play('danger-alarm', 1);
+    } else if (warning) {
+      labSoundEngine.play('warning-beep', 0.9);
+    }
+    if (result.notify) {
+      onNotifyRef.current(result.notify, result.notifyKind ?? 'info');
+    }
+    requestRenderRef.current();
+  };
+
+  /** Có muỗng đốt + bình tia trên bàn để làm thí nghiệm P + O₂ không. */
+  const pO2ToolsReady = () => {
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    return {
+      spoon: archs.has('combustion-spoon'),
+      washBottle: archs.has('wash-bottle'),
+    };
+  };
+
+  /** Đặt các dụng cụ còn thiếu (lọ P + bình O₂ + muỗng đốt + đèn cồn +
+   *  bình tia) cạnh bình O₂. */
+  const ensurePO2Tools = () => {
+    const flask = findPO2Flask();
+    const anchor =
+      flask ??
+      findPO2Bottle() ??
+      instancesRef.current.find((i) => i.visible) ??
+      null;
+    const nearId = anchor?.instanceId;
+    if (!nearId) {
+      onNotifyRef.current(
+        '⚗️ Bàn thí nghiệm đang trống — mở tủ thiết bị và đặt bình O₂ (OL3D-EQP-O2F-0001) lên bàn để bắt đầu thí nghiệm Đốt phosphor đỏ trong oxi.',
+        'warning',
+      );
+      return;
+    }
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    const missing: { assetId: string; label: string }[] = [];
+    if (!archs.has('red-phosphorus-bottle')) {
+      missing.push({ assetId: 'OL3D-EQP-PRP-0001', label: 'lọ phosphor đỏ' });
+    }
+    if (!archs.has('o2-flask')) {
+      missing.push({ assetId: 'OL3D-EQP-O2F-0001', label: 'bình O₂ 250 mL' });
+    }
+    if (!archs.has('combustion-spoon')) {
+      missing.push({ assetId: 'OL3D-EQP-SPOON-0001', label: 'muỗng đốt' });
+    }
+    if (!archs.has('alcohol-burner')) {
+      missing.push({ assetId: 'OL3D-EQP-ALC-0001', label: 'đèn cồn' });
+    }
+    if (!archs.has('wash-bottle')) {
+      missing.push({ assetId: 'OL3D-EQP-WSB-0001', label: 'bình tia' });
+    }
+    if (missing.length === 0) {
+      onNotifyRef.current(
+        '✅ Đã đủ dụng cụ cho thí nghiệm Đốt phosphor đỏ trong oxi trên bàn.',
+        'success',
+      );
+      return;
+    }
+    for (const m of missing) {
+      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId);
+    }
+    onNotifyRef.current(
+      `🧰 Đã đặt thêm ${missing.map((m) => m.label).join(', ')} lên bàn — giờ bật kính + găng rồi tự do làm thí nghiệm (không có danh sách bước).`,
+      'info',
+    );
+  };
+
+  // Đăng ký theo dõi kho cảnh báo P + O₂ để panel PO2Controls cập nhật
+  // khi cảnh báo đổi mức (store chỉ emit khi id cảnh báo đổi nên không
+  // gây render liên tục).
+  const [, setPO2StoreVersion] = useState(0);
+  useEffect(
+    () =>
+      subscribePO2Danger(() => {
+        setPO2StoreVersion((v) => v + 1);
+      }),
+    [],
+  );
+
   /**
    * Điều phối trung tâm thí nghiệm Đốt bột nhôm: dựng AlO2State từ
    * instanceState của đĩa kết tinh (+ tủ hút hiệu dụng), chạy máy trạng
@@ -6581,10 +6804,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     }
     if (
       action.type !== 'reset' &&
-      (isNaClReactionRunning() || isFeClReactionRunning())
+      (isNaClReactionRunning() || isFeClReactionRunning() || isPO2Burning())
     ) {
       onNotifyRef.current(
-        '⚠️ Phản ứng Natri + Clo / Sắt + Clo đang chạy — đợi phản ứng xong rồi mới làm thí nghiệm Đốt bột nhôm (dùng chung đèn cồn + kẹp gắp).',
+        '⚠️ Phản ứng Natri + Clo / Sắt + Clo / Đốt phosphor đỏ đang chạy — đợi phản ứng xong rồi mới làm thí nghiệm Đốt bột nhôm (dùng chung đèn cồn + kẹp gắp).',
         'warning',
       );
       return;
@@ -12171,6 +12394,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   obj,
                   Boolean(inst.instanceState.alO2JarOpen),
                 );
+              } else if (arch === 'red-phosphorus-bottle') {
+                // Lọ phosphor đỏ: nắp đỏ trượt sang bên khi mở, thấy bột đỏ nâu.
+                updatePO2BottleVisuals(
+                  obj,
+                  Boolean(inst.instanceState.pO2JarOpen),
+                );
               } else if (arch === 'white-paper') {
                 // Tờ giấy trắng: đống bột nhôm xám theo lượng trên giấy
                 // (trạng thái sống trên đĩa kết tinh).
@@ -12197,6 +12426,38 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 );
                 animateAlO2Flask(obj, nowChemSec, st);
                 if (st.flaskBurning) needsMoreFrames = true;
+                // Thí nghiệm P + O₂ (dùng chung bình): chớp sáng trắng-
+                // vàng + khói P₂O₅ + bột trắng P₂O₅ + dung dịch H₃PO₄
+                // theo trạng thái sống trên chính bình này.
+                const pSt = pO2StateFromInstance(
+                  inst.instanceState,
+                  effectiveNaClHoodOn(),
+                );
+                if (
+                  stepPO2FlaskAnimation(
+                    obj,
+                    pSt,
+                    dish ? st : null,
+                    inst.instanceState.keckClampOn ?? true,
+                    dt,
+                    nowChemSec,
+                  )
+                ) {
+                  needsMoreFrames = true;
+                }
+              } else if (arch === 'combustion-spoon') {
+                // Muỗng đốt: bột P đỏ nâu trên muỗng (sáng cam rực khi
+                // đang cháy trong không khí) — trạng thái P sống trên
+                // bình O₂.
+                const flask = findPO2Flask();
+                if (flask) {
+                  const pSt = pO2StateFromInstance(
+                    flask.instanceState,
+                    effectiveNaClHoodOn(),
+                  );
+                  updateSpoonPhosphorusVisuals(obj, pSt, nowChemSec);
+                  if (pSt.spoonIgnited) needsMoreFrames = true;
+                }
               } else if (arch === 'fume-hood') {
                 if (
                   stepFumeHoodAnimation(
@@ -12213,6 +12474,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             refreshFeClDangerStore();
             refreshNaH2ODangerStore();
             refreshAlO2DangerStore();
+            refreshPO2DangerStore();
           }
 
           // Smooth 60FPS kinematics for Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
@@ -15695,6 +15957,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         | 'na-sodium-cap'
         | 'na-flask-stopper'
         | 'al-jar-cap'
+        | 'p-jar-cap'
         | 'o2-flask-stopper'
         | 'keck-clamp'
         | 'fume-hood-toggle'
@@ -16867,6 +17130,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           | 'na-sodium-cap'
           | 'na-flask-stopper'
           | 'al-jar-cap'
+          | 'p-jar-cap'
           | 'o2-flask-stopper'
           | 'keck-clamp'
           | 'fume-hood-toggle'
@@ -17016,6 +17280,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // được như thật — Q6 bài P + O₂).
           if (curr.userData?.isAlO2JarCap) {
             detectedSubAction = 'al-jar-cap';
+          }
+          // Đốt phosphor đỏ: bấm nắp lọ P đỏ để mở/đậy nắp.
+          if (curr.userData?.isPO2JarCap) {
+            detectedSubAction = 'p-jar-cap';
           }
           if (curr.userData?.isO2FlaskStopper) {
             detectedSubAction = 'o2-flask-stopper';
@@ -22456,13 +22724,63 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             );
             requestRender();
           }
+        } else if (tappedInst && tappedGrab.hitSubAction === 'p-jar-cap') {
+          // Đốt phosphor đỏ: bấm nắp lọ P đỏ để mở/đậy nắp — chạy qua
+          // máy trạng thái để cảnh báo "lọ P mở nắp quá 30 s" bắt đầu
+          // tính từ lúc mở nắp; nếu chưa đặt bình O₂ thì chỉ mở/đậy
+          // nắp như lọ hóa chất thường (không có thí nghiệm nào đang chạy).
+          const flask = findPO2Flask();
+          if (flask) {
+            dispatchPO2Action({
+              type: tappedInst.instanceState.pO2JarOpen
+                ? 'close-jar'
+                : 'open-jar',
+              jarOnBench: true,
+            });
+          } else {
+            const nextOpen = !Boolean(tappedInst.instanceState.pO2JarOpen);
+            onUpdateInstanceStateRef.current?.(tappedInst.instanceId, {
+              pO2JarOpen: nextOpen,
+            });
+            labSoundEngine.play('ui-toggle', 0.85);
+            onNotifyRef.current(
+              nextOpen
+                ? '🔓 Đã mở nắp lọ phosphor đỏ — lấy xong thì đậy kín ngay, để nơi khô mát, tránh xa nguồn lửa.'
+                : '🔒 Đã đậy kín nắp lọ phosphor đỏ.',
+              'info',
+            );
+            requestRender();
+          }
         } else if (tappedInst && tappedGrab.hitSubAction === 'o2-flask-stopper') {
           // Đốt bột nhôm / phosphor đỏ trong O₂: bấm nút bình O₂ để
           // mở/đậy bình — chạy qua máy trạng thái nên mở khi kẹp Keck
           // còn kẹp sẽ bị chặn (phải tháo kẹp trước), mở khi đang cháy
-          // trong bình sẽ báo đỏ.
+          // trong bình sẽ báo đỏ. Bình dùng chung 2 bài: có trạng thái
+          // P đang chạy (hoặc chỉ có lọ P trên bàn, không có đĩa Al)
+          // thì đi qua máy P; còn lại đi qua máy Al.
+          const flask = tappedInst;
+          const pState = pO2StateFromInstance(
+            flask.instanceState,
+            effectiveNaClHoodOn(),
+          );
+          const pActive =
+            pState.powderOnSpoonG > 0.001 ||
+            pState.spoonIgnited ||
+            pState.burning ||
+            pState.flaskOpen ||
+            pState.spoonInFlask ||
+            pState.p2o5MassG > 0.001 ||
+            pState.smokeLevel > 0.02 ||
+            pState.dissolvedMl > 0 ||
+            pState.finished;
           const dish = findAlO2Dish();
-          if (dish) {
+          if (pActive || (!dish && findPO2Bottle())) {
+            dispatchPO2Action({
+              type: pState.flaskOpen ? 'close-o2-flask' : 'open-o2-flask',
+              flaskOnBench: true,
+              keckClampOn: alO2KeckClampOn(),
+            });
+          } else if (dish) {
             const st = alO2StateFromInstance(
               dish.instanceState,
               effectiveNaClHoodOn(),
@@ -22474,7 +22792,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             });
           } else {
             onNotifyRef.current(
-              '⚗️ Đặt đĩa kết tinh thủy tinh lên bàn trước để mở thí nghiệm Đốt bột nhôm trong O₂.',
+              '⚗️ Đặt đĩa kết tinh thủy tinh lên bàn trước để mở thí nghiệm Đốt bột nhôm trong O₂, hoặc đặt lọ phosphor đỏ lên bàn để mở thí nghiệm Đốt phosphor đỏ trong oxi.',
               'warning',
             );
           }
@@ -25583,6 +25901,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           + Nước để các banner không che nhau.
         */}
         <AlO2DangerBanner />
+
+        {/*
+          Bảng cảnh báo 2 mức của thí nghiệm Đốt phosphor đỏ trong khí oxi
+          (4P + 5O₂ → 2P₂O₅): mount không điều kiện ở tầng viewport.
+          Đặt lệch khỏi các banner khác (pt-[46vh]) để không che nhau.
+        */}
+        <PO2DangerBanner />
 
         {/*
           Thẻ gợi ý chế độ tự do (§2b.4): thả natri vào nước khi chưa mở
@@ -31840,6 +32165,67 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           }
                           onReset={() =>
                             dispatchAlO2Action({ type: 'reset' })
+                          }
+                        />
+                      );
+                    })()}
+
+                  {/* Thí nghiệm Đốt phosphor đỏ trong khí oxi
+                      (4P + 5O₂ → 2P₂O₅): panel TỰ DO — KHÔNG hiện danh
+                      sách bước, KHÔNG khóa bước (Tran chốt 22:51 +07).
+                      Trạng thái sống trên bình O₂ (dùng chung với bài
+                      Al — khi chọn bình O₂ thì hiện cả 2 panel, mỗi bài
+                      một panel). */}
+                  {(
+                    ['o2-flask', 'red-phosphorus-bottle'] as const
+                  ).includes(
+                    activeAsset.geometry.proceduralArchetype as
+                      | 'o2-flask'
+                      | 'red-phosphorus-bottle',
+                  ) &&
+                    (() => {
+                      const arch = activeAsset.geometry.proceduralArchetype;
+                      const kind =
+                        arch === 'red-phosphorus-bottle'
+                          ? ('p-bottle' as const)
+                          : ('flask' as const);
+                      const o2FlaskInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'o2-flask',
+                        ) ?? null;
+                      const pBottleInstance =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'red-phosphorus-bottle',
+                        ) ?? null;
+                      const tools = pO2ToolsReady();
+                      return (
+                        <PO2Controls
+                          instance={activeInstance}
+                          kind={kind}
+                          toolTitle={activeAsset.name.vi}
+                          flaskInstance={o2FlaskInstance}
+                          bottleInstance={pBottleInstance}
+                          hoodOn={effectiveNaClHoodOn()}
+                          litLampOnBench={hasLitAlcoholLamp()}
+                          spoonReady={tools.spoon}
+                          washBottleReady={tools.washBottle}
+                          keckClampOn={alO2KeckClampOn()}
+                          onAction={dispatchPO2Action}
+                          onToggleHood={toggleNaClDefaultHood}
+                          onToggleKeckClamp={toggleAlO2KeckClamp}
+                          onEnsureTools={ensurePO2Tools}
+                          onSpawnEquipment={(assetId) =>
+                            onNaClSpawnEquipmentRef.current?.(
+                              assetId,
+                              activeInstance.instanceId,
+                            )
+                          }
+                          onReset={() =>
+                            dispatchPO2Action({ type: 'reset' })
                           }
                         />
                       );

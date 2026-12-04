@@ -72,6 +72,7 @@ export type TubeLiquidId =
   | 'cu-no3-2'
   | 'hno3'
   | 'fecl3'
+  | 'h3po4'
   | undefined;
 
 export interface TubeReactionSpec {

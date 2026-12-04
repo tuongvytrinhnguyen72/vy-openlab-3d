@@ -119,6 +119,8 @@ const NEW_NODE_IDS: string[] = [
   'crystallizing-dish',
   'white-paper',
   'o2-flask',
+  // Đốt phosphor đỏ (1)
+  'red-phosphorus-bottle',
 ];
 
 // Node được miễn trừ khỏi yêu cầu "phải có ít nhất 1 cạnh" — kèm lý do.
@@ -133,6 +135,7 @@ const NEW_CLUSTERS: { id: string; steps: number }[] = [
   { id: 'EXP-FE-CL2', steps: 9 },
   { id: 'EXP-NA-H2O', steps: 8 },
   { id: 'EXP-AL-O2', steps: 7 },
+  { id: 'EXP-P-O2', steps: 8 },
 ];
 
 const VALID_SYNAPSE_KINDS: SynapseKind[] = [
@@ -183,13 +186,13 @@ function connectedComponent(start: string): Set<string> {
 function testAudit(): void {
   console.log('A. Kiểm toán phủ catalog');
   check(
-    `A1. Tổng số node = 129 (62 cũ + 67 mới)`,
-    NEURAL_DEVICE_NODES.length === 129,
+    `A1. Tổng số node = 130 (62 cũ + 68 mới)`,
+    NEURAL_DEVICE_NODES.length === 130,
     `got ${NEURAL_DEVICE_NODES.length}`,
   );
   check(
     `A2. Catalog có ${MOCK_EQUIPMENT_ASSETS.length} mục`,
-    MOCK_EQUIPMENT_ASSETS.length === 129,
+    MOCK_EQUIPMENT_ASSETS.length === 130,
     `got ${MOCK_EQUIPMENT_ASSETS.length}`,
   );
   const nodeByAsset = new Map(NEURAL_DEVICE_NODES.map((n) => [n.assetId, n]));
@@ -245,8 +248,8 @@ function testAudit(): void {
   );
   const missingNew = NEW_NODE_IDS.filter((id) => !nodeIds.has(id));
   check(
-    `A9. Đủ 67 node mới trong danh sách bổ sung`,
-    missingNew.length === 0 && NEW_NODE_IDS.length === 67,
+    `A9. Đủ 68 node mới trong danh sách bổ sung`,
+    missingNew.length === 0 && NEW_NODE_IDS.length === 68,
     missingNew.join(', '),
   );
 }
@@ -254,8 +257,8 @@ function testAudit(): void {
 function testEdges(): void {
   console.log('B. Cạnh synapse');
   check(
-    `B1. Tổng số cạnh = 171 (72 cũ + 99 mới)`,
-    NEURAL_SYNAPSE_EDGES.length === 171,
+    `B1. Tổng số cạnh = 176 (72 cũ + 104 mới)`,
+    NEURAL_SYNAPSE_EDGES.length === 176,
     `got ${NEURAL_SYNAPSE_EDGES.length}`,
   );
   const badSource = NEURAL_SYNAPSE_EDGES.filter((e) => !nodeIds.has(e.source));
@@ -344,8 +347,8 @@ function testConnectivity(): void {
 function testClusters(): void {
   console.log('D. Cụm bài');
   check(
-    `D1. Tổng số cụm = 12 (8 cũ + 4 mới)`,
-    EXPERIMENT_MACRO_CLUSTERS.length === 12,
+    `D1. Tổng số cụm = 13 (8 cũ + 5 mới)`,
+    EXPERIMENT_MACRO_CLUSTERS.length === 13,
     `got ${EXPERIMENT_MACRO_CLUSTERS.length}`,
   );
   const clusterIds = EXPERIMENT_MACRO_CLUSTERS.map((c) => c.id);
@@ -429,6 +432,7 @@ function testClusters(): void {
     'EXP-FE-CL2': 'Sắt cháy trong khí clo tạo sắt(III) clorua — KHTN 9, Bài 18 (Hình 18.4)',
     'EXP-NA-H2O': 'Natri tác dụng với nước — KHTN 9, Bài 18 (thí nghiệm 4)',
     'EXP-AL-O2': 'Đốt bột nhôm trong không khí — KHTN 9, Bài 18',
+    'EXP-P-O2': 'Đốt phosphor đỏ trong khí oxi — Bài 21 (KHTN 9)',
   };
   const badTitle = Object.entries(EXPECTED_SGK_TITLES)
     .map(([id, title]) => {
@@ -437,7 +441,7 @@ function testClusters(): void {
     })
     .filter((x): x is string => x !== null);
   check(
-    'D10. Mọi cụm mang đúng nhãn bài SGK đã duyệt (12/12)',
+    'D10. Mọi cụm mang đúng nhãn bài SGK đã duyệt (13/13)',
     badTitle.length === 0,
     badTitle.join('; '),
   );

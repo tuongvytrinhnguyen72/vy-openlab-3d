@@ -11473,6 +11473,88 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
+    "assetId": "OL3D-EQP-PRP-0001",
+    "slug": "lo-bot-phosphor-do-johnson",
+    "name": {
+      "vi": "Lọ bột phosphor đỏ · P (Johnson Fine Chemicals, 25 g)",
+      "en": "Red Phosphorus Powder Bottle · P (Johnson Fine Chemicals, 25 g)"
+    },
+    "kind": "equipment",
+    "subject": "chemistry",
+    "category": "chemical-apparatus",
+    "categoryIds": ["chemical-apparatus"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "materialCategory": "plastic",
+    "tags": ["phosphor-do", "red-phosphorus", "p", "phi-kim", "chat-ran", "hoa-chat", "dot-chay"],
+    "summary": "Lọ nhựa trắng nắp vặn đỏ chứa 25 g bột phosphor đỏ nâu (nhãn trắng viền xanh \"Laboratory Reagent — PHOSPHORUS RED for Synthesis — P — A.W. 30.97\", pictogram ngọn lửa, DANGER FLAMMABLE SOLID) — làm theo mẫu Johnson Fine Chemicals (Tran chốt 18:08 +07 03/12/2026). Nhấp nắp để mở, dùng thìa inox lấy một nhúm đặt lên muỗng đốt, hơ trên đèn cồn cho P cháy vàng cam rồi đưa nhanh vào bình O₂ tinh khiết. Dùng cho thí nghiệm 4P + 5O₂ → 2P₂O₅ (SGK Hóa 8 Bài 24; nhãn cụm Bài 21 — KHTN 9).",
+    "textbookRef": {
+      "bookTitle": "Hóa học 8 (chương trình cũ) — Bài 24: Tính chất của oxi",
+      "chapter": "Oxi — Không khí",
+      "lesson": "Bài 24: Tính chất của oxi — Đốt phosphor đỏ trong oxi tinh khiết (thí nghiệm minh họa theo SGK Hóa 8 Bài 24; nhãn cụm Bài 21 — KHTN 9)",
+      "standardFunction": "Cung cấp bột phosphor đỏ để đốt trong không khí (ngọn lửa vàng cam, yếu hơn) và trong bình O₂ tinh khiết (chớp sáng trắng-vàng chói lòa, khói trắng dày đặc P₂O₅). Lượng dùng: ô nhập số tự do, mặc định 0,2 g, nút chọn nhanh 0,1 / 0,25 g, chặn đỏ ≥ 0,5 g. Sau khi cháy, phun nước vào bình: P₂O₅ + 3H₂O → 2H₃PO₄, dung dịch pH ≈ 1–2, quỳ xanh → đỏ.",
+      "usageGuidelines": "Bật kính bảo hộ + găng tay và tủ hút trước khi mở bình O₂. Mở nắp lọ, dùng thìa inox lấy một nhúm P đặt lên muỗng đốt, đậy kín nắp ngay sau khi lấy. Hơ muỗng trên đèn cồn cho P cháy vàng cam, mở bình O₂ rồi đưa nhanh muỗng đang cháy vào bình, đậy nút có khe thoát khói (không đậy kín hoàn toàn khi đang cháy). Đợi cháy xong, khói tan, bình nguội hẳn mới mở bình và phun nước.",
+      "safetyNote": "Phosphor đỏ là chất rắn DỄ CHÁY (FLAMMABLE SOLID, GHS ngọn lửa, DANGER) — KHÔNG cầm trực tiếp bằng tay, chỉ dùng thìa inox; không để gần nguồn lửa khi lọ đang mở; để ẩm lâu thì vón cục, cháy yếu hơn. Khói P₂O₅ rất độc và ăn mòn — CHỈ mở bình khi tủ hút đã bật; đợi khói tan hẳn rồi mới mở. KHÔNG nhầm phosphor đỏ với phosphor trắng (rất độc, tự bốc cháy trong không khí — app chưa có phosphor trắng). Thí nghiệm thật CHỈ giáo viên được làm demo trong tủ hút."
+    },
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/red-phosphorus-bottle@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "red-phosphorus-bottle",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.07, "height": 0.13, "depth": 0.07 },
+      "dimensions": {
+        "height": { "value": 130, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 70, "unit": "mm", "status": "verified" },
+        "depth": { "value": 70, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 900,
+      "materialCount": 4,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Lọ nhựa trắng chứa 25 g bột phosphor đỏ" },
+        { "nodeName": "cap", "role": "handle", "description": "Nắp vặn đỏ (nhấp để mở/đậy)" },
+        { "nodeName": "label", "role": "body", "description": "Nhãn PHOSPHORUS RED for Synthesis + pictogram ngọn lửa" },
+        { "nodeName": "powder_surface", "role": "body", "description": "Bề mặt bột phosphor đỏ nâu trong lọ" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Phosphor đỏ (P ≥ 99%, đỏ nâu), M = 31, CAS 7723-14-0", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "zeroOffsetSupported": false,
+      "referenceStandard": "Johnson Fine Chemicals Red Phosphorus, 25 g"
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Hóa học & KHTN",
+      "authorRole": "Giáo viên KHTN",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-04",
+      "updatedAt": "2026-12-04",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
     "assetId": "OL3D-EQP-CRD-0001",
     "slug": "dia-ket-tinh-thuy-tinh-1000ml",
     "name": {

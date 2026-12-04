@@ -666,6 +666,49 @@ export function buildO2FlaskModel(): THREE.Group {
   residue.visible = false;
   root.add(residue);
 
+  // --- Thí nghiệm P + O₂ (R18) — chớp sáng trắng-vàng chói lòa, bột
+  // trắng P₂O₅, dung dịch H₃PO₄ sau khi phun nước. Ẩn mặc định. ---
+  const flash = new THREE.Group();
+  flash.name = 'flask_flash';
+  const flashBall = new THREE.Mesh(
+    new THREE.SphereGeometry(0.028, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfff6c0 }),
+  );
+  flashBall.name = 'flask_flash_ball';
+  flash.add(flashBall);
+  const flashLight = new THREE.PointLight(0xfff2b0, 0, 0.6, 1.6);
+  flashLight.name = 'flask_flash_light';
+  flash.add(flashLight);
+  flash.position.y = 0.04;
+  flash.visible = false;
+  root.add(flash);
+
+  // Bột trắng P₂O₅ đọng ở đáy bình sau khi cháy — ẩn mặc định.
+  const p2o5 = new THREE.Mesh(
+    new THREE.SphereGeometry(0.02, 16, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0 }),
+  );
+  p2o5.name = 'flask_p2o5';
+  p2o5.scale.set(1, 0.25, 1);
+  p2o5.position.y = 0.004;
+  p2o5.visible = false;
+  root.add(p2o5);
+
+  // Dung dịch H₃PO₄ trong suốt ở đáy bình sau khi phun nước — ẩn mặc định.
+  const solution = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.03, 0.032, 0.006, 24),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.35,
+      roughness: 0.05,
+    }),
+  );
+  solution.name = 'flask_solution';
+  solution.position.y = 0.006;
+  solution.visible = false;
+  root.add(solution);
+
   return root;
 }
 

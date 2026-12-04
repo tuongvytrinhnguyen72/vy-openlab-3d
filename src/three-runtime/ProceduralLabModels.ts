@@ -98,6 +98,7 @@ import {
   buildO2FlaskModel,
   buildWhitePaperModel,
 } from './AlO2-3D';
+import { buildRedPhosphorusBottleModel } from './PO2-3D';
 import {
   buildGlassBasinModel,
   buildPetriDishModel,
@@ -4257,6 +4258,15 @@ export function buildProceduralEquipmentGroup(
     case 'al-powder-bottle': {
       addContactShadow(root, 0.04, 0.04);
       root.add(buildAlPowderBottleModel());
+      break;
+    }
+
+    // Thí nghiệm Đốt phosphor đỏ trong khí oxi (4P + 5O₂ → 2P₂O₅):
+    // lọ P đỏ Johnson Fine Chemicals. Bình O₂ + kẹp Keck dùng chung
+    // với bài Al (đã có ở trên).
+    case 'red-phosphorus-bottle': {
+      addContactShadow(root, 0.04, 0.04);
+      root.add(buildRedPhosphorusBottleModel());
       break;
     }
 

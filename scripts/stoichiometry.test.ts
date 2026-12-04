@@ -837,9 +837,9 @@ function testLitmusAndPh(): void {
   // (VD: đun Cu(OH)₂ → CuO, Q6) thì cập nhật lại số này lúc gộp.
   const r15a = sol('na-cl', [g('na', 0.5), ml('cl2', 250)]);
   check(
-    'Q6a. Engine có đủ 23 phản ứng R1–R16 + R17 + R19 + R20 + R21 + R22 + hòa tan tái sử dụng (không thiếu, không thừa)',
-    Object.keys(STOICH_REACTIONS).length === 23 &&
-      ['zn-hcl', 'zn-h2so4', 'caco3-hcl', 'caco3-h2so4', 'zn-cuso4', 'zn-br2', 'zn-s-heated', 'naoh-water', 'naoh-cuso4', 'naoh-hcl', 'naoh-h2so4', 'naoh-br2', 'naoh-agno3', 'agno3-hcl', 'cu-agno3', 'na-cl', 'fe-cl', 'al-o2', 'hno3-naoh', 'fecl3-naoh', 'nacl-water', 'fecl3-water', 'na-h2o'].every(
+    'Q6a. Engine có đủ 24 phản ứng R1–R16 + R17 + R18 + R19 + R20 + R21 + R22 + hòa tan tái sử dụng (không thiếu, không thừa)',
+    Object.keys(STOICH_REACTIONS).length === 24 &&
+      ['zn-hcl', 'zn-h2so4', 'caco3-hcl', 'caco3-h2so4', 'zn-cuso4', 'zn-br2', 'zn-s-heated', 'naoh-water', 'naoh-cuso4', 'naoh-hcl', 'naoh-h2so4', 'naoh-br2', 'naoh-agno3', 'agno3-hcl', 'cu-agno3', 'na-cl', 'fe-cl', 'al-o2', 'p-o2', 'hno3-naoh', 'fecl3-naoh', 'nacl-water', 'fecl3-water', 'na-h2o'].every(
         (id) => STOICH_REACTIONS[id] !== undefined,
       ),
     `count=${Object.keys(STOICH_REACTIONS).length}`,
@@ -979,9 +979,9 @@ const LITMUS_CATALOG = [
 function testIntegration(): void {
   console.log('I. Tích hợp: catalog quỳ tím + model 3D + phAgMmol:');
   check(
-    'I1. Catalog có đúng 129 mục (116 thiết bị + 13 mẫu vật) sau khi thêm 4 món quỳ tím + 3 món Na + H₂O + 1 xi-lanh thu khí GSY-0001 (tái sử dụng) + 1 con lắc PEN-0001 + 4 món Al + O₂ — GHI CHÚ: số này gồm món của 2 agent chạy song song, kiểm lại lúc gộp nếu họ thêm món',
-    MOCK_EQUIPMENT_ASSETS.length === 129 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 116 &&
+    'I1. Catalog có đúng 130 mục (117 thiết bị + 13 mẫu vật) sau khi thêm 4 món quỳ tím + 3 món Na + H₂O + 1 xi-lanh thu khí GSY-0001 (tái sử dụng) + 1 con lắc PEN-0001 + 4 món Al + O₂ + 1 lọ P đỏ — GHI CHÚ: số này gồm món của 2 agent chạy song song, kiểm lại lúc gộp nếu họ thêm món',
+    MOCK_EQUIPMENT_ASSETS.length === 130 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 117 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );

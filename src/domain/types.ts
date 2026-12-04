@@ -546,7 +546,7 @@ export interface SceneInstance {
     reactionProgress?: number;
     showIntegratedBalance?: boolean;
     /** Loại dung dịch trong vật chứa (dùng cho mô phỏng phản ứng hóa chất) */
-    liquidSubstance?: 'water' | 'agno3' | 'naoh' | 'cu-no3-2' | 'cuso4' | 'br2' | 'hcl' | 'h2so4' | 'hno3' | 'fecl3';
+    liquidSubstance?: 'water' | 'agno3' | 'naoh' | 'cu-no3-2' | 'cuso4' | 'br2' | 'hcl' | 'h2so4' | 'hno3' | 'fecl3' | 'h3po4';
     /** Khối lượng chất rắn còn lại trong lọ hóa chất rắn (g) */
     solidMassG?: number;
     /** Chất rắn đang múc trên đầu muỗng thí nghiệm */
@@ -927,6 +927,41 @@ export interface SceneInstance {
     alO2BareHandScoop?: boolean;
     alO2SolidBlockAttempt?: boolean;
     alO2CleanedUp?: boolean;
+    /* --- Đốt phosphor đỏ trong khí oxi (R18) — pO2Engine.ts --- */
+    pO2PpeOn?: boolean;
+    pO2HoodOn?: boolean;
+    pO2JarOpen?: boolean;
+    pO2JarOpenSec?: number;
+    pO2JarRemainingG?: number;
+    pO2AmountG?: number;
+    pO2AmountBlocked?: boolean;
+    pO2PowderOnSpoonG?: number;
+    pO2SpoonIgnited?: boolean;
+    pO2SpoonAirBurnRemainingG?: number;
+    pO2AirBurnDone?: boolean;
+    pO2SpoonInFlask?: boolean;
+    pO2FlaskOpen?: boolean;
+    pO2FlaskVented?: boolean;
+    pO2FlaskSealed?: boolean;
+    pO2O2RemainingMl?: number;
+    pO2Burning?: boolean;
+    pO2BurnProgress?: number;
+    pO2BurnTimeSec?: number;
+    pO2FlaskBurnMassG?: number;
+    pO2PBurnedG?: number;
+    pO2P2o5MassG?: number;
+    pO2SmokeLevel?: number;
+    pO2HotSec?: number;
+    pO2DissolvedMl?: number;
+    pO2H3po4Mmol?: number;
+    pO2SolutionPh?: number | null;
+    pO2ResidueG?: number;
+    pO2DampPowder?: boolean;
+    pO2BareHandUsed?: boolean;
+    pO2TouchedHot?: boolean;
+    pO2FlammablesNear?: boolean;
+    pO2BurnCount?: number;
+    pO2Finished?: boolean;
     /** Kẹp Keck trên bình O₂ (đỏ) đang kẹp chặt nút bình — node trên bình O₂, không phải món riêng (Q6 bài P + O₂). */
     keckClampOn?: boolean;
     // Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)

@@ -562,10 +562,10 @@ function testCatalog(): void {
     `arch=${asset?.geometry.proceduralArchetype}`,
   );
   check(
-    'C2. Catalog có 129 mục (116 thiết bị + 13 mẫu vật) sau khi thêm quả lắc + xi-lanh thu khí + 4 món Al + O₂',
-    MOCK_EQUIPMENT_ASSETS.length === 129 &&
+    'C2. Catalog có 130 mục (117 thiết bị + 13 mẫu vật) sau khi thêm quả lắc + xi-lanh thu khí + 4 món Al + O₂',
+    MOCK_EQUIPMENT_ASSETS.length === 130 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length ===
-        116 &&
+        117 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length ===
         13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
