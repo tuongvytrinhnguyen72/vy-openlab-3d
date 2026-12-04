@@ -288,7 +288,11 @@ export const AlO2Controls: React.FC<AlO2ControlsProps> = ({
               ? `Đĩa có ${formatGrams(expState.powderInDishG)} bột chưa cháy — châm lửa trong đĩa thì bột cháy ngay.`
               : 'Đĩa chưa có lửa.'}{' '}
         Nhiệt độ đĩa: <b>{Math.round(expState.dishTempC)} °C</b>
-        {expState.dishHot ? ' — ĐĨA ĐANG NÓNG, không chạm vào!' : ' — đĩa đã nguội.'}
+        {expState.dishHot
+          ? ' — ĐĨA ĐANG NÓNG, không chạm vào!'
+          : expState.dishFireLit
+            ? ' — lửa trong đĩa đang cháy, đĩa đang nóng dần.'
+            : ' — đĩa đã nguội.'}
         {expState.al2o3MassG > 0 ? ` Bột trắng Al₂O₃ trong đĩa: ${formatGrams(expState.al2o3MassG)}.` : ''}
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -507,6 +511,18 @@ export const AlO2Controls: React.FC<AlO2ControlsProps> = ({
           </button>
         </div>
       )}
+
+      {/* Đặt đủ dụng cụ còn thiếu khi đĩa đã có trên bàn — nút này trước
+          đây chỉ hiện khi chưa có đĩa, nên đặt đĩa rồi thì không còn nút
+          đặt bộ (Preview 1521d7b4 xác nhận 2 lần). Chỉ hiện khi còn thiếu
+          món (lọ bột / giấy / kẹp gắp / muỗng / đèn cồn); onEnsureTools
+          chỉ đặt món thiếu, không đặt trùng. */}
+      {hasDish && kind === 'dish' &&
+        (!bottleOnBench || !paperOnBench || !tongsReady || !spoonReady || !litLampOnBench) && (
+          <button type="button" className={BTN_PRIMARY} onClick={onEnsureTools}>
+            Đặt đủ dụng cụ lên bàn
+          </button>
+        )}
 
       {hasDish && kind === 'dish' && (
         <>

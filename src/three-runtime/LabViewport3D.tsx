@@ -131,6 +131,7 @@ import {
 } from './momenluc/momenlucSpec';
 import { normalizeMomentWeights } from './momenluc/momenlucPhysics';
 import { resolveProjectedLabelCollisions } from './labelCollision';
+import { massVolumeBadge } from '../utils/catalogBadge';
 import {
   MomentBoxEntry,
   MomentDragOverlayState,
@@ -982,7 +983,7 @@ interface HoveredEquipmentTooltip {
   y: number;
 }
 
-function computeLiveEquipmentReadout(
+export function computeLiveEquipmentReadout(
   inst: SceneInstance,
   asset: AssetDefinition,
 ): {
@@ -1765,11 +1766,13 @@ function computeLiveEquipmentReadout(
     };
   }
 
-  // Specimens & Calibration Weight
-  const massG = asset.scientificProperties.referenceMass?.value ?? 66.25;
-  const volCm3 = asset.scientificProperties.referenceVolume?.value ?? 24.5;
+  // Specimens & Calibration Weight — CHỈ hiện số liệu thật của món này
+  // (massVolumeBadge: không có số liệu thật thì không hiện dòng số liệu,
+  // không dùng số mặc định 66.25 g / 24.5 cm³ của Vật rắn kim loại nữa —
+  // Preview 1521d7b4 bắt lỗi ở lọ bột nhôm, đĩa kết tinh, giấy trắng,
+  // bình O₂, lọ P đỏ, lọ phenolphthalein, bình clo, chậu thủy tinh).
   return {
-    readoutBadge: `${massG.toFixed(1)} g · ${volCm3.toFixed(1)} cm³`,
+    readoutBadge: massVolumeBadge(asset),
     isDigitalScale: false,
     interactionHint: 'Kéo thả lên đĩa Cân điện tử, nhúng vào Ống đong/Bình tràn, hoặc móc vào Lực kế',
   };
@@ -29266,10 +29269,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               <div
                 ref={deviceSheetRef}
                 onClick={(e) => e.stopPropagation()}
-                className={`absolute inset-x-2 bottom-2 md:left-3 md:right-auto md:bottom-3 md:max-w-[84%] rounded-[14px] bg-[#081528]/24 backdrop-blur-md border-[1.5px] border-white/45 shadow-[0_14px_38px_rgba(0,0,0,0.45)] text-white flex flex-col safe-bottom ${
+                className={`absolute inset-x-2 bottom-2 md:left-3 md:right-auto md:bottom-3 md:max-w-[84%] rounded-[14px] bg-[#081528]/24 backdrop-blur-md border-[1.5px] border-white/45 shadow-[0_14px_38px_rgba(0,0,0,0.45)] text-white flex flex-col safe-bottom overflow-y-auto overscroll-contain ${
                   deviceSheetMode === 'detail'
                     ? 'z-[50] max-h-[min(70dvh,500px)] md:w-[580px] bg-[#081528]/85 border-[#38BDF8]/85'
-                    : 'z-30 md:min-w-[460px]'
+                    : 'z-30 md:min-w-[460px] max-h-[calc(100dvh-16px)]'
                 }`}
               >
                 {/* Thanh chuyển nhanh giữa các dụng cụ đang có trên bàn 3D */}

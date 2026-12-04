@@ -1274,13 +1274,31 @@ export function alO2Reduce(state: AlO2State, action: AlO2Action): AlO2ActionResu
           s.coolSec = 0;
           s.dishTempC = AL_O2_REACTION.tempBurningC;
         }
-      } else if (s.burnDone && !s.cooled) {
-        // Đĩa nguội dần sau khi cháy xong.
+      } else if (s.dishFireLit && !s.burnDone) {
+        // Lửa trong đĩa đang cháy nhưng bột chưa cháy (châm lửa trước, rắc
+        // bột sau): đĩa nóng dần theo lửa — trước đây đĩa vẫn 25 °C nên
+        // panel ghi "Đĩa 25°C — đĩa đã nguội" trong khi lửa đang cháy
+        // (Preview 1521d7b4). Tốc độ nóng = tốc độ nguội (4 s lên 400 °C).
+        s.dishTempC = Math.min(
+          AL_O2_REACTION.tempBurningC,
+          s.dishTempC +
+            ((AL_O2_REACTION.tempBurningC - 25) / AL_COOL_DOWN_SEC) * dt,
+        );
+        s.dishHot = s.dishTempC > 60;
+        s.cooled = false;
+        s.coolSec = 0;
+      } else if ((s.burnDone || s.dishTempC > 25) && !s.cooled) {
+        // Đĩa nguội dần sau khi cháy xong — hoặc sau khi lửa đã tắt mà đĩa
+        // vẫn còn nóng (VD: châm lửa rồi dập lửa khi chưa rắc bột). Nhiệt
+        // độ hạ từ đúng nhiệt độ hiện tại (không nhảy về 400 °C).
         s.coolSec += dt;
         s.dishTempC = Math.max(
           25,
-          AL_O2_REACTION.tempBurningC -
-            ((AL_O2_REACTION.tempBurningC - 25) * s.coolSec) / AL_COOL_DOWN_SEC,
+          Math.min(
+            s.dishTempC,
+            AL_O2_REACTION.tempBurningC -
+              ((AL_O2_REACTION.tempBurningC - 25) * s.coolSec) / AL_COOL_DOWN_SEC,
+          ),
         );
         if (s.coolSec >= AL_COOL_DOWN_SEC) {
           s.cooled = true;

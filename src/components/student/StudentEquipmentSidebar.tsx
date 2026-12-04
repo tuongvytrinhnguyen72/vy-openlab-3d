@@ -410,6 +410,15 @@ export const StudentEquipmentSidebar: React.FC<StudentEquipmentSidebarProps> = (
     );
   });
 
+  /** Số hiện trên nút thư viện: khi không tìm/lọc thì hiện tổng số thiết
+   *  bị của danh mục (117 — khớp số trang chủ) thay vì số món đang liệt
+   *  kê (116 — thiếu mẩu giấy pH chỉ sinh nội bộ, không liệt kê). Khi
+   *  đang tìm/lọc thì hiện số món khớp bộ lọc để người dùng biết kết quả.
+   *  Preview 1521d7b4 bắt lỗi: nút thư viện ghi 116 trong khi trang chủ
+   *  ghi 117. */
+  const isFiltering = search.trim() !== '' || activeCategory !== 'all';
+  const libraryCount = isFiltering ? filtered.length : assets.length;
+
   const effectiveSelectedId =
     selectedAssetId || filtered[0]?.assetId || 'OL3D-EQP-BAL-0001';
   const effectiveSelectedAsset =
@@ -640,18 +649,18 @@ export const StudentEquipmentSidebar: React.FC<StudentEquipmentSidebarProps> = (
           title={
             isEquipmentListVisible
               ? 'Ẩn danh sách thiết bị bên dưới'
-              : `Hiện danh sách thiết bị (${filtered.length} dụng cụ)`
+              : `Hiện danh sách thiết bị (${libraryCount} dụng cụ)`
           }
         >
           {isEquipmentListVisible ? (
             <>
               <EyeOff className="w-3.5 h-3.5 shrink-0" />
-              <span>Ẩn DS ({filtered.length})</span>
+              <span>Ẩn DS ({libraryCount})</span>
             </>
           ) : (
             <>
               <Eye className="w-3.5 h-3.5 shrink-0" />
-              <span>Hiện DS ({filtered.length})</span>
+              <span>Hiện DS ({libraryCount})</span>
             </>
           )}
         </button>
@@ -996,7 +1005,7 @@ export const StudentEquipmentSidebar: React.FC<StudentEquipmentSidebarProps> = (
         >
           <Box className="w-7 h-7 text-[#1E6BFF] opacity-85" />
           <p className="text-[13px] font-extrabold leading-snug">
-            Danh sách thiết bị đang tạm ẩn ({filtered.length} dụng cụ)
+            Danh sách thiết bị đang tạm ẩn ({libraryCount} dụng cụ)
           </p>
           <button
             type="button"
@@ -1004,7 +1013,7 @@ export const StudentEquipmentSidebar: React.FC<StudentEquipmentSidebarProps> = (
             className="px-3.5 py-1.5 rounded-[8px] bg-[#1E6BFF] hover:bg-[#1557DB] border border-[#60A5FA] text-white text-[12.5px] font-extrabold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
           >
             <Eye className="w-3.5 h-3.5" />
-            <span>Hiện danh sách thiết bị ({filtered.length})</span>
+            <span>Hiện danh sách thiết bị ({libraryCount})</span>
           </button>
         </div>
       ) : (

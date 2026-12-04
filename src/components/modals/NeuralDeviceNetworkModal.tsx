@@ -11,6 +11,19 @@ import {
   ExperimentMacroCluster,
   ThcsGrade
 } from '../../domain/neuralNetworkTopology';
+import { MOCK_EQUIPMENT_ASSETS } from '../../data/mockCatalog';
+import { latexToUnicode } from '../../utils/latexToUnicode';
+
+/** Tổng số mục trong catalog (dùng cho chân modal — LUÔN hiện tổng số
+ *  toàn mạng, không đổi theo lựa chọn bài. Preview 1521d7b4 bắt lỗi:
+ *  chân modal từng ghi "130 thiết bị" và số khớp nối đổi thành 12 khi
+ *  chọn bài Na+H₂O). Catalog 130 mục = 117 thiết bị + 13 mẫu vật. */
+const TOTAL_EQUIPMENT_COUNT = MOCK_EQUIPMENT_ASSETS.filter(
+  (a) => a.kind === 'equipment',
+).length;
+const TOTAL_SPECIMEN_COUNT = MOCK_EQUIPMENT_ASSETS.filter(
+  (a) => a.kind === 'specimen',
+).length;
 
 export interface NeuralDeviceNetworkModalProps {
   isOpen: boolean;
@@ -1261,7 +1274,7 @@ export const NeuralDeviceNetworkModal: React.FC<NeuralDeviceNetworkModalProps> =
               <div className="h-4 w-px bg-slate-800/80 mx-0.5" />
               <button
                 className="w-8 h-8 rounded-xl bg-slate-900/50 hover:bg-slate-800 text-slate-400 border border-slate-800/80 flex items-center justify-center text-xs transition-all cursor-help"
-                title={`Hướng dẫn: Cuộn chuột để Thu/Phóng · Giữ chuột trái để Kéo di chuyển · Nhấp đúp để Căn giữa (${filteredNodes.length} thiết bị, ${filteredEdges.length} khớp nối)`}
+                title={`Hướng dẫn: Cuộn chuột để Thu/Phóng · Giữ chuột trái để Kéo di chuyển · Nhấp đúp để Căn giữa (Tổng mạng: ${NEURAL_DEVICE_NODES.length} mục = ${TOTAL_EQUIPMENT_COUNT} thiết bị + ${TOTAL_SPECIMEN_COUNT} mẫu vật, ${NEURAL_SYNAPSE_EDGES.length} khớp nối)`}
               >
                 ℹ️
               </button>
@@ -1338,7 +1351,7 @@ export const NeuralDeviceNetworkModal: React.FC<NeuralDeviceNetworkModalProps> =
                   );
                   if (contextFormulas.length > 0) {
                     return (
-                      <div className="p-1.5 rounded-lg bg-indigo-950/40 border border-indigo-500/25 font-mono text-[10px] text-indigo-200">
+                      <div className="p-1.5 rounded-lg bg-indigo-950/40 border border-indigo-500/25 text-[10px] text-indigo-200">
                         <span className="text-indigo-300 font-sans font-bold text-[9.5px] block mb-0.5">
                           📐 Phương trình {contextFormulas.length > 1 ? 'các bài dùng thiết bị này' : 'của bài đang chọn'}:
                         </span>
@@ -1349,16 +1362,17 @@ export const NeuralDeviceNetworkModal: React.FC<NeuralDeviceNetworkModalProps> =
                                 • {entry.experimentTitle}:
                               </span>
                             )}
-                            <span>${entry.formula}$</span>
+                            <span>{latexToUnicode(entry.formula)}</span>
                           </div>
                         ))}
                       </div>
                     );
                   }
-                  return (selectedNode.mathFormula || selectedNode.sgkFormula) ? (
-                    <div className="p-1.5 rounded-lg bg-indigo-950/40 border border-indigo-500/25 font-mono text-[10px] text-indigo-200">
+                  const nodeFormula = selectedNode.mathFormula || selectedNode.sgkFormula;
+                  return nodeFormula ? (
+                    <div className="p-1.5 rounded-lg bg-indigo-950/40 border border-indigo-500/25 text-[10px] text-indigo-200">
                       <span className="text-indigo-300 font-sans font-bold text-[9.5px] block mb-0.5">📐 Định luật / Công thức:</span>
-                      <span>${selectedNode.mathFormula || selectedNode.sgkFormula}$</span>
+                      <span>{latexToUnicode(nodeFormula)}</span>
                     </div>
                   ) : null;
                 })()}

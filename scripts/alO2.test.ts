@@ -694,5 +694,28 @@ console.log('F. Tích hợp qua model thật + catalog + mạng nơ-ron');
   check('F8c Danger store clear', getAlO2DangerSnapshot().danger === null && getAlO2DangerSnapshot().warning === null);
 }
 
+console.log('G. Nhiệt độ đĩa đồng bộ với lửa (sửa Preview 1521d7b4 — lỗi 5)');
+{
+  // G1: châm lửa trong đĩa, chưa rắc bột → đĩa nóng dần, không còn 25 °C "đã nguội".
+  let s = initialAlO2State();
+  s = run(s, { type: 'light-dish-fire', dishOnBench: true, lampLit: true });
+  check('G1a Châm lửa trong đĩa: lửa cháy', s.dishFireLit);
+  for (let i = 0; i < 16; i++) s = run(s, { type: 'tick', dtSec: 0.125 }); // 2 s
+  check('G1b Sau 2 s lửa cháy: đĩa nóng lên (>100 °C)', s.dishTempC > 100, `got ${s.dishTempC}`);
+  check('G1c Sau 2 s lửa cháy: đĩa đang nóng (dishHot)', s.dishHot);
+  // G2: dập lửa khi chưa rắc bột → đĩa nguội hẳn, không kẹt nóng.
+  const rExt = alO2Reduce(s, { type: 'extinguish-dish-fire' });
+  check('G2a Dập lửa khi chưa cháy bột: được', rExt.ok && !rExt.state.dishFireLit);
+  s = rExt.state;
+  for (let i = 0; i < 40; i++) s = run(s, { type: 'tick', dtSec: 0.125 }); // 5 s
+  check('G2b Dập lửa rồi đợi 5 s: đĩa nguội hẳn', s.cooled && !s.dishHot && approx(s.dishTempC, 25), `got ${s.dishTempC}`);
+  // G3: cháy xong mà lửa trong đĩa vẫn cháy → đĩa vẫn nguội sau 4 s (M11).
+  s = stateAtBurning();
+  s = tickUntilDishBurnDone(s);
+  check('G3a Cháy xong (lửa đĩa vẫn cháy): đĩa còn nóng', s.dishHot && s.dishFireLit);
+  s = tickUntilDishCooled(s);
+  check('G3b Cháy xong + đợi: đĩa nguội hẳn sau 4 s', s.cooled && !s.dishHot && approx(s.dishTempC, 25));
+}
+
 console.log(`\nAl+O₂: ${checks - failures}/${checks} checks passed, ${failures} failed.`);
 if (failures > 0) process.exit(1);
