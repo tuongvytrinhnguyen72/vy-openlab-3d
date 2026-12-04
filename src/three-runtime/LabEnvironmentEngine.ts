@@ -363,7 +363,7 @@ export const INITIAL_ENVIRONMENT_VARIABLES: Record<
     step: 1,
     verificationSource: 'config-default',
     activeWhenConditionVi: 'Trao đổi khí phòng thực hành Hóa học (G05)',
-    affectedSubsystems: ['fume-hood-ventilation', 'G05'],
+    affectedSubsystems: ['room-ventilation', 'G05'],
   },
   oxygenPct: {
     id: 'oxygenPct',

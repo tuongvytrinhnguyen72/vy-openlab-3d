@@ -919,7 +919,7 @@ export function heatCuoh2ToCuo(cuoh2MassG: number): Cuoh2HeatingResult {
 /* Cổng kiểm tra an toàn khi lấy ra — mục 6 + 7 (dạng thuần logic)    */
 /*                                                                     */
 /* Trả về null = được lấy; ngược lại = {level, messageVi} để UI chặn  */
-/* + hiện cảnh báo. PPE (R-5) và tủ hút Br₂ (R-13) cần trạng thái    */
+/* + hiện cảnh báo. PPE (R-5) và cảnh báo khí Br₂ (R-13) cần trạng   */
 /* giao diện toàn cục nên KHÔNG kiểm ở đây — UI kiểm riêng tại chỗ    */
 /* lấy (xem LabViewport3D / InspectorPanel).                           */
 /* ------------------------------------------------------------------ */

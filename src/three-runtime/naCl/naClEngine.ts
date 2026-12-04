@@ -30,6 +30,8 @@
  * gắp)". Găng tay + kính bảo hộ là nút bật/tắt đồ bảo hộ trong giao diện.
  */
 
+import { showGasWarning } from '../gasWarning';
+
 /* ------------------------------------------------------------------ */
 /* Quy trình 8 bước                                                    */
 /* ------------------------------------------------------------------ */
@@ -38,7 +40,7 @@ export type NaClStepId =
   | 'ppe'
   | 'take-sodium'
   | 'heat'
-  | 'hood-open'
+  | 'open-flask'
   | 'insert'
   | 'observe'
   | 'finish'
@@ -69,9 +71,9 @@ export const NA_CL_STEPS: NaClStepDef[] = [
     hint: 'Đặt mẩu natri vào muỗng đốt / thìa sắt, hơ trên đèn cồn đang cháy cho nóng chảy và cháy sáng cam.',
   },
   {
-    id: 'hood-open',
-    title: '4. Bật tủ hút rồi mở bình clo',
-    hint: 'Bấm BẬT tủ hút (quạt chạy + đèn sáng) rồi mới mở nút bần / nút thủy tinh của bình nón chứa khí clo.',
+    id: 'open-flask',
+    title: '4. Mở bình clo (chú ý khí độc)',
+    hint: 'Mở nút bần / nút thủy tinh của bình nón chứa khí clo. Khí clo độc sẽ thoát ra — cảnh báo khí hiện 3 giây, tránh hít phải, mở cửa thông gió.',
   },
   {
     id: 'insert',
@@ -158,7 +160,8 @@ export function naClReactionPhase(progress: number, running: boolean): NaClReact
 }
 
 export const NA_CL_SAFETY_NOTE_VI =
-  'Phản ứng này CHỈ giáo viên được làm demo trong tủ hút với đầy đủ bảo hộ — ' +
+  'Phản ứng này CHỈ giáo viên được làm demo trong phòng thí nghiệm có thông gió tốt ' +
+  'với đầy đủ bảo hộ — ' +
   'học sinh tuyệt đối không tự làm ở nhà (natri gặp nước sẽ cháy nổ, khí clo rất độc). ' +
   'Trong OpenLab 3D thì làm thoải mái và an toàn.';
 
@@ -169,7 +172,6 @@ export const NA_CL_SAFETY_NOTE_VI =
 export type NaClDangerId =
   | 'na-in-water'
   | 'na-grab-bare-cursor'
-  | 'cl2-open-hood-off'
   | 'open-while-burning'
   | 'na-too-much-red'
   | 'wrong-container'
@@ -208,14 +210,6 @@ export const NA_CL_DANGERS: Record<NaClDangerId, NaClDangerSpec> = {
     message:
       'Natri phản ứng mạnh với nước — kể cả mồ hôi và độ ẩm trên da — sinh khí H₂ và NaOH, tỏa nhiệt mạnh gây bỏng và cháy. Trên màn hình không có bàn tay: "cầm trực tiếp" ở đây là dùng con trỏ chuột kéo natri mà không qua kẹp gắp.',
     fix: 'Luôn dùng kẹp gắp kim loại dài để gắp natri, sau khi đã bật kính bảo hộ + găng tay.',
-  },
-  'cl2-open-hood-off': {
-    id: 'cl2-open-hood-off',
-    level: 'red',
-    title: '⛔ NGUY HIỂM: Rò rỉ khí clo độc!',
-    message:
-      'Khí clo (Cl₂) rất độc, ăn mòn phổi, mắt và da; hít phải gây ngạt và bỏng đường hô hấp. Bình clo chỉ được mở khi tủ hút ĐANG BẬT (quạt hút chạy, đèn trong tủ sáng).',
-    fix: 'Bấm BẬT tủ hút trước, đợi quạt chạy + đèn sáng rồi mới mở bình clo.',
   },
   'open-while-burning': {
     id: 'open-while-burning',
@@ -295,7 +289,7 @@ export const NA_CL_DANGERS: Record<NaClDangerId, NaClDangerSpec> = {
     title: '⚠️ Hít phải khói trắng',
     message:
       'Khói trắng trong bình là NaCl và clo dư — hít phải gây kích ứng đường hô hấp và ngộ độc nhẹ.',
-    fix: 'Bật tủ hút và đeo kính bảo hộ + găng tay trước khi quan sát; không ghé sát mặt vào miệng bình.',
+    fix: 'Đeo kính bảo hộ + găng tay trước khi quan sát; không ghé sát mặt vào miệng bình, mở cửa thông gió.',
   },
 };
 
@@ -303,7 +297,6 @@ export const NA_CL_DANGERS: Record<NaClDangerId, NaClDangerSpec> = {
 export const NA_CL_DANGER_PRIORITY: NaClDangerId[] = [
   'na-in-water',
   'na-grab-bare-cursor',
-  'cl2-open-hood-off',
   'open-while-burning',
   'na-too-much-red',
   'wrong-container',
@@ -331,8 +324,6 @@ export interface NaClState {
   sodiumMassG: number | null;
   sodiumTaken: boolean;
   sodiumHeated: boolean;
-  /** Tủ hút (mặc định trong phòng hoặc thêm từ catalog) đang BẬT. */
-  hoodOn: boolean;
   flaskOpen: boolean;
   flaskContainer: NaClContainer;
   inserted: boolean;
@@ -351,8 +342,6 @@ export interface NaClState {
   flammablesNear: boolean;
   grabbedBare: boolean;
   droppedInWater: boolean;
-  /** Đã thử mở bình clo khi tủ hút chưa bật (mức đỏ, tắt khi bật tủ hút). */
-  cl2OpenAttemptedHoodOff: boolean;
   /** Đã thử mở bình khi phản ứng đang chạy (mức đỏ, tắt khi phản ứng xong). */
   openAttemptedWhileBurning: boolean;
   /** Đã thử đưa natri chưa đốt nóng vào bình (mức vàng, tắt khi đun nóng xong). */
@@ -368,7 +357,6 @@ export function initialNaClState(): NaClState {
     sodiumMassG: null,
     sodiumTaken: false,
     sodiumHeated: false,
-    hoodOn: false,
     flaskOpen: false,
     flaskContainer: 'erlenmeyer-glass',
     inserted: false,
@@ -386,7 +374,6 @@ export function initialNaClState(): NaClState {
     flammablesNear: false,
     grabbedBare: false,
     droppedInWater: false,
-    cl2OpenAttemptedHoodOff: false,
     openAttemptedWhileBurning: false,
     naNotHeatedAttempt: false,
   };
@@ -398,7 +385,7 @@ export function computeNaClStepIndex(s: NaClState): number {
   if (!s.ppeOn) return 0;
   if (!s.sodiumTaken) return 1;
   if (!s.sodiumHeated) return 2;
-  if (!s.inserted && !(s.hoodOn && s.flaskOpen)) return 3;
+  if (!s.inserted && !s.flaskOpen) return 3;
   if (!s.inserted) return 4;
   if (!s.reactionDone) return 5;
   if (!s.crystalsOnDish) return 6;
@@ -413,7 +400,6 @@ export function resolveNaClDangers(s: NaClState): NaClDangerSpec[] {
   const active = new Set<NaClDangerId>();
   if (s.droppedInWater || s.exploded) active.add('na-in-water');
   if (s.grabbedBare) active.add('na-grab-bare-cursor');
-  if (s.cl2OpenAttemptedHoodOff) active.add('cl2-open-hood-off');
   if (s.openAttemptedWhileBurning) active.add('open-while-burning');
   if (s.naNotHeatedAttempt) active.add('na-not-heated');
   if (s.flaskContainer !== 'erlenmeyer-glass') active.add('wrong-container');
@@ -426,8 +412,8 @@ export function resolveNaClDangers(s: NaClState): NaClDangerSpec[] {
   if (s.sodiumCapOpen && s.sodiumCapOpenSec > 20) active.add('na-exposed-air');
   if (s.wetTool) active.add('wet-tool-cl2');
   if (s.incompatibleNear) active.add('incompatible-near');
-  // Khói trắng: phản ứng đang chạy mà tủ hút không bật.
-  if (s.reactionRunning && !s.hoodOn) active.add('smoke-inhale');
+  // Khói trắng: phản ứng đang chạy (khói NaCl + clo dư thoát ra phòng).
+  if (s.reactionRunning) active.add('smoke-inhale');
   return NA_CL_DANGER_PRIORITY.filter((id) => active.has(id)).map(
     (id) => NA_CL_DANGERS[id],
   );
@@ -472,29 +458,26 @@ export interface NaClInstanceFields {
   naClWetTool?: boolean;
   naClIncompatibleNear?: boolean;
   naClFlammablesNear?: boolean;
-  naClCl2OpenAttemptedHoodOff?: boolean;
   naClOpenAttemptedWhileBurning?: boolean;
   naClNaNotHeatedAttempt?: boolean;
 }
 
 /**
- * Dựng NaClState từ instanceState của bình clo (+ trạng thái tủ hút hiệu
- * dụng + số giây nắp lọ natri đã mở, do viewport tính từ mốc giờ).
+ * Dựng NaClState từ instanceState của bình clo (+ số giây nắp lọ natri
+ * đã mở, do viewport tính từ mốc giờ).
  */
 export function naClStateFromInstance(
   st: NaClInstanceFields,
-  hoodOn: boolean,
   sodiumCapOpenSec: number,
 ): NaClState {
   return {
-    stepIndex: st.naClStepIndex ?? computeNaClStepIndexFromFlags(st, hoodOn),
+    stepIndex: st.naClStepIndex ?? computeNaClStepIndexFromFlags(st),
     ppeOn: Boolean(st.naClPpeOn),
     sodiumCapOpen: Boolean(st.naClSodiumCapOpen),
     sodiumCapOpenSec,
     sodiumMassG: st.naClSodiumMassG ?? null,
     sodiumTaken: Boolean(st.naClSodiumTaken),
     sodiumHeated: Boolean(st.naClSodiumHeated),
-    hoodOn,
     flaskOpen: Boolean(st.naClFlaskOpen),
     flaskContainer: st.naClFlaskContainer ?? 'erlenmeyer-glass',
     inserted: Boolean(st.naClInserted),
@@ -512,7 +495,6 @@ export function naClStateFromInstance(
     flammablesNear: Boolean(st.naClFlammablesNear),
     grabbedBare: Boolean(st.naClGrabbedBare),
     droppedInWater: Boolean(st.naClDroppedInWater),
-    cl2OpenAttemptedHoodOff: Boolean(st.naClCl2OpenAttemptedHoodOff),
     openAttemptedWhileBurning: Boolean(st.naClOpenAttemptedWhileBurning),
     naNotHeatedAttempt: Boolean(st.naClNaNotHeatedAttempt),
   };
@@ -520,14 +502,12 @@ export function naClStateFromInstance(
 
 function computeNaClStepIndexFromFlags(
   st: NaClInstanceFields,
-  hoodOn: boolean,
 ): number {
   const probe: NaClState = {
     ...initialNaClState(),
     ppeOn: Boolean(st.naClPpeOn),
     sodiumTaken: Boolean(st.naClSodiumTaken),
     sodiumHeated: Boolean(st.naClSodiumHeated),
-    hoodOn,
     flaskOpen: Boolean(st.naClFlaskOpen),
     inserted: Boolean(st.naClInserted),
     reactionDone: Boolean(st.naClReactionDone),
@@ -562,7 +542,6 @@ export function naClInstancePatchFromState(s: NaClState): NaClInstanceFields {
     naClWetTool: s.wetTool,
     naClIncompatibleNear: s.incompatibleNear,
     naClFlammablesNear: s.flammablesNear,
-    naClCl2OpenAttemptedHoodOff: s.cl2OpenAttemptedHoodOff,
     naClOpenAttemptedWhileBurning: s.openAttemptedWhileBurning,
     naClNaNotHeatedAttempt: s.naNotHeatedAttempt,
   };
@@ -580,7 +559,6 @@ export type NaClAction =
   | { type: 'take-sodium'; toolsReady: boolean }
   | { type: 'grab-sodium-bare-cursor' }
   | { type: 'heat-sodium'; lampLit: boolean }
-  | { type: 'toggle-hood' }
   | { type: 'open-flask' }
   | { type: 'close-flask' }
   | { type: 'choose-container'; container: NaClContainer }
@@ -763,17 +741,6 @@ export function naClReduce(state: NaClState, action: NaClAction): NaClActionResu
       });
     }
 
-    case 'toggle-hood': {
-      s.hoodOn = !s.hoodOn;
-      // Bật tủ hút thì tắt cảnh báo "mở bình clo khi tủ hút chưa bật".
-      if (s.hoodOn) s.cl2OpenAttemptedHoodOff = false;
-      return result(s, prevStep, {
-        hint: s.hoodOn
-          ? 'Đã BẬT tủ hút — quạt hút chạy, đèn trong tủ sáng. Giờ mở bình clo mới an toàn.'
-          : 'Đã TẮT tủ hút — quạt ngừng, đèn trong tủ tắt. Mở bình clo lúc này sẽ rò khí độc.',
-      });
-    }
-
     case 'open-flask': {
       if (s.reactionRunning) {
         // Trường hợp sai #7 (mức đỏ): mở bình khi đang phản ứng.
@@ -791,16 +758,6 @@ export function naClReduce(state: NaClState, action: NaClAction): NaClActionResu
           hint: 'Bình còn nóng — đợi nguội hẳn rồi mới mở bình.',
         });
       }
-      if (!s.hoodOn) {
-        // Trường hợp sai #3 (mức đỏ): mở bình clo khi tủ hút chưa bật.
-        // Lưu cờ để banner đỏ ở lại tới khi bật tủ hút.
-        s.cl2OpenAttemptedHoodOff = true;
-        return result(s, prevStep, {
-          ok: false,
-          hint: 'Tủ hút chưa bật — mở bình clo sẽ rò khí độc! Bật tủ hút trước.',
-          danger: NA_CL_DANGERS['cl2-open-hood-off'],
-        });
-      }
       if (s.flaskContainer !== 'erlenmeyer-glass') {
         return result(s, prevStep, {
           ok: false,
@@ -809,8 +766,11 @@ export function naClReduce(state: NaClState, action: NaClAction): NaClActionResu
         });
       }
       s.flaskOpen = true;
+      // Tran quyết 13:00 +07: không còn tủ hút — mở bình khí thì hiện
+      // cảnh báo khí 3 giây (không chặn thao tác).
+      showGasWarning('Khí clo (Cl₂) rất độc — tránh hít phải, mở cửa thông gió.');
       return result(s, prevStep, {
-        hint: 'Đã mở nút bình nón chứa khí clo (tủ hút đang bật — an toàn).',
+        hint: 'Đã mở nút bình nón chứa khí clo. Khí clo độc thoát ra — tránh hít phải, mở cửa thông gió.',
       });
     }
 
@@ -853,7 +813,7 @@ export function naClReduce(state: NaClState, action: NaClAction): NaClActionResu
       if (!s.flaskOpen) {
         return result(s, prevStep, {
           ok: false,
-          hint: 'Bật tủ hút rồi mở bình clo trước (bước 4) rồi mới đưa natri vào.',
+          hint: 'Mở bình clo trước (bước 4) rồi mới đưa natri vào.',
         });
       }
       if (s.flaskContainer !== 'erlenmeyer-glass') {

@@ -92,12 +92,16 @@ const pilotFlameMat = new THREE.MeshBasicMaterial({
   color: 0xffa726,
   transparent: true,
   opacity: 0.85,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
 });
 
 const pilotFlameCoreMat = new THREE.MeshBasicMaterial({
   color: 0x4fc3f7,
   transparent: true,
   opacity: 0.7,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
 });
 
 /** Lửa bột nhôm đang cháy: vàng cam sáng chói, lõi trắng. */
@@ -105,12 +109,16 @@ const burnFlameMat = new THREE.MeshBasicMaterial({
   color: 0xffb300,
   transparent: true,
   opacity: 0.92,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
 });
 
 const burnFlameCoreMat = new THREE.MeshBasicMaterial({
   color: 0xfffde7,
   transparent: true,
   opacity: 0.95,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
 });
 
 function tagRuntime(group: THREE.Group, kind: string): void {
@@ -272,6 +280,26 @@ export function updateAlO2BottleVisuals(root: THREE.Group, jarOpen: boolean): vo
 /* 2. Đĩa kết tinh thủy tinh borosilicate 1000 mL (có mỏ rót)         */
 /* ------------------------------------------------------------------ */
 
+let cachedSoftSmokeTex: THREE.CanvasTexture | null = null;
+/** Texture tròn mềm cho khói: trắng đặc ở tâm, mờ dần ra rìa. */
+function getSoftSmokeTexture(): THREE.CanvasTexture {
+  if (cachedSoftSmokeTex) return cachedSoftSmokeTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.45)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedSoftSmokeTex = tex;
+  return tex;
+}
+
 function buildFlameCone(
   radius: number,
   height: number,
@@ -312,9 +340,9 @@ function buildSparkPoints(): THREE.Points {
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const mat = new THREE.PointsMaterial({
     color: 0xffffff,
-    size: 0.004,
+    size: 0.0055,
     transparent: true,
-    opacity: 0.95,
+    opacity: 1.0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -639,14 +667,17 @@ export function buildO2FlaskModel(): THREE.Group {
   burnFlame.visible = false;
   root.add(burnFlame);
 
-  // Khói trắng P₂O₅ / bột trắng Al₂O₃ sau khi cháy trong bình — ẩn mặc định.
+  // Khói trắng P₂O₅ / bột trắng Al₂O₃ sau khi cháy trong bình — ẩn mặc
+  // định. Dùng texture tròn mềm (tâm đặc, rìa mờ dần) để khói trông như
+  // cụm khói thật chứ không phải quả bóng trắng đặc.
   const smoke = new THREE.Mesh(
     new THREE.SphereGeometry(0.035, 24, 16),
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshBasicMaterial({
       color: 0xffffff,
+      map: getSoftSmokeTexture(),
       transparent: true,
       opacity: 0.0,
-      roughness: 1.0,
+      depthWrite: false,
     }),
   );
   smoke.name = 'flask_smoke';
@@ -672,7 +703,13 @@ export function buildO2FlaskModel(): THREE.Group {
   flash.name = 'flask_flash';
   const flashBall = new THREE.Mesh(
     new THREE.SphereGeometry(0.028, 24, 16),
-    new THREE.MeshBasicMaterial({ color: 0xfff6c0 }),
+    new THREE.MeshBasicMaterial({
+      color: 0xfff6c0,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
   );
   flashBall.name = 'flask_flash_ball';
   flash.add(flashBall);

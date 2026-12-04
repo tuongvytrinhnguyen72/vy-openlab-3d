@@ -78,6 +78,16 @@ body {
   -webkit-touch-callout: none;
 }
 
+/* Nút đủ to để bấm bằng ngón tay trên màn hình cảm ứng (Tran 14:07):
+   nút trong app tối thiểu 40 px chiều cao khi dùng cảm ứng. Áp dụng cho
+   nút bấm chung; các nút trong thanh công cụ 3D và panel inspector được
+   hưởng trực tiếp vì chúng nằm trong .ol3d-app-shell. */
+@media (pointer: coarse) {
+  .ol3d-app-shell button {
+    min-height: 40px;
+  }
+}
+
 .safe-top {
   padding-top: env(safe-area-inset-top, 0px);
 }

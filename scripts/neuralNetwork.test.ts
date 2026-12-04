@@ -14,7 +14,7 @@
  *     mọi node mới thêm đều có ít nhất 1 cạnh tới/lui tới node khác
  *     (trừ danh sách miễn trừ có lý do rõ ràng); dụng cụ trong mỗi cụm
  *     bài mới đều thuộc cùng một thành phần liên thông qua các cạnh.
- *  D. Cụm bài: 3 cụm mới tồn tại đúng số bước (Na+Cl₂ 8, Fe+Cl₂ 9,
+ *  D. Cụm bài: 3 cụm mới tồn tại đúng số bước (Na+Cl₂ 8, Fe+Cl₂ 8,
  *     Na+H₂O 8); mọi deviceIds / activeDeviceIds / activeSynapseIds
  *     trong mọi cụm đều trỏ tới id thật; số bước đánh số liên tục từ 1.
  *  E. Phương trình theo ngữ cảnh bài đang chọn (sửa lỗi Preview 03/12):
@@ -44,7 +44,8 @@ function check(name: string, cond: boolean, detail?: string): void {
   }
 }
 
-// --- Dữ liệu cố định của đợt bổ sung mạng nơ-ron (63 node mới: 61 cũ + quả lắc con lắc đơn + xi-lanh thu khí) ---
+// --- Dữ liệu cố định của đợt bổ sung mạng nơ-ron (67 node mới; đã bỏ
+// 'fume-hood' khi xóa tủ hút khỏi catalog + mạng đợt 04/12) ---
 const NEW_NODE_IDS: string[] = [
   // Hóa chất đợt gần đây (22)
   'chemical-bottle-h2so4',
@@ -62,7 +63,6 @@ const NEW_NODE_IDS: string[] = [
   'cork-stopper',
   'sodium-knife',
   'metal-tongs',
-  'fume-hood',
   'iron-wire-coil',
   'wash-bottle',
   'glass-basin',
@@ -132,7 +132,7 @@ const EXEMPT_NODE_IDS: string[] = ['bohr-atomic-model'];
 
 const NEW_CLUSTERS: { id: string; steps: number }[] = [
   { id: 'EXP-NA-CL2', steps: 8 },
-  { id: 'EXP-FE-CL2', steps: 9 },
+  { id: 'EXP-FE-CL2', steps: 8 },
   { id: 'EXP-NA-H2O', steps: 8 },
   { id: 'EXP-AL-O2', steps: 7 },
   { id: 'EXP-P-O2', steps: 8 },
@@ -186,13 +186,13 @@ function connectedComponent(start: string): Set<string> {
 function testAudit(): void {
   console.log('A. Kiểm toán phủ catalog');
   check(
-    `A1. Tổng số node = 130 (62 cũ + 68 mới)`,
-    NEURAL_DEVICE_NODES.length === 130,
+    `A1. Tổng số node = 128 (61 cũ + 67 mới)`,
+    NEURAL_DEVICE_NODES.length === 128,
     `got ${NEURAL_DEVICE_NODES.length}`,
   );
   check(
     `A2. Catalog có ${MOCK_EQUIPMENT_ASSETS.length} mục`,
-    MOCK_EQUIPMENT_ASSETS.length === 130,
+    MOCK_EQUIPMENT_ASSETS.length === 128,
     `got ${MOCK_EQUIPMENT_ASSETS.length}`,
   );
   const nodeByAsset = new Map(NEURAL_DEVICE_NODES.map((n) => [n.assetId, n]));
@@ -248,8 +248,8 @@ function testAudit(): void {
   );
   const missingNew = NEW_NODE_IDS.filter((id) => !nodeIds.has(id));
   check(
-    `A9. Đủ 68 node mới trong danh sách bổ sung`,
-    missingNew.length === 0 && NEW_NODE_IDS.length === 68,
+    `A9. Đủ 67 node mới trong danh sách bổ sung`,
+    missingNew.length === 0 && NEW_NODE_IDS.length === 67,
     missingNew.join(', '),
   );
 }
@@ -257,8 +257,8 @@ function testAudit(): void {
 function testEdges(): void {
   console.log('B. Cạnh synapse');
   check(
-    `B1. Tổng số cạnh = 176 (72 cũ + 104 mới)`,
-    NEURAL_SYNAPSE_EDGES.length === 176,
+    `B1. Tổng số cạnh = 175 (72 cũ + 103 mới)`,
+    NEURAL_SYNAPSE_EDGES.length === 175,
     `got ${NEURAL_SYNAPSE_EDGES.length}`,
   );
   const badSource = NEURAL_SYNAPSE_EDGES.filter((e) => !nodeIds.has(e.source));
@@ -295,6 +295,40 @@ function testEdges(): void {
     'B7. Mọi cạnh có đủ causalRule / studentCausal / experimentContext',
     noRule.length === 0,
     noRule.map((e) => e.id).join(', '),
+  );
+  // B8–B11. Đợt xóa 04/12: tủ hút + bản bán trụ khỏi catalog và mạng
+  // (quyết của Tran: xóa tủ hút; bản bán trụ xóa theo). Khóa để 2 món
+  // này không âm thầm quay lại, và laser-source không trơ trọi.
+  check(
+    "B8. Node 'fume-hood' KHÔNG còn tồn tại (tủ hút đã xóa)",
+    !nodeIds.has('fume-hood'),
+  );
+  check(
+    "B9. Node 'semicircular-slab' KHÔNG còn tồn tại (bản bán trụ đã xóa)",
+    !nodeIds.has('semicircular-slab'),
+  );
+  check(
+    "B10. Cạnh 'SYN-CLF-HOOD' và 'SYN-LSR-SLB' KHÔNG còn tồn tại",
+    !edgeIds.has('SYN-CLF-HOOD') && !edgeIds.has('SYN-LSR-SLB'),
+  );
+  const laserPrism = NEURAL_SYNAPSE_EDGES.find((e) => e.id === 'SYN-LSR-PRM');
+  check(
+    "B11. Cạnh mới 'SYN-LSR-PRM' tồn tại: laser-source → prism, loại optical_refraction",
+    laserPrism !== undefined &&
+      laserPrism.source === 'laser-source' &&
+      laserPrism.target === 'prism' &&
+      laserPrism.type === 'optical_refraction',
+    laserPrism
+      ? `${laserPrism.source} → ${laserPrism.target} (${laserPrism.type})`
+      : 'không tìm thấy',
+  );
+  const laserEdges = NEURAL_SYNAPSE_EDGES.filter(
+    (e) => e.source === 'laser-source' || e.target === 'laser-source',
+  );
+  check(
+    "B12. Node 'laser-source' còn ít nhất 1 cạnh (SYN-LSR-PRM)",
+    laserEdges.length >= 1 && laserEdges.some((e) => e.id === 'SYN-LSR-PRM'),
+    `edges=${laserEdges.map((e) => e.id).join(', ') || 'không có'}`,
   );
 }
 

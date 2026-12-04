@@ -655,29 +655,6 @@ export const EquipmentThumbnailSvg: React.FC<EquipmentThumbnailSvgProps> = ({
         </g>
       )}
 
-      {archetype === 'semicircular-slab' && (
-        <g>
-          <circle
-            cx="48"
-            cy="48"
-            r="32"
-            fill="#F8FAFC"
-            stroke="#0B3A7D"
-            strokeWidth="1.8"
-          />
-          <line x1="48" y1="16" x2="48" y2="80" stroke="#94A3B8" strokeWidth="1.2" strokeDasharray="3 2" />
-          <line x1="16" y1="48" x2="80" y2="48" stroke="#64748B" strokeWidth="1.4" />
-          <path
-            d="M26 48 A22 22 0 0 1 70 48 Z"
-            fill="url(#glassGrad)"
-            stroke="#0284C7"
-            strokeWidth="1.8"
-          />
-          <line x1="25" y1="72" x2="48" y2="48" stroke="#EF4444" strokeWidth="2.2" />
-          <line x1="48" y1="48" x2="64" y2="23" stroke="#22C55E" strokeWidth="2.2" />
-          <line x1="48" y1="48" x2="71" y2="72" stroke="#F59E0B" strokeWidth="1.6" strokeDasharray="2 2" />
-        </g>
-      )}
 
       {archetype === 'optical-prism' && (
         <g>
@@ -2518,20 +2495,6 @@ export const EquipmentThumbnailSvg: React.FC<EquipmentThumbnailSvgProps> = ({
         </g>
       )}
 
-      {archetype === 'fume-hood' && (
-        <g>
-          {/* Tủ hút: tủ dưới + khoang kính + hộp nóc có quạt */}
-          <rect x="20" y="52" width="56" height="24" rx="2" fill="#DBE4EC" stroke="#64748B" strokeWidth="1.6" />
-          <rect x="20" y="24" width="56" height="28" rx="2" fill="#F1F5F9" stroke="#64748B" strokeWidth="1.6" />
-          <rect x="26" y="28" width="44" height="20" fill="#BAE6FD" fillOpacity="0.35" stroke="#94A3B8" strokeWidth="1" />
-          <rect x="20" y="14" width="56" height="10" rx="2" fill="#DBE4EC" stroke="#64748B" strokeWidth="1.6" />
-          <circle cx="48" cy="19" r="4" fill="#475569" />
-          <line x1="48" y1="15" x2="48" y2="23" stroke="#F8FAFC" strokeWidth="1.4" />
-          <line x1="44" y1="19" x2="52" y2="19" stroke="#F8FAFC" strokeWidth="1.4" />
-          <circle cx="68" cy="58" r="3" fill="#EF4444" />
-          <text x="48" y="86" fill="#475569" fontSize="6.5" fontWeight="bold" textAnchor="middle">TỦ HÚT</text>
-        </g>
-      )}
 
       {archetype === 'metal-tongs' && (
         <g>

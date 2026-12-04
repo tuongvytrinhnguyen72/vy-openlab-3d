@@ -2125,48 +2125,134 @@ function getScopeRearPanelTexture(): THREE.CanvasTexture {
 }
 
 // ============================================================================
-// 9b. Ổ ĐIỆN ÂM SÀN (VIỆC 6) — NẮP ĐỒNG, CHÌM BẰNG MẶT SÀN (ĐƠN VỊ: MÉT)
+// 9b. Ổ ĐIỆN ÂM SÀN SINOAMIGO 120×120 (ảnh Tran gửi) — NẮP INOX PHAY XƯỚC, KHỐI Ổ BẬT LÊN KHI MỞ (ĐƠN VỊ: MÉT)
 // ============================================================================
 
 export interface FloorOutletBuild {
   group: THREE.Group;
   lidPivot: THREE.Group;
-  /** Phích trắng 3 chân của dao động kí (cụm ổ 3 chân tròn). */
+  /**
+   * Khối ổ cắm bật lên khỏi mặt sàn khi mở nắp (ảnh SINOAMIGO 120×120):
+   * khung bạc + mô-đun trắng 2 ổ 3 chấu (hàng trên) + 2 ổ 2 chấu (hàng
+   * dưới). Đóng nắp thì khối chìm xuống dưới sàn (y = -0.028).
+   */
+  socketBlock: THREE.Group;
+  /** Neo ổ cắm cho hệ bắt dính phích đồng hồ: [ổ 2 chấu trái, ổ 2 chấu phải]. */
+  socketAnchors: THREE.Object3D[];
+  /** Phích trắng 3 chân của dao động kí (cụm ổ 3 chân phải, hàng trên). */
   plugGroup: THREE.Group;
   /**
-   * Phích trắng 2 chân của ổ cắm nối dài Điện Quang (cụm ổ 2 chân tròn,
-   * đợt sửa 3): dây của ổ nối dài cũng cắm xuống ổ âm sàn này.
+   * Phích trắng 2 chân của ổ cắm nối dài Điện Quang (cụm ổ 2 chân trái,
+   * hàng dưới) — dây của ổ nối dài cũng cắm xuống ổ âm sàn này.
    */
   stripPlugGroup: THREE.Group;
   /**
-   * Vòng sáng gợi ý ghim phích (đợt sửa 3.8): hiện quanh ổ 3 chân tròn khi
+   * Vòng sáng gợi ý ghim phích (đợt sửa 3.8): hiện quanh ổ 3 chân phải khi
    * người dùng đang kéo phích cắm nguồn của dao động kí tới gần ổ.
    */
   snapRing: THREE.Mesh;
 }
 
+// Kích thước ổ điện âm sàn SINOAMIGO theo ảnh Tran gửi (đơn vị: mét).
+export const FLOOR_OUTLET_SIZE_M = 0.12; // nắp inox 120×120 mm
+export const FLOOR_OUTLET_BLOCK_RAISED_Y_M = 0; // khối ổ bật lên: y = 0
+export const FLOOR_OUTLET_BLOCK_SUNK_Y_M = -0.028; // đóng nắp: chìm dưới sàn
+/** Mặt trên mô-đun ổ cắm khi khối đã bật lên (để ghim phích). */
+export const FLOOR_OUTLET_SOCKET_TOP_Y_M = 0.034;
+/** Vị trí 4 cụm ổ trên mô-đun (hàng trên 3 chấu, hàng dưới 2 chấu). */
+export const FLOOR_OUTLET_SOCKETS = {
+  threePinLeft: { x: -0.02, z: -0.022 },
+  threePinRight: { x: 0.02, z: -0.022 },
+  twoPinLeft: { x: -0.02, z: 0.022 },
+  twoPinRight: { x: 0.02, z: 0.022 },
+} as const;
+
 /**
- * Ổ điện âm sàn đặt dưới gầm bàn, gần chân bàn phía dao động kí.
- * Gốc nhóm tại mặt sàn (y = 0): nắp đồng nằm bằng mặt sàn, tấm ổ cắm
- * trắng với 3 cụm ổ. Đợt sửa 3: ổ điện là phần cố định của khung cảnh
- * phòng lab (được tạo một lần trong LabViewport3D, không còn gắn vào nhóm
- * dao động kí) nên hàm này được export để viewport dùng trực tiếp.
- * Đợt sửa 3 (theo ảnh người dùng): đã bỏ khối đế hộp đen chìm dưới sàn
- * ("cục đen đen" quanh tấm ổ cắm) — chỉ còn khung đồng, tấm trắng và 3
- * cụm lỗ cắm; phích cắm cũng đổi sang màu trắng.
+ * Vẽ vân inox phay xước + chữ SINOAMIGO khắc chìm + tab bật có mũi tên
+ * tam giác lên mặt nắp ổ (ảnh 1 Tran gửi: nắp 120×120 phẳng với sàn).
+ * Plane nằm ngang (xoay -90° quanh X) nên chữ đọc đúng chiều khi nhìn
+ * từ phía trước bàn.
+ */
+function createFloorOutletLidTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  // Nền inox phay xước: xám bạc + sọc ngang mờ
+  ctx.fillStyle = '#c9ced4';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 340; i++) {
+    const y = (i * 1.51) % 512;
+    ctx.fillStyle =
+      i % 2 === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(90,100,112,0.08)';
+    ctx.fillRect(0, y, 512, 1 + (i % 2));
+  }
+  // Viền trong của nắp (đường lõm quanh mép)
+  ctx.strokeStyle = 'rgba(70,80,92,0.55)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(14, 14, 484, 484);
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(18, 18, 476, 476);
+  // Chữ SINOAMIGO khắc chìm ở giữa nắp: bóng đổ dưới + sáng trên = lõm
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 44px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillText('SINOAMIGO', 256, 246);
+  ctx.fillStyle = 'rgba(60,68,78,0.75)';
+  ctx.fillText('SINOAMIGO', 256, 244);
+  // Tab bật ở mép trước (dưới canvas = phía trước khi nhìn từ bàn):
+  // hình chữ nhật nhỏ + mũi tên tam giác chỉ xuống (bấm để bật nắp).
+  ctx.fillStyle = 'rgba(120,130,142,0.5)';
+  ctx.fillRect(216, 428, 80, 52);
+  ctx.strokeStyle = 'rgba(70,80,92,0.7)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(216, 428, 80, 52);
+  ctx.fillStyle = 'rgba(60,68,78,0.85)';
+  ctx.beginPath();
+  ctx.moveTo(256, 470);
+  ctx.lineTo(238, 446);
+  ctx.lineTo(274, 446);
+  ctx.closePath();
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Ổ điện âm sàn SINOAMIGO 120×120 theo đúng 2 ảnh Tran gửi.
+ * Đóng: nắp inox phay xước phẳng với sàn, khắc chìm "SINOAMIGO", tab bật
+ * nhỏ có mũi tên tam giác ở mép trước. Mở: nắp bật lên quanh bản lề sau,
+ * khối ổ cắm bật lên khỏi mặt sàn — khung bạc, hốc trong đen, mô-đun
+ * trắng với 2 ổ 3 chấu (hàng trên) + 2 ổ 2 chấu (hàng dưới).
+ * Gốc nhóm tại mặt sàn (y = 0), ổ đặt tại (0.30, 0, 0.28) trong phòng.
+ * Khối ổ mang sẵn runtime ổ cắm (userData.powerOutletRuntime) để phích
+ * 2 chân đen của đồng hồ đo thời gian bắt dính + ghim được vào 2 ổ
+ * 2 chấu — cùng hệ với ổ nối dài Điện Quang trên bàn.
  */
 export function buildFloorOutletGroup(): FloorOutletBuild {
   const group = new THREE.Group();
   group.name = 'FloorOutlet';
 
-  const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xb08d57,
-    roughness: 0.32,
-    metalness: 0.85,
+  // Inox phay xước: vân anisotropy cho ánh sáng chạy dọc thớ kim loại
+  // như thép thật (rẻ: chỉ thêm một tham số shader, không thêm geometry).
+  const steelMat = new THREE.MeshPhysicalMaterial({
+    color: 0xc9ced4,
+    roughness: 0.35,
+    metalness: 0.9,
+    anisotropy: 0.6,
+  });
+  const silverFrameMat = new THREE.MeshStandardMaterial({
+    color: 0xd7dbe0,
+    roughness: 0.28,
+    metalness: 0.92,
   });
   const plateMat = new THREE.MeshStandardMaterial({
-    color: 0xf1f5f9,
-    roughness: 0.5,
+    color: 0xf8fafc,
+    roughness: 0.45,
     metalness: 0.05,
   });
   const holeMat = new THREE.MeshStandardMaterial({
@@ -2174,152 +2260,120 @@ export function buildFloorOutletGroup(): FloorOutletBuild {
     roughness: 0.9,
     metalness: 0.1,
   });
-  // Phích cắm trắng (đợt sửa 3: thay phích đen theo ảnh ổ cắm trắng của
-  // người dùng; chấu cắm vẫn giữ màu đồng thau).
+  const cavityMat = new THREE.MeshStandardMaterial({
+    color: 0x05070a,
+    roughness: 0.95,
+    metalness: 0.0,
+  });
   const plugMat = new THREE.MeshStandardMaterial({
     color: 0xf1f5f9,
     roughness: 0.55,
     metalness: 0.05,
   });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xd4af37,
+    roughness: 0.3,
+    metalness: 0.9,
+  });
 
-  // Khung viền đồng nổi trên mặt sàn 4 mm
+  // Viền inox mỏng quanh miệng ổ (120×120), phẳng với sàn
   const frame = new THREE.Mesh(
-    new THREE.BoxGeometry(0.17, 0.008, 0.17),
-    brassMat,
+    new THREE.BoxGeometry(0.124, 0.002, 0.124),
+    steelMat,
   );
-  frame.position.set(0, 0.004, 0);
-  frame.castShadow = true;
+  frame.position.set(0, 0.001, 0);
   frame.receiveShadow = true;
   group.add(frame);
 
-  // Tấm ổ cắm trắng bên trong
-  const plate = new THREE.Mesh(
-    new THREE.BoxGeometry(0.13, 0.006, 0.13),
+  // Hốc đen chìm dưới sàn — khi mở nắp thấy viền đen quanh khối ổ bật lên
+  const cavity = new THREE.Mesh(
+    new THREE.BoxGeometry(0.104, 0.03, 0.104),
+    cavityMat,
+  );
+  cavity.position.set(0, -0.014, 0);
+  group.add(cavity);
+
+  // --- Khối ổ cắm bật lên (động: y = 0 khi mở, -0.028 khi đóng) ---
+  const socketBlock = new THREE.Group();
+  socketBlock.name = 'FloorOutletSocketBlock';
+  socketBlock.position.set(0, FLOOR_OUTLET_BLOCK_SUNK_Y_M, 0);
+  group.add(socketBlock);
+
+  // Khung bạc của khối ổ
+  const blockFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(0.098, 0.026, 0.098),
+    silverFrameMat,
+  );
+  blockFrame.position.set(0, 0.013, 0);
+  blockFrame.castShadow = true;
+  blockFrame.receiveShadow = true;
+  socketBlock.add(blockFrame);
+
+  // Mô-đun ổ cắm trắng trên mặt khối
+  const modulePlate = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.008, 0.08),
     plateMat,
   );
-  plate.position.set(0, 0.003, 0);
-  group.add(plate);
+  modulePlate.position.set(0, 0.03, 0);
+  modulePlate.castShadow = true;
+  socketBlock.add(modulePlate);
 
-  // 3 cụm ổ cắm như ảnh thật: đa năng, 3 chân tròn, 2 chân tròn
-  const addSocketHoles = (cx: number, cz: number, holes: Array<[number, number, number]>) => {
-    holes.forEach(([dx, dz, r]) => {
-      const hole = new THREE.Mesh(
-        new THREE.CylinderGeometry(r, r, 0.008, 12),
-        holeMat,
-      );
-      hole.position.set(cx + dx, 0.0065, cz + dz);
-      group.add(hole);
-    });
+  // 4 cụm lỗ cắm trên mô-đun (mặt trên y = 0.034)
+  const addRoundHole = (x: number, z: number, r = 0.0035) => {
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.004, 12), holeMat);
+    hole.position.set(x, 0.0345, z);
+    socketBlock.add(hole);
   };
-  // Ổ đa năng (2 khe dẹt + 1 lỗ tròn nối đất)
-  const uniBase = new THREE.Mesh(
-    new THREE.BoxGeometry(0.042, 0.004, 0.03),
-    holeMat,
-  );
-  uniBase.position.set(-0.035, 0.0065, -0.025);
-  group.add(uniBase);
-  addSocketHoles(-0.035, -0.025, [[0, 0.012, 0.004]]);
-  // Ổ 3 chân tròn
-  addSocketHoles(0.035, -0.025, [
-    [-0.008, -0.006, 0.004],
-    [0.008, -0.006, 0.004],
-    [0, 0.008, 0.004],
-  ]);
-  // Ổ 2 chân tròn
-  addSocketHoles(0, 0.038, [
-    [-0.008, 0, 0.004],
-    [0.008, 0, 0.004],
-  ]);
+  const addEarthSlot = (x: number, z: number) => {
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.004, 0.004), holeMat);
+    slot.position.set(x, 0.0345, z);
+    socketBlock.add(slot);
+  };
+  // Hàng trên: 2 ổ 3 chấu (2 lỗ tròn + 1 khe nối đất)
+  for (const cx of [FLOOR_OUTLET_SOCKETS.threePinLeft.x, FLOOR_OUTLET_SOCKETS.threePinRight.x]) {
+    addRoundHole(cx - 0.0065, FLOOR_OUTLET_SOCKETS.threePinLeft.z);
+    addRoundHole(cx + 0.0065, FLOOR_OUTLET_SOCKETS.threePinLeft.z);
+    addEarthSlot(cx, FLOOR_OUTLET_SOCKETS.threePinLeft.z + 0.008);
+  }
+  // Hàng dưới: 2 ổ 2 chấu
+  for (const cx of [FLOOR_OUTLET_SOCKETS.twoPinLeft.x, FLOOR_OUTLET_SOCKETS.twoPinRight.x]) {
+    addRoundHole(cx - 0.0065, FLOOR_OUTLET_SOCKETS.twoPinLeft.z);
+    addRoundHole(cx + 0.0065, FLOOR_OUTLET_SOCKETS.twoPinLeft.z);
+  }
 
-  // Nắp đồng xoay quanh bản lề ở mép sau (z = -0.085)
-  const lidPivot = new THREE.Group();
-  lidPivot.name = 'FloorOutletLidPivot';
-  lidPivot.position.set(0, 0.008, -0.085);
-  group.add(lidPivot);
+  // Neo ổ cắm cho hệ bắt dính phích đồng hồ (chỉ 2 ổ 2 chấu dùng được
+  // với phích 2 chân đen; 2 ổ 3 chấu dành cho phích dao động kí).
+  const socketAnchors: THREE.Object3D[] = [];
+  for (const s of [FLOOR_OUTLET_SOCKETS.twoPinLeft, FLOOR_OUTLET_SOCKETS.twoPinRight]) {
+    const anchor = new THREE.Object3D();
+    anchor.position.set(s.x, FLOOR_OUTLET_SOCKET_TOP_Y_M, s.z);
+    socketBlock.add(anchor);
+    socketAnchors.push(anchor);
+  }
 
-  const lid = new THREE.Mesh(
-    new THREE.BoxGeometry(0.165, 0.007, 0.165),
-    brassMat,
-  );
-  lid.position.set(0, 0, 0.0825);
-  lid.castShadow = true;
-  lid.receiveShadow = true;
-  lidPivot.add(lid);
-
-  // Tay kéo / khe luồn dây ở mép trước nắp
-  const lidNotch = new THREE.Mesh(
-    new THREE.BoxGeometry(0.035, 0.008, 0.012),
-    holeMat,
-  );
-  lidNotch.position.set(0.055, 0, 0.16);
-  lidPivot.add(lidNotch);
-
-  // Phích cắm 3 chân của dây nguồn dao động kí (chỉ thấy khi mở nắp)
-  const plugGroup = new THREE.Group();
-  plugGroup.name = 'FloorOutletPlug';
-  plugGroup.position.set(0.035, 0.006, -0.025);
-  plugGroup.visible = false;
-  const plugBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.034, 0.028, 0.026),
-    plugMat,
-  );
-  plugBody.position.set(0, 0.014, 0);
-  plugBody.castShadow = true;
-  plugGroup.add(plugBody);
-  [
-    [-0.008, -0.006],
-    [0.008, -0.006],
-    [0, 0.008],
-  ].forEach(([dx, dz]) => {
-    const prong = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0032, 0.0032, 0.012, 10),
-      new THREE.MeshStandardMaterial({
-        color: 0xd4af37,
-        roughness: 0.3,
-        metalness: 0.9,
+  // Vòng sáng gợi ý ghim phích đồng hồ (setSocketHighlight bật/tắt)
+  const socketHighlightRings: THREE.Mesh[] = [];
+  for (const anchor of socketAnchors) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.011, 0.017, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
       }),
     );
-    prong.position.set(dx, -0.002, dz);
-    plugGroup.add(prong);
-  });
-  group.add(plugGroup);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(anchor.position.x, FLOOR_OUTLET_SOCKET_TOP_Y_M + 0.0015, anchor.position.z);
+    ring.visible = false;
+    socketBlock.add(ring);
+    socketHighlightRings.push(ring);
+  }
 
-  // Phích cắm 2 chân trắng của ổ nối dài Điện Quang (đợt sửa 3): cắm vào
-  // cụm ổ 2 chân tròn (0, 0.038), chỉ thấy khi mở nắp và ổ nối dài đang
-  // cắm dây. Chấu tròn mạ đồng thau như phích dao động kí.
-  const stripPlugGroup = new THREE.Group();
-  stripPlugGroup.name = 'FloorOutletStripPlug';
-  stripPlugGroup.position.set(0, 0.006, 0.038);
-  stripPlugGroup.visible = false;
-  const stripPlugBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.03, 0.024, 0.022),
-    plugMat,
-  );
-  stripPlugBody.position.set(0, 0.012, 0);
-  stripPlugBody.castShadow = true;
-  stripPlugGroup.add(stripPlugBody);
-  [
-    [-0.008, 0],
-    [0.008, 0],
-  ].forEach(([dx, dz]) => {
-    const prong = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0032, 0.0032, 0.012, 10),
-      new THREE.MeshStandardMaterial({
-        color: 0xd4af37,
-        roughness: 0.3,
-        metalness: 0.9,
-      }),
-    );
-    prong.position.set(dx, -0.002, dz);
-    stripPlugGroup.add(prong);
-  });
-  group.add(stripPlugGroup);
-
-  // Vòng sáng gợi ý ghim phích (đợt sửa 3.8): nằm phẳng trên tấm ổ quanh
-  // cụm ổ 3 chân tròn (0.035, -0.025) — chỉ hiện khi người dùng đang kéo
-  // phích cắm nguồn của dao động kí tới gần ổ.
+  // Vòng sáng gợi ý ghim phích dao động kí quanh ổ 3 chân phải
   const snapRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.03, 0.042, 32),
+    new THREE.RingGeometry(0.011, 0.017, 32),
     new THREE.MeshBasicMaterial({
       color: 0x22d3ee,
       side: THREE.DoubleSide,
@@ -2330,16 +2384,165 @@ export function buildFloorOutletGroup(): FloorOutletBuild {
   );
   snapRing.name = 'FloorOutletSnapRing';
   snapRing.rotation.x = -Math.PI / 2;
-  snapRing.position.set(0.035, 0.009, -0.025);
+  snapRing.position.set(
+    FLOOR_OUTLET_SOCKETS.threePinRight.x,
+    FLOOR_OUTLET_SOCKET_TOP_Y_M + 0.0015,
+    FLOOR_OUTLET_SOCKETS.threePinRight.z,
+  );
   snapRing.visible = false;
-  group.add(snapRing);
+  socketBlock.add(snapRing);
+
+  // Gắn runtime ổ cắm (cùng hình dạng với ổ nối dài Điện Quang) để hệ
+  // bắt dính phích đồng hồ tìm thấy 2 ổ 2 chấu này. Chỉ dùng các hàm hệ
+  // bắt dính cần (socketAnchors / getSocketWorldTransform /
+  // setSocketHighlight); dây nối dài + công tắc tổng không áp dụng cho ổ
+  // âm sàn nên để stub.
+  const floorOutletHandles = {
+    root: group,
+    stripGroup: socketBlock,
+    stripAnchor: socketBlock,
+    socketAnchors,
+    interactables: [],
+    cordMesh: new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    ),
+    cordCoilPoints: [],
+    setMasterPower: () => {},
+    setSocketHighlight: (socketIndex: number | null, mode: 'ready' | 'snap' = 'ready') => {
+      socketHighlightRings.forEach((ring, i) => {
+        const on = socketIndex === i;
+        ring.visible = on;
+        if (on) {
+          (ring.material as THREE.MeshBasicMaterial).color.setHex(
+            mode === 'snap' ? 0x22c55e : 0x38bdf8,
+          );
+          (ring.material as THREE.MeshBasicMaterial).opacity = mode === 'snap' ? 1 : 0.65;
+        }
+      });
+    },
+    getSocketWorldTransform: (
+      socketIndex: number,
+      outPos: THREE.Vector3,
+      outQuat: THREE.Quaternion,
+    ) => {
+      const idx = THREE.MathUtils.clamp(socketIndex, 0, socketAnchors.length - 1);
+      socketAnchors[idx].getWorldPosition(outPos);
+      socketAnchors[idx].getWorldQuaternion(outQuat);
+    },
+    dispose: () => {},
+  };
+  socketBlock.userData.powerOutletRuntime = {
+    assemblyRoot: group,
+    outlet: floorOutletHandles,
+    masterPowerOn: true,
+    lastAppliedMasterPower: true,
+    highlightSocketIndex: null,
+    highlightMode: 'ready',
+    cordHash: '',
+    cordConnected: false,
+  };
+
+  // Nắp inox xoay quanh bản lề ở mép sau (z = -0.06)
+  const lidPivot = new THREE.Group();
+  lidPivot.name = 'FloorOutletLidPivot';
+  lidPivot.position.set(0, 0.004, -0.06);
+  group.add(lidPivot);
+
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.12), steelMat);
+  lid.position.set(0, 0, 0.06);
+  lid.castShadow = true;
+  lid.receiveShadow = true;
+  lidPivot.add(lid);
+
+  // Mặt nắp: vân phay xước + chữ SINOAMIGO khắc chìm + tab bật/mũi tên
+  const lidTop = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.118, 0.118),
+    new THREE.MeshStandardMaterial({
+      map: createFloorOutletLidTexture(),
+      roughness: 0.32,
+      metalness: 0.85,
+    }),
+  );
+  lidTop.rotation.x = -Math.PI / 2;
+  lidTop.position.set(0, 0.0046, 0.06);
+  lidPivot.add(lidTop);
+
+  // Tab bật nhỏ ở mép trước nắp (nổi lên 2 mm để bấm)
+  const lidTab = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.002, 0.014), steelMat);
+  lidTab.position.set(0, 0.005, 0.108);
+  lidTab.castShadow = true;
+  lidPivot.add(lidTab);
+
+  // Phích cắm 3 chân của dây nguồn dao động kí (chỉ thấy khi mở nắp).
+  // Phích tĩnh cũ KHÔNG dùng nữa (phích dao động kí giờ kéo được, xem
+  // updateScopePowerCable) — giữ nhóm để tương thích interface, luôn ẩn.
+  const plugGroup = new THREE.Group();
+  plugGroup.name = 'FloorOutletPlug';
+  plugGroup.position.set(
+    FLOOR_OUTLET_SOCKETS.threePinRight.x,
+    FLOOR_OUTLET_SOCKET_TOP_Y_M,
+    FLOOR_OUTLET_SOCKETS.threePinRight.z,
+  );
+  plugGroup.visible = false;
+  const plugBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.034, 0.028, 0.026),
+    plugMat,
+  );
+  plugBody.position.set(0, 0.014, 0);
+  plugBody.castShadow = true;
+  plugGroup.add(plugBody);
+  [
+    [-0.0065, -0.008],
+    [0.0065, -0.008],
+    [0, 0.008],
+  ].forEach(([dx, dz]) => {
+    const prong = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0032, 0.0032, 0.012, 10),
+      brassMat,
+    );
+    prong.position.set(dx, -0.002, dz);
+    plugGroup.add(prong);
+  });
+  group.add(plugGroup);
+
+  // Phích cắm 2 chân trắng của ổ nối dài Điện Quang: cắm vào ổ 2 chấu
+  // trái hàng dưới, chỉ thấy khi mở nắp và ổ nối dài đang cắm dây.
+  const stripPlugGroup = new THREE.Group();
+  stripPlugGroup.name = 'FloorOutletStripPlug';
+  stripPlugGroup.position.set(
+    FLOOR_OUTLET_SOCKETS.twoPinLeft.x,
+    FLOOR_OUTLET_SOCKET_TOP_Y_M,
+    FLOOR_OUTLET_SOCKETS.twoPinLeft.z,
+  );
+  stripPlugGroup.visible = false;
+  const stripPlugBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.03, 0.024, 0.022),
+    plugMat,
+  );
+  stripPlugBody.position.set(0, 0.012, 0);
+  stripPlugBody.castShadow = true;
+  stripPlugGroup.add(stripPlugBody);
+  [
+    [-0.0065, 0],
+    [0.0065, 0],
+  ].forEach(([dx, dz]) => {
+    const prong = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0032, 0.0032, 0.012, 10),
+      brassMat,
+    );
+    prong.position.set(dx, -0.002, dz);
+    stripPlugGroup.add(prong);
+  });
+  group.add(stripPlugGroup);
 
   tagSubPart(group, 'floor-outlet');
   tagSubPart(lidPivot, 'floor-outlet-lid');
+  tagSubPart(socketBlock, 'floor-outlet');
   tagSubPart(plugGroup, 'floor-outlet');
   tagSubPart(stripPlugGroup, 'floor-outlet');
 
-  return { group, lidPivot, plugGroup, stripPlugGroup, snapRing };
+  return { group, lidPivot, socketBlock, socketAnchors, plugGroup, stripPlugGroup, snapRing };
 }
 
 // ============================================================================
@@ -4177,9 +4380,11 @@ export function stepAcousticLabWorld(
 ): boolean {
   const dt = Math.min(Math.max(dtRaw, 0.001), 0.05);
 
-  // Việc 6 (đợt sửa 3): nắp ổ điện âm sàn độc lập xoay quanh bản lề — hoạt
-  // hình ở đây để nắp vẫn mở/đậy mượt ngay cả khi chưa đặt dao động kí nào.
-  // Trả về true trong lúc nắp đang chuyển động để viewport giữ render.
+  // Việc 6 (đợt sửa 3, làm lại theo ảnh SINOAMIGO): nắp inox xoay quanh
+  // bản lề sau, ĐỒNG THỜI khối ổ cắm bật lên khỏi mặt sàn (mở) hoặc chìm
+  // xuống dưới sàn (đóng). Hoạt hình ở đây để nắp + khối ổ vẫn chuyển động
+  // mượt ngay cả khi chưa đặt dao động kí nào. Trả về true trong lúc đang
+  // chuyển động để viewport giữ render.
   let floorOutletAnimating = false;
   if (floorOutlet) {
     const targetLidRot = floorOutlet.lidOpen ? -1.85 : 0;
@@ -4191,6 +4396,14 @@ export function stepAcousticLabWorld(
       dt,
     );
     if (Math.abs(pivot.rotation.x - targetLidRot) > 0.001) {
+      floorOutletAnimating = true;
+    }
+    const targetBlockY = floorOutlet.lidOpen
+      ? FLOOR_OUTLET_BLOCK_RAISED_Y_M
+      : FLOOR_OUTLET_BLOCK_SUNK_Y_M;
+    const block = floorOutlet.build.socketBlock;
+    block.position.y = THREE.MathUtils.damp(block.position.y, targetBlockY, 10, dt);
+    if (Math.abs(block.position.y - targetBlockY) > 0.0005) {
       floorOutletAnimating = true;
     }
   }

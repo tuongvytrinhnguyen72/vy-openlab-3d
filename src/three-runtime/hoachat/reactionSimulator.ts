@@ -620,6 +620,13 @@ export interface SampleExperiment {
   liquidMl: number;
   solidMassG: number;
   heated: boolean;
+  /**
+   * Đủ bộ dụng cụ cần để tự làm bài này (cốc + lọ hóa chất + muỗng + đèn
+   * cồn nếu cần đun). Bấm bài mẫu CHỈ đặt các món này lên bàn (còn trống,
+   * dùng được thật) — KHÔNG đặt sẵn hóa chất, KHÔNG chạy sẵn phản ứng.
+   * Học sinh tự làm bài từ đầu (quyết của Tran 13:00 +07 ngày 2026-12-04).
+   */
+  equipmentAssetIds: string[];
 }
 
 export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
@@ -633,6 +640,7 @@ export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
     liquidMl: 30,
     solidMassG: 5,
     heated: false,
+    equipmentAssetIds: ['OL3D-EQP-BKR-0001', 'OL3D-EQP-CHM-ZN', 'OL3D-EQP-CHM-HCL', 'OL3D-EQP-SPOON-0001'],
   },
   {
     index: 2,
@@ -644,6 +652,7 @@ export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
     liquidMl: 30,
     solidMassG: 5,
     heated: false,
+    equipmentAssetIds: ['OL3D-EQP-BKR-0001', 'OL3D-EQP-CHM-CACO3', 'OL3D-EQP-CHM-HCL', 'OL3D-EQP-SPOON-0001'],
   },
   {
     index: 3,
@@ -655,6 +664,7 @@ export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
     liquidMl: 30,
     solidMassG: 5,
     heated: false,
+    equipmentAssetIds: ['OL3D-EQP-BKR-0001', 'OL3D-EQP-CHM-ZN', 'OL3D-EQP-CHM-CUSO4', 'OL3D-EQP-SPOON-0001'],
   },
   {
     index: 4,
@@ -666,6 +676,7 @@ export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
     liquidMl: 30,
     solidMassG: 5,
     heated: false,
+    equipmentAssetIds: ['OL3D-EQP-BKR-0001', 'OL3D-EQP-CHM-ZN', 'OL3D-EQP-CHM-BR2', 'OL3D-EQP-SPOON-0001'],
   },
   {
     index: 5,
@@ -677,6 +688,7 @@ export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
     liquidMl: 0,
     solidMassG: 5,
     heated: true,
+    equipmentAssetIds: ['OL3D-EQP-BKR-0001', 'OL3D-EQP-CHM-ZN', 'OL3D-EQP-CHM-S', 'OL3D-EQP-SPOON-0001', 'OL3D-EQP-ALC-0001'],
   },
   {
     index: 6,
@@ -688,6 +700,7 @@ export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
     liquidMl: 30,
     solidMassG: 5,
     heated: false,
+    equipmentAssetIds: ['OL3D-EQP-BKR-0001', 'OL3D-EQP-CHM-ZN', 'OL3D-EQP-CHM-H2SO4', 'OL3D-EQP-SPOON-0001'],
   },
   {
     index: 7,
@@ -699,6 +712,7 @@ export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
     liquidMl: 30,
     solidMassG: 5,
     heated: false,
+    equipmentAssetIds: ['OL3D-EQP-BKR-0001', 'OL3D-EQP-CHM-CACO3', 'OL3D-EQP-CHM-H2SO4', 'OL3D-EQP-SPOON-0001'],
   },
   {
     index: 8,
@@ -710,6 +724,7 @@ export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
     liquidMl: 30,
     solidMassG: 5,
     heated: false,
+    equipmentAssetIds: ['OL3D-EQP-BKR-0001', 'OL3D-EQP-CHM-NAOH', 'OL3D-EQP-CHM-CUSO4', 'OL3D-EQP-SPOON-0001'],
   },
   {
     index: 9,
@@ -721,8 +736,27 @@ export const SAMPLE_EXPERIMENTS: SampleExperiment[] = [
     liquidMl: 30,
     solidMassG: 5,
     heated: false,
+    equipmentAssetIds: ['OL3D-EQP-BKR-0001', 'OL3D-EQP-CHM-NAOH', 'OL3D-EQP-SPOON-0001', 'OL3D-EQP-WSB-0001'],
   },
 ];
+
+/**
+ * Bấm bài mẫu: CHỈ đặt đủ bộ dụng cụ của bài lên bàn (còn trống, dùng
+ * được thật) — KHÔNG đặt sẵn hóa chất, KHÔNG chạy sẵn phản ứng.
+ * `addAsset` là handleAddAssetToScene (tự rải vị trí theo số món trên bàn).
+ * Trả về danh sách assetId đã đặt (để test + thông báo).
+ */
+export function placeSampleEquipmentOnBench(
+  sample: SampleExperiment,
+  addAsset: (assetId: string) => void,
+): string[] {
+  const placed: string[] = [];
+  for (const assetId of sample.equipmentAssetIds) {
+    addAsset(assetId);
+    placed.push(assetId);
+  }
+  return placed;
+}
 
 /** Nhiệt độ hiển thị theo tiến trình phản ứng (0..1), nội suy tuyến tính. */
 export function reactionTemperatureAt(spec: TubeReactionSpec, progress: number): number {

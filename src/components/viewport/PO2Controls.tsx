@@ -7,7 +7,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   TriangleAlert,
-  Wind,
 } from 'lucide-react';
 import type { SceneInstance } from '../../domain/types';
 import {
@@ -42,7 +41,7 @@ import {
  *  - Lọ phosphor đỏ (red-phosphorus-bottle): mở/đậy nắp + lấy P lên muỗng.
  *  - Dụng cụ (tool): giải thích nguyên lý hoạt động thật.
  *
- * Đèn cồn, muỗng đốt, tủ hút, bình tia, quỳ tím DÙNG CHUNG với các thí
+ * Đèn cồn, muỗng đốt, bình tia, quỳ tím DÙNG CHUNG với các thí
  * nghiệm Natri + Clo / Sắt + Clo / Natri + Nước / Đốt bột nhôm — panel
  * này chỉ thêm quy trình đốt phosphor đỏ, không làm lại các panel đã có.
  */
@@ -59,8 +58,6 @@ export interface PO2ControlsProps {
   flaskInstance: SceneInstance | null;
   /** Lọ phosphor đỏ trên bàn (null = chưa đặt). */
   bottleInstance: SceneInstance | null;
-  /** Tủ hút (mặc định trong phòng hoặc thêm từ catalog) đang BẬT. */
-  hoodOn: boolean;
   /** Có đèn cồn nào trên bàn đang cháy không. */
   litLampOnBench: boolean;
   /** Có muỗng đốt (thìa sắt) trên bàn để đựng P đưa vào bình O₂ không. */
@@ -71,7 +68,6 @@ export interface PO2ControlsProps {
   keckClampOn: boolean;
   /** Chạy một hành động của máy trạng thái trên bình O₂. */
   onAction: (action: PO2Action) => void;
-  onToggleHood: () => void;
   /** Bấm vào kẹp Keck để tháo/lắp (kẹp dùng được như thật). */
   onToggleKeckClamp: () => void;
   /** Đặt các dụng cụ còn thiếu (lọ P + bình O₂ + muỗng đốt + đèn cồn + bình tia) cạnh bình. */
@@ -99,21 +95,19 @@ export const PO2Controls: React.FC<PO2ControlsProps> = ({
   toolInfo,
   flaskInstance,
   bottleInstance,
-  hoodOn,
   litLampOnBench,
   spoonReady,
   washBottleReady,
   keckClampOn,
   onAction,
-  onToggleHood,
   onToggleKeckClamp,
   onEnsureTools,
   onSpawnEquipment,
   onReset,
 }) => {
   const expState: PO2State = flaskInstance
-    ? pO2StateFromInstance(flaskInstance.instanceState, hoodOn)
-    : initialPO2State(hoodOn);
+    ? pO2StateFromInstance(flaskInstance.instanceState)
+    : initialPO2State();
   const hasFlask = flaskInstance !== null;
   const [amountText, setAmountText] = useState<string>(String(expState.amountG));
   const stoich = solvePO2Flask(Math.max(expState.amountG, 0), expState.o2RemainingMl);
@@ -247,7 +241,7 @@ export const PO2Controls: React.FC<PO2ControlsProps> = ({
           ? `Bình O₂: ${expState.flaskOpen ? 'đang MỞ nút' : expState.flaskSealed ? 'đang ĐẬY KÍN hoàn toàn' : 'đang đậy nút (có khe thoát khói)'} — khí O₂ còn ${Math.round(expState.o2RemainingMl)} mL. Kẹp Keck: ${keckClampOn ? 'ĐANG kẹp chặt nút bình' : 'đã tháo ra'}.`
           : 'Chưa đặt bình O₂ lên bàn.'}{' '}
         {expState.burning ? `🔥 Đang cháy bùng trong bình (tiến độ ${Math.round(expState.burnProgress * 100)}%) — chớp sáng trắng-vàng chói lòa!` : ''}
-        {expState.smokeLevel > 0.02 ? ` Khói trắng P₂O₅ trong bình: ${Math.round(expState.smokeLevel * 100)}%${hoodOn ? ' (tủ hút BẬT — khói tan nhanh).' : ' (tủ hút TẮT — khói tan chậm, rất độc).'}` : ''}
+        {expState.smokeLevel > 0.02 ? ` Khói trắng P₂O₅ trong bình: ${Math.round(expState.smokeLevel * 100)}% (khói tan chậm, rất độc).` : ''}
         {expState.hotSec > 0 ? ` Bình còn nóng — nguội sau ${Math.ceil(expState.hotSec)} s.` : expState.finished ? ' Bình đã nguội.' : ''}
         {expState.p2o5MassG > 0 ? ` Bột trắng P₂O₅ trong bình: ${formatGrams(expState.p2o5MassG)}.` : ''}
         {expState.dissolvedMl > 0 ? ` Đã hòa tan thành ${expState.dissolvedMl} mL dung dịch H₃PO₄ (pH ≈ ${expState.solutionPh?.toFixed(1)}).` : ''}
@@ -317,7 +311,7 @@ export const PO2Controls: React.FC<PO2ControlsProps> = ({
         </div>
       )}
       <div className="text-xs text-slate-400">
-        Mở bình O₂ khi tủ hút chưa bật thì bị chặn đỏ (khói P₂O₅ độc). Đậy kín hoàn toàn khi đang cháy thì bị chặn đỏ
+        Mở bình O₂ thì hiện cảnh báo khí 3 giây (khói P₂O₅ độc). Đậy kín hoàn toàn khi đang cháy thì bị chặn đỏ
         (áp suất tăng, bình có thể nổ) — chỉ đậy nút có khe thoát khói.
       </div>
     </div>
@@ -391,14 +385,6 @@ export const PO2Controls: React.FC<PO2ControlsProps> = ({
           <ShieldCheck className="h-3 w-3" />
           {expState.ppeOn ? 'Kính + găng: BẬT' : 'Kính + găng: TẮT'}
         </span>
-        <span
-          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${
-            hoodOn ? 'bg-emerald-500/20 text-emerald-200' : 'bg-slate-500/20 text-slate-300'
-          }`}
-        >
-          <Wind className="h-3 w-3" />
-          {hoodOn ? 'Tủ hút: BẬT' : 'Tủ hút: TẮT'}
-        </span>
         <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/20 px-2 py-0.5 text-slate-300">
           <Flame className="h-3 w-3" />
           {expState.burning
@@ -425,19 +411,14 @@ export const PO2Controls: React.FC<PO2ControlsProps> = ({
 
       {hasFlask && kind === 'flask' && (
         <>
-          {/* Đồ bảo hộ + tủ hút */}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              className={BTN_GHOST}
-              onClick={() => act({ type: 'toggle-ppe', ppeOn: !expState.ppeOn })}
-            >
-              {expState.ppeOn ? 'Tắt kính + găng' : 'Bật kính + găng'}
-            </button>
-            <button type="button" className={BTN_GHOST} onClick={onToggleHood}>
-              {hoodOn ? 'Tắt tủ hút' : 'Bật tủ hút'}
-            </button>
-          </div>
+          {/* Đồ bảo hộ */}
+          <button
+            type="button"
+            className={BTN_GHOST}
+            onClick={() => act({ type: 'toggle-ppe', ppeOn: !expState.ppeOn })}
+          >
+            {expState.ppeOn ? 'Tắt kính + găng' : 'Bật kính + găng'}
+          </button>
 
           {/* Lượng P: ô nhập số tự do + nút chọn nhanh (Q2). */}
           <div className="space-y-2 rounded-lg border border-slate-500/30 p-3">
@@ -535,7 +516,7 @@ export const PO2Controls: React.FC<PO2ControlsProps> = ({
             </div>
             <div className="text-xs text-slate-400">
               Học sinh tự do làm, sai thứ tự cũng được — engine dự trù kết quả theo từng thao tác.
-              Các mức chặn đỏ (lượng ≥ 0,5 g, mở bình khi tủ hút tắt, đậy kín khi đang cháy, chạm bình nóng, mở bình khi khói chưa tan) vẫn giữ nguyên.
+              Các mức chặn đỏ (lượng ≥ 0,5 g, đậy kín khi đang cháy, chạm bình nóng, mở bình khi khói chưa tan) vẫn giữ nguyên.
             </div>
           </div>
 

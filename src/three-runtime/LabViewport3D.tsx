@@ -4,6 +4,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
+  createQualityGovernor,
+  getDeviceQualityTier,
+  QUALITY_MAX_PIXEL_RATIO,
+} from './adaptiveQuality';
+import {
   AssetDefinition,
   LabEnvironment,
   ProceduralArchetype,
@@ -172,6 +177,8 @@ import {
   getPowerOutletTelemetry,
   MODE_DISPLAY,
   RANGE_DISPLAY,
+  FLOOR_OUTLET_ID,
+  FLOOR_OUTLET_SCENE_INSTANCE,
   stepDigitalTimerWorld,
   TIMER_MODES,
   triggerDigitalTimerResetSpring,
@@ -221,7 +228,7 @@ import {
   stepPhPaperBookletAnimation,
   stepPhPaperStripAnimation,
 } from './PhPaper3D';
-import { measurePipetteLiquid, pourEquivalents } from './phPaper/phPaperEngine';
+import { measurePipetteLiquid } from './phPaper/phPaperEngine';
 import { PhPaperControls } from '../components/viewport/PhPaperControls';
 import {
   LITMUS_STRIP_COUNT,
@@ -230,8 +237,6 @@ import {
 import { litmusColorForPh, type LitmusKind } from './hoachat/stoichiometry';
 import { LitmusControls } from '../components/viewport/LitmusControls';
 import {
-  buildFumeHoodModel,
-  stepFumeHoodAnimation,
   stepNaClFlaskAnimation,
   stepNaClSodiumBottleAnimation,
 } from './NaCl3D';
@@ -244,9 +249,7 @@ import {
   type NaClAction,
 } from './naCl/naClEngine';
 import {
-  getNaClDangerSnapshot,
   setNaClAlerts,
-  setNaClHoodOn,
   subscribeNaClDanger,
 } from './naCl/naClDangerStore';
 import { NaClControls } from '../components/viewport/NaClControls';
@@ -341,6 +344,7 @@ import {
 } from './pO2/pO2DangerStore';
 import { PO2Controls } from '../components/viewport/PO2Controls';
 import { PO2DangerBanner } from '../components/viewport/PO2DangerBanner';
+import GasWarningBanner from '../components/viewport/GasWarningBanner';
 import {
   computeOpticalLampKnobDragOffset,
   dragOpticalLampKnobAtWorldPoint,
@@ -425,7 +429,7 @@ import {
   LIQUID_REACTIONS,
   SAMPLE_EXPERIMENTS,
   TUBE_REACTIONS,
-  resolveTubeReaction,
+  placeSampleEquipmentOnBench,
 } from './hoachat/reactionSimulator';
 import {
   describePipetteSource,
@@ -831,7 +835,6 @@ function getEquipmentSymbol(asset: AssetDefinition): string {
       return '🔬';
     case 'laser-source':
     case 'optical-prism':
-    case 'semicircular-slab':
     case 'optical-lens':
       return '🔦';
     case 'galvanometer':
@@ -1562,14 +1565,6 @@ export function computeLiveEquipmentReadout(
           : 'Phát 3 chùm tia laser đỏ (650 nm) khảo sát khúc xạ và thấu kính',
     };
   }
-  if (arch === 'semicircular-slab') {
-    const inc = inst.instanceState.incidentAngleDeg ?? 30;
-    return {
-      readoutBadge: inc >= 42 ? `i = ${inc}° (PXTP!)` : `i = ${inc}° (Khúc xạ)`,
-      isDigitalScale: true,
-      interactionHint: 'Đổi góc tới i (20° / 40° / 60°) quan sát định luật khúc xạ & phản xạ toàn phần',
-    };
-  }
   if (arch === 'optical-lens') {
     return {
       readoutBadge: 'f = +100 mm',
@@ -1929,7 +1924,6 @@ function getRecommended360ScaleAndFraming(asset: AssetDefinition): {
     arch === 'wooden-test-tube-clamp' ||
     arch === 'test-tube-rack-6' ||
     arch === 'optical-prism' ||
-    arch === 'semicircular-slab' ||
     arch === 'laser-source'
   ) {
     return {
@@ -2400,7 +2394,7 @@ function get360EquipmentPartCallouts(
           pinNum: 4,
           partTitle: 'Đế từ tính & Chân căn chỉnh độ cao tia',
           functionDetail:
-            'Giữ đèn laser cố định trên bàn quang học và chỉnh góc nghiêng chùm sáng đi qua đúng tâm bản bán trụ.',
+            'Giữ đèn laser cố định trên bàn quang học và chỉnh góc nghiêng chùm sáng đi qua đúng tâm lăng kính / thấu kính.',
           side: 'right',
           topPercent: 64,
           pinXPercent: 50,
@@ -2408,53 +2402,6 @@ function get360EquipmentPartCallouts(
         },
       ];
 
-    case 'semicircular-slab':
-      return [
-        {
-          id: 'part-1',
-          pinNum: 1,
-          partTitle: 'Mặt phẳng phân cách tâm O (Đường kính bản)',
-          functionDetail:
-            'Nơi tia sáng tới đi vào hoặc đi ra để khảo sát định luật khúc xạ ánh sáng n₁·sin(i) = n₂·sin(r).',
-          side: 'left',
-          topPercent: 22,
-          pinXPercent: 48,
-          pinYPercent: 44,
-        },
-        {
-          id: 'part-2',
-          pinNum: 2,
-          partTitle: 'Mặt cong bán trụ thủy tinh quang học BK7 (n = 1.50)',
-          functionDetail:
-            'Mọi tia sáng đi qua tâm O đều vuông góc với mặt cong nên truyền thẳng không bị khúc xạ tại mặt cong.',
-          side: 'right',
-          topPercent: 30,
-          pinXPercent: 54,
-          pinYPercent: 46,
-        },
-        {
-          id: 'part-3',
-          pinNum: 3,
-          partTitle: 'Đĩa tròn chia độ 360° (4 góc phần tư 0°–90°)',
-          functionDetail:
-            'Đọc trực tiếp góc tới i, góc khúc xạ r và góc tới hạn phản xạ toàn phần i_th ≈ 41.8°.',
-          side: 'left',
-          topPercent: 58,
-          pinXPercent: 45,
-          pinYPercent: 56,
-        },
-        {
-          id: 'part-4',
-          pinNum: 4,
-          partTitle: 'Tia Laser mô phỏng Khúc xạ & Phản xạ toàn phần',
-          functionDetail:
-            'Hiển thị trực quan tia tới, tia phản xạ mờ và tia khúc xạ đổi góc theo thời gian thực khi xoay góc tới i.',
-          side: 'right',
-          topPercent: 64,
-          pinXPercent: 56,
-          pinYPercent: 56,
-        },
-      ];
 
     case 'optical-prism':
       return [
@@ -3391,28 +3338,23 @@ function get360EquipmentUsageGuide(
       };
 
     case 'laser-source':
-    case 'semicircular-slab':
     case 'optical-prism':
     case 'optical-lens':
     case 'magnifying-glass':
       return {
         standardFunction:
-          arch === 'semicircular-slab'
-            ? 'Khảo sát định luật khúc xạ ánh sáng và hiện tượng phản xạ toàn phần khi tia sáng truyền qua mặt phân cách hai môi trường.'
-            : arch === 'optical-prism'
+          arch === 'optical-prism'
               ? 'Khảo sát sự khúc xạ qua lăng kính và hiện tượng tán sắc ánh sáng trắng thành dải màu cầu vồng (SGK KHTN 9).'
               : arch === 'laser-source'
                 ? 'Tạo chùm tia sáng hẹp, song song (λ = 650 nm) làm tia sáng chuẩn để vẽ đường truyền ánh sáng trong các thí nghiệm Quang học.'
                 : 'Khảo sát sự hội tụ chùm tia sáng qua thấu kính lồi (f = 100 mm) và quan sát ảnh phóng đại của vật.',
         steps: [
           'Bước 1: Đặt thiết bị quang học lên mặt phẳng bàn ngang (có thể giảm độ sáng phòng xuống 20–30% để tia sáng rực rỡ nhất).',
-          'Bước 2: Bật nguồn đèn Laser và chiếu tia sáng đi là là trên mặt bảng chia độ qua tâm O của bản bán trụ / lăng kính / thấu kính.',
+          'Bước 2: Bật nguồn đèn Laser và chiếu tia sáng đi là là trên mặt bảng chia độ qua tâm O của lăng kính / thấu kính.',
           'Bước 3: Thay đổi góc tới i từ 0° đến 80° trong bảng Hiệu chỉnh thông số để quan sát góc khúc xạ r, góc lệch D và phản xạ toàn phần.',
         ],
         readingRule:
-          arch === 'semicircular-slab'
-            ? 'Định luật khúc xạ: sin(i) / sin(r) = n ≈ 1.50 · Góc tới hạn phản xạ toàn phần i_th ≈ 41.8°.'
-            : 'Đọc góc tới i, góc khúc xạ r trên vòng tròn chia độ 360° (ĐCNN 1°) hoặc tiêu cự f (mm).',
+          'Đọc góc tới i, góc khúc xạ r trên vòng tròn chia độ 360° (ĐCNN 1°) hoặc tiêu cự f (mm).',
         safetyNote:
           'Tuyệt đối không chiếu trực tiếp tia Laser vào mắt người đối diện; cầm vào phần đế hoặc vành khung để tránh in dấu vân tay lên mặt kính.',
       };
@@ -3656,27 +3598,65 @@ function computeExactPourPosition(
 /**
  * Tạo vân gỗ tự nhiên ấm áp cho mặt bàn thí nghiệm chuẩn openlan3dmixxx (#865432)
  */
+// Mặt bàn gỗ 2048×1024 sắc nét: ván gỗ dọc + vân gỗ + mắt gỗ, anisotropy 8
+// (trước đây chỉ 1024×512 sọc ngang phẳng nên nhìn mờ khi zoom gần).
 function createWoodBenchTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = 2048;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.fillStyle = '#865432';
-    ctx.fillRect(0, 0, 1024, 512);
-    for (let i = 0; i < 160; i++) {
-      ctx.fillStyle =
-        i % 2 === 0 ? 'rgba(110, 66, 36, 0.16)' : 'rgba(156, 102, 62, 0.12)';
-      const y = ((i * 3.2) % 512);
-      ctx.fillRect(0, y, 1024, 2 + (i % 3));
+    ctx.fillRect(0, 0, 2048, 1024);
+    // 8 tấm ván dọc, mỗi tấm một tông nâu khác nhau
+    const plankW = 2048 / 8;
+    for (let p = 0; p < 8; p++) {
+      const tone = 118 + ((p * 37) % 3) * 10;
+      ctx.fillStyle = `rgba(${tone}, ${Math.round(tone * 0.62)}, ${Math.round(tone * 0.36)}, 0.55)`;
+      ctx.fillRect(p * plankW, 0, plankW, 1024);
+      // Rãnh giữa các tấm ván
+      ctx.fillStyle = 'rgba(52, 30, 16, 0.85)';
+      ctx.fillRect(p * plankW, 0, 3, 1024);
+      // Vân gỗ: đường gợn sóng dọc tấm
+      for (let g = 0; g < 26; g++) {
+        const gx = p * plankW + 8 + ((g * 53) % (plankW - 16));
+        ctx.strokeStyle =
+          g % 3 === 0 ? 'rgba(96, 56, 28, 0.28)' : 'rgba(168, 112, 66, 0.20)';
+        ctx.lineWidth = 1 + (g % 3);
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        for (let y = 0; y <= 1024; y += 64) {
+          ctx.lineTo(gx + Math.sin((y / 1024) * Math.PI * 2 + g) * 5, y);
+        }
+        ctx.stroke();
+      }
+      // Mắt gỗ (vài vòng elip đồng tâm)
+      if (p % 2 === 0) {
+        const kx = p * plankW + plankW * 0.6;
+        const ky = 200 + ((p * 311) % 600);
+        for (let r = 4; r <= 22; r += 6) {
+          ctx.strokeStyle = 'rgba(70, 40, 18, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(kx, ky, r * 1.7, r, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
     }
+    // Bóng đổ nhẹ làm nổi vân
+    const sheen = ctx.createLinearGradient(0, 0, 2048, 0);
+    sheen.addColorStop(0, 'rgba(255, 220, 160, 0.05)');
+    sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+    sheen.addColorStop(1, 'rgba(0, 0, 0, 0.08)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, 2048, 1024);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 }
 
@@ -5578,7 +5558,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   // Tủ hút mặc định trong phòng (môi trường, như ổ điện âm sàn): build 3D
   // gắn vào scene ở effect setup; trạng thái BẬT/TẮT sống trong
   // naClDangerStore (kho dùng chung với banner + panel).
-  const fumeHoodBuildRef = useRef<ReturnType<typeof buildFumeHoodModel> | null>(null);
 
   /** Bình khí clo đang làm thí nghiệm (instance đầu tiên trên bàn). */
   const findNaClFlask = () =>
@@ -5597,18 +5576,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
           'chemical-bottle-na-metal',
     ) ?? null;
-
-  /** Tủ hút có đang BẬT không: tủ mặc định trong phòng HOẶC bất kỳ tủ
-   *  hút nào thêm từ catalog đang bật. */
-  const effectiveNaClHoodOn = () =>
-    getNaClDangerSnapshot().hoodOn ||
-    instancesRef.current.some(
-      (i) =>
-        i.visible &&
-        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
-          'fume-hood' &&
-        Boolean(i.instanceState.fumeHoodOn),
-    );
 
   /** Số giây nắp lọ natri đã mở (đồng hồ performance.now, như nowChemSec). */
   const naClSodiumCapOpenSec = () => {
@@ -5629,30 +5596,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     }
     const state = naClStateFromInstance(
       flask.instanceState,
-      effectiveNaClHoodOn(),
       naClSodiumCapOpenSec(),
     );
     setNaClAlerts(activeRedDanger(state), activeAmberWarning(state));
   };
 
-  /** Bật/tắt tủ hút mặc định trong phòng (store dùng chung). */
-  const toggleNaClDefaultHood = () => {
-    const next = !getNaClDangerSnapshot().hoodOn;
-    setNaClHoodOn(next);
-    labSoundEngine.play('ui-toggle', 0.85);
-    onNotifyRef.current(
-      next
-        ? '🌬️ Đã BẬT tủ hút — quạt hút chạy, đèn trong tủ sáng. Giờ có thể mở bình khí độc an toàn.'
-        : '🌬️ Đã TẮT tủ hút — quạt ngừng, đèn trong tủ tối. Không mở bình khí độc khi tủ hút tắt.',
-      next ? 'success' : 'warning',
-    );
-    refreshNaClDangerStore();
-    requestRenderRef.current();
-  };
-
   /**
    * Điều phối trung tâm thí nghiệm Natri + Clo: dựng NaClState từ
-   * instanceState của bình clo (+ tủ hút hiệu dụng + thời gian mở nắp
+   * instanceState của bình clo (+ thời gian mở nắp
    * lọ natri), chạy máy trạng thái naClReduce, ghi patch trở lại
    * instanceState, đồng bộ nắp lọ natri / kẹp / muỗng đốt, cập nhật
    * banner cảnh báo 2 mức + thông báo + âm thanh.
@@ -5677,7 +5628,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const bottle = findNaClSodiumBottle();
     const state = naClStateFromInstance(
       flask.instanceState,
-      effectiveNaClHoodOn(),
       naClSodiumCapOpenSec(),
     );
     const result = naClReduce(state, action);
@@ -5891,8 +5841,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   };
 
   // Đăng ký theo dõi kho cảnh báo Natri + Clo để panel NaClControls cập
-  // nhật khi tủ hút bật/tắt hoặc cảnh báo đổi mức (store chỉ emit khi id
-  // cảnh báo / trạng thái tủ hút đổi nên không gây render liên tục).
+  // nhật khi cảnh báo đổi mức (store chỉ emit khi id
+  // cảnh báo đổi nên không gây render liên tục).
   const [, setNaClStoreVersion] = useState(0);
   useEffect(
     () =>
@@ -5905,7 +5855,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   // ===========================================================================
   // THÍ NGHIỆM DÂY SẮT + CLO → SẮT(III) CHLORIDE (2Fe + 3Cl₂ → 2FeCl₃)
   // ===========================================================================
-  // Dùng chung bình khí clo + đèn cồn + kẹp gắp + tủ hút với thí nghiệm
+  // Dùng chung bình khí clo + đèn cồn + kẹp gắp với thí nghiệm
   // Natri + Clo. Chỉ thêm mới: dây sắt cuộn lò xo + bình tia (wash
   // bottle). Trạng thái thí nghiệm sống trên instanceState của bình clo
   // (trường feCl*), như NaCl sống trên trường naCl*.
@@ -5945,16 +5895,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       setFeClAlerts(null, null);
       return;
     }
-    const state = feClStateFromInstance(
-      flask.instanceState,
-      effectiveNaClHoodOn(),
-    );
+    const state = feClStateFromInstance(flask.instanceState);
     setFeClAlerts(activeFeClRedDanger(state), activeFeClAmberWarning(state));
   };
 
   /**
    * Điều phối trung tâm thí nghiệm Sắt + Clo: dựng FeClState từ
-   * instanceState của bình clo (+ tủ hút hiệu dụng), chạy máy trạng thái
+   * instanceState của bình clo, chạy máy trạng thái
    * feClReduce, ghi patch trở lại instanceState, đồng bộ dây sắt /
    * bình tia, cập nhật banner cảnh báo 2 mức + thông báo + âm thanh.
    * Chặn thao tác khi phản ứng Natri + Clo đang cháy (chung 1 bình clo).
@@ -5978,10 +5925,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       );
       return;
     }
-    const state = feClStateFromInstance(
-      flask.instanceState,
-      effectiveNaClHoodOn(),
-    );
+    const state = feClStateFromInstance(flask.instanceState);
     const result = feClReduce(state, action);
     const patch = feClInstancePatchFromState(result.state);
     onUpdateInstanceStateRef.current?.(flask.instanceId, patch);
@@ -6185,7 +6129,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   // ===========================================================================
   // THÍ NGHIỆM NATRI + NƯỚC (2Na + 2H₂O → 2NaOH + H₂↑)
   // ===========================================================================
-  // Dùng chung lọ natri + dao cắt + kẹp gắp + tủ hút với thí nghiệm Natri
+  // Dùng chung lọ natri + dao cắt + kẹp gắp với thí nghiệm Natri
   // + Clo. Chỉ thêm mới: chậu thủy tinh lớn, đĩa Petri, lọ phenolphthalein.
   // Trạng thái thí nghiệm sống trên instanceState của ĐĨA PETRI (trường
   // naH2O*), vì đĩa vừa đựng mẩu natri khô để cắt, vừa là đĩa phản ứng ở
@@ -6266,7 +6210,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     }
     const state = naH2OStateFromInstance(
       dish.instanceState,
-      effectiveNaClHoodOn(),
       naClSodiumCapOpenSec(),
     );
     setNaH2OAlerts(activeNaH2ORedDanger(state), activeNaH2OAmberWarning(state));
@@ -6274,7 +6217,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
   /**
    * Điều phối trung tâm thí nghiệm Natri + Nước: dựng NaH2OState từ
-   * instanceState của đĩa Petri (+ tủ hút hiệu dụng + thời gian mở nắp
+   * instanceState của đĩa Petri (+ thời gian mở nắp
    * lọ natri), chạy máy trạng thái naH2OReduce, ghi patch trở lại
    * instanceState, đồng bộ nắp lọ natri / màn hình LCD cân điện tử, cập
    * nhật banner cảnh báo 2 mức + thông báo + âm thanh.
@@ -6303,7 +6246,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const bottle = findNaClSodiumBottle();
     const state = naH2OStateFromInstance(
       dish.instanceState,
-      effectiveNaClHoodOn(),
       naClSodiumCapOpenSec(),
     );
     const result = naH2OReduce(state, action);
@@ -6578,10 +6520,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       setAlO2Alerts(null, null);
       return;
     }
-    const state = alO2StateFromInstance(
-      dish.instanceState,
-      effectiveNaClHoodOn(),
-    );
+    const state = alO2StateFromInstance(dish.instanceState);
     setAlO2Alerts(activeAlO2RedDanger(state), activeAlO2AmberWarning(state));
   };
 
@@ -6593,7 +6532,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   // thái. Hệ cảnh báo 2 mức + TẤT CẢ các mức chặn đỏ GIỮ NGUYÊN.
   // Trạng thái thí nghiệm sống trên instanceState của BÌNH O₂ (trường
   // pO2*), dùng chung bình với bài Al. Dùng chung đèn cồn + muỗng đốt +
-  // tủ hút + bình tia + quỳ tím với các thí nghiệm khác. Kẹp Keck đỏ là
+  // bình tia + quỳ tím với các thí nghiệm khác. Kẹp Keck đỏ là
   // node trên bình O₂ (dùng chung hàm alO2KeckClampOn/toggleAlO2KeckClamp).
 
   /** Bình O₂ đang làm thí nghiệm P + O₂ (instance đầu tiên trên bàn). */
@@ -6612,10 +6551,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const isPO2Burning = () => {
     const flask = findPO2Flask();
     if (!flask) return false;
-    const state = pO2StateFromInstance(
-      flask.instanceState,
-      effectiveNaClHoodOn(),
-    );
+    const state = pO2StateFromInstance(flask.instanceState);
     return isPO2ReactionRunning(state);
   };
 
@@ -6628,20 +6564,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       setPO2Alerts(null, null);
       return;
     }
-    const state = pO2StateFromInstance(
-      flask.instanceState,
-      effectiveNaClHoodOn(),
-    );
+    const state = pO2StateFromInstance(flask.instanceState);
     setPO2Alerts(activePO2RedDanger(state), activePO2AmberWarning(state));
   };
 
   /**
    * Điều phối trung tâm thí nghiệm P + O₂: dựng PO2State từ
-   * instanceState của bình O₂ (+ tủ hút hiệu dụng), chạy máy trạng thái
+   * instanceState của bình O₂, chạy máy trạng thái
    * pO2Reduce, ghi patch trở lại instanceState, đồng bộ nắp lọ P đỏ,
    * cập nhật banner cảnh báo 2 mức + thông báo + âm thanh.
    * Chặn thao tác khi phản ứng Natri + Clo / Sắt + Clo / Đốt bột nhôm
-   * đang cháy (dùng chung đèn cồn + muỗng đốt + tủ hút).
+   * đang cháy (dùng chung đèn cồn + muỗng đốt).
    */
   const dispatchPO2Action = (action: PO2Action) => {
     const flask = findPO2Flask();
@@ -6662,10 +6595,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       );
       return;
     }
-    const state = pO2StateFromInstance(
-      flask.instanceState,
-      effectiveNaClHoodOn(),
-    );
+    const state = pO2StateFromInstance(flask.instanceState);
     const result = pO2Reduce(state, action);
     const patch = pO2InstancePatchFromState(result.state);
     onUpdateInstanceStateRef.current?.(flask.instanceId, patch);
@@ -6790,11 +6720,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
   /**
    * Điều phối trung tâm thí nghiệm Đốt bột nhôm: dựng AlO2State từ
-   * instanceState của đĩa kết tinh (+ tủ hút hiệu dụng), chạy máy trạng
+   * instanceState của đĩa kết tinh, chạy máy trạng
    * thái alO2Reduce, ghi patch trở lại instanceState, đồng bộ nắp lọ
    * bột nhôm, cập nhật banner cảnh báo 2 mức + thông báo + âm thanh.
    * Chặn thao tác khi phản ứng Natri + Clo / Sắt + Clo đang cháy (dùng
-   * chung đèn cồn + kẹp gắp + tủ hút).
+   * chung đèn cồn + kẹp gắp).
    */
   const dispatchAlO2Action = (action: AlO2Action) => {
     const dish = findAlO2Dish();
@@ -6815,10 +6745,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       );
       return;
     }
-    const state = alO2StateFromInstance(
-      dish.instanceState,
-      effectiveNaClHoodOn(),
-    );
+    const state = alO2StateFromInstance(dish.instanceState);
     const result = alO2Reduce(state, action);
     const patch = alO2InstancePatchFromState(result.state);
     onUpdateInstanceStateRef.current?.(dish.instanceId, patch);
@@ -8545,7 +8472,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         arch === 'vernier-caliper' ||
         arch === 'digital-multimeter' ||
         arch === 'galvanometer' ||
-        arch === 'semicircular-slab' ||
         arch === 'optical-microscope' ||
         Boolean(htmlEquipmentModuleRegistry.getModule(asset.assetId));
 
@@ -9105,8 +9031,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     if (renderer) {
       renderer.toneMappingExposure =
         factor <= 1
-          ? THREE.MathUtils.lerp(0.26, 1.08, factor)
-          : THREE.MathUtils.lerp(1.08, 1.38, factor - 1);
+          ? THREE.MathUtils.lerp(0.26, 1.12, factor)
+          : THREE.MathUtils.lerp(1.12, 1.42, factor - 1);
     }
 
     setGraphicsSettings((prev) => ({
@@ -10426,8 +10352,31 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.toneMappingExposure = 1.12;
+    // Chất lượng render theo thiết bị (Tran 14:07): điện thoại/máy yếu
+    // bắt đầu ở độ phân giải thấp hơn để giữ 60 FPS; governor dưới đây
+    // sẽ hạ/tăng dần theo khung hình thực tế.
+    const deviceQualityTier = getDeviceQualityTier({
+      isSoftwareGl,
+      isCoarsePointer:
+        typeof window !== 'undefined' &&
+        window.matchMedia('(pointer: coarse)').matches,
+      hardwareConcurrency:
+        typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined,
+      deviceMemory:
+        typeof navigator !== 'undefined'
+          ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+          : undefined,
+      screenWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    });
+    const qualityGovernor = createQualityGovernor(
+      QUALITY_MAX_PIXEL_RATIO[deviceQualityTier],
+    );
+    renderer.setPixelRatio(
+      isSoftwareGl
+        ? 1
+        : Math.min(window.devicePixelRatio, qualityGovernor.currentPixelRatio()),
+    );
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -10439,7 +10388,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x131c2e);
-    scene.fog = new THREE.FogExp2(0x131c2e, 0.075);
+    scene.fog = new THREE.FogExp2(0x131c2e, 0.05);
     sceneRef.current = scene;
 
     // Studio PBR Environment reflections via RoomEnvironment + PMREMGenerator
@@ -10474,11 +10423,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     cameraRef.current = camera;
 
     // Studio Lighting Rig chuẩn openlan3dmixxx.vercel.app
-    const hemiLight = new THREE.HemisphereLight(0xfff8f0, 0x334155, 0.68);
+    const hemiLight = new THREE.HemisphereLight(0xfff8f0, 0x334155, 0.72);
     hemiLight.name = 'env_hemi_light';
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.7);
     keyLight.name = 'env_key_light';
     keyLight.position.set(1.2, BENCH_SURFACE_Y + 2.3, 1.4);
     keyLight.castShadow = !isSoftwareGl;
@@ -10500,12 +10449,25 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     fillLight.position.set(-1.6, BENCH_SURFACE_Y + 1.3, -1.0);
     scene.add(fillLight);
 
+    // Đèn trần ấm trên mặt bàn: ánh sáng từ trên xuống làm kim loại +
+    // thủy tinh nổi bật, bóng đổ mềm và tự nhiên hơn (không đổ bóng).
+    const ceilingLight = new THREE.PointLight(0xfff2d9, 2, 5, 2);
+    ceilingLight.name = 'env_ceiling_light';
+    ceilingLight.position.set(0, BENCH_SURFACE_Y + 1.8, 0.3);
+    scene.add(ceilingLight);
+
     // Build Standard Lab Room & Warm Wood Bench (#865432)
     const woodTex = createWoodBenchTexture();
-    const benchTopMat = new THREE.MeshStandardMaterial({
+    // Mặt bàn gỗ bóng mờ (đánh vecni): lớp clearcoat phản chiếu mềm ánh
+    // đèn + dụng cụ kim loại, vẫn giữ vân gỗ — đẹp như bàn lab thật mà
+    // không tốn thêm lượt render.
+    const benchTopMat = new THREE.MeshPhysicalMaterial({
       map: woodTex,
-      roughness: 0.56,
+      roughness: 0.5,
       metalness: 0.05,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.3,
+      envMapIntensity: 0.7,
     });
     benchTopMat.name = 'bench_top_mat';
     const benchGroup = buildDaylightScienceClassroom(benchTopMat);
@@ -10545,26 +10507,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       outlet.group.position.set(0.3, 0, 0.28);
       scene.add(outlet.group);
       floorOutletRef.current = outlet;
-    }
-
-    // Tủ hút mặc định trong phòng thí nghiệm (thí nghiệm Natri + Clo):
-    // đặt sẵn như ổ điện âm sàn (không cần lấy từ catalog), TẮT sẵn;
-    // học sinh bấm nút trên tủ để BẬT khi cần làm thí nghiệm sinh khí
-    // độc. Đặt SÁT TƯỜNG SAU, phía góc trái: mặt sau tủ (z cục bộ -0,35)
-    // chạm mặt trong tường sau (Z = -3,75) nên tâm tủ ở Z = -3,39 (chừa
-    // 1 cm chống z-fighting); tâm X = -2,30 — tủ trải X -2,75..-1,85,
-    // cách mép trái bảng đen (X = -1,30) 0,55 m nên không che bảng, cách
-    // ổ điện âm tường (1,05, -3,75) và ổ âm sàn (0,30, 0,28) rất xa, không
-    // chắn bàn thí nghiệm (X -1..+1, Z -0,5..+0,5) hay kệ gỗ 2 bên.
-    // Không xoay (rotation.y = 0): mặt trước (cửa kính, nút bấm) hướng
-    // +Z thẳng vào phòng; từ góc camera mặc định (0, 2,05, 2,30) tủ lệch
-    // trục nhìn ~25° (nửa góc nhìn ngang ~42°) nên vẫn thấy rõ mặt trước.
-    {
-      const hood = buildFumeHoodModel();
-      hood.group.position.set(-2.3, 0, -3.39);
-      hood.group.rotation.y = 0;
-      scene.add(hood.group);
-      fumeHoodBuildRef.current = hood;
     }
 
     // Duy nhất 1 Hệ Trục Góc Bàn Cố Định O(0,0,0) (X, Y thuộc cạnh bàn, Z đứng) + Lưới Bàn & Lưới Không Gian
@@ -10708,9 +10650,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     pouringStreamGroup.visible = false;
 
     const pourOuterMat = new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.24,
+      color: 0x7dd3fc,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.15,
       roughness: 0.04,
       metalness: 0.05,
       ior: 1.333,
@@ -10741,6 +10683,30 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     pourCoreMesh.name = 'pour_core';
     pourCoreMesh.renderOrder = 7;
     pouringStreamGroup.add(pourCoreMesh);
+
+    // Đoạn dưới của tia rót: nước rơi càng lúc càng thẳng đứng do trọng
+    // lực nên tia thật CONG (parabol), không phải một hình trụ thẳng.
+    // Đoạn trên (pour_outer/pour_core) nghiêng theo miệng bình, đoạn dưới
+    // này gần thẳng đứng — nối hai đoạn lại thành tia cong.
+    const pourOuterLowerMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0020, 0.0032, 0.14, 18),
+      pourOuterMat,
+    );
+    pourOuterLowerMesh.name = 'pour_outer_lower';
+    pourOuterLowerMesh.renderOrder = 6;
+    pouringStreamGroup.add(pourOuterLowerMesh);
+    const pourCoreLowerMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0010, 0.0016, 0.14, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.94,
+        depthWrite: false,
+      }),
+    );
+    pourCoreLowerMesh.name = 'pour_core_lower';
+    pourCoreLowerMesh.renderOrder = 7;
+    pouringStreamGroup.add(pourCoreLowerMesh);
 
     const pourDropGeo = new THREE.SphereGeometry(0.0026, 12, 12);
     for (let d = 0; d < 6; d++) {
@@ -10945,6 +10911,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
          * ~10 khung hình/giây. Các mô phỏng khác vẫn dùng dt đã kẹp.
          */
         const dtRaw = Math.min(0.1, rawDtSec);
+
+        // Governor chất lượng: chỉ đo khi khung hình chạy liên tiếp
+        // (đang kéo/hoạt hình); máy chậm thì hạ pixelRatio rồi tắt bóng đổ.
+        const qualityAction = qualityGovernor.observeFrame(rawDtSec * 1000, now);
+        if (qualityAction) {
+          renderer.setPixelRatio(
+            Math.min(window.devicePixelRatio, qualityGovernor.currentPixelRatio()),
+          );
+          keyLight.castShadow = !isSoftwareGl && !qualityGovernor.shadowsOff();
+        }
 
         let needsMoreFrames = false;
 
@@ -11451,11 +11427,23 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   const spoutY = _lipWorldPos.y;
                   const spoutZ = _lipWorldPos.z;
                   const len = Math.max(0.045, spoutY - dstSurfaceWorldY);
-                  const midX = (spoutX + pourAnim.targetX) * 0.5;
-                  const midY = dstSurfaceWorldY + len * 0.5;
-                  const midZ = (spoutZ + pourAnim.targetZ) * 0.5;
-                  const dx = pourAnim.targetX - spoutX;
-                  const tiltAng = Math.atan2(dx, len);
+                  // Tia rót CONG (parabol): điểm giữa võng xuống do trọng
+                  // lực — đoạn trên nghiêng theo miệng bình, đoạn dưới gần
+                  // thẳng đứng. P(t) nội suy miệng → đích, y trừ t²·len·0.22.
+                  const pourCurvePoint = (t: number) => ({
+                    x: THREE.MathUtils.lerp(spoutX, pourAnim.targetX, t),
+                    y:
+                      THREE.MathUtils.lerp(spoutY, dstSurfaceWorldY, t) -
+                      t * t * len * 0.22,
+                    z: THREE.MathUtils.lerp(spoutZ, pourAnim.targetZ, t),
+                  });
+                  const midP = pourCurvePoint(0.55);
+                  const midX = midP.x;
+                  const midY = midP.y;
+                  const midZ = midP.z;
+                  const dx = midX - spoutX;
+                  const dyUp = spoutY - midY;
+                  const tiltAng = Math.atan2(dx, dyUp);
 
                   const streamGrp = pouringStreamRef.current;
                   streamGrp.visible = true;
@@ -11491,7 +11479,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         ? 0xd97706
                         : isColorlessAgNO3Pour
                           ? 0xf8fafc
-                          : 0x38bdf8;
+                          : 0x7dd3fc;
                   const pourCoreColorHex =
                     pourSrcArch === 'chemical-bottle-cuso4' ||
                     pourSrcInst?.instanceState.liquidSubstance === 'cuso4'
@@ -11502,10 +11490,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         : isColorlessAgNO3Pour
                           ? 0xffffff
                           : 0xe0f2fe;
+                  // Đoạn trên: miệng bình → điểm giữa cong (nghiêng theo miệng).
+                  const upperLen = Math.hypot(dx, dyUp);
                   if (outerM) {
-                    outerM.position.set(midX, midY, midZ);
+                    outerM.position.set(
+                      (spoutX + midX) / 2,
+                      (spoutY + midY) / 2,
+                      (spoutZ + midZ) / 2,
+                    );
                     outerM.rotation.z = -tiltAng;
-                    outerM.scale.set(pulse, len / 0.14, pulse);
+                    outerM.scale.set(pulse, upperLen / 0.14, pulse);
                     if (
                       outerM.material instanceof THREE.MeshPhysicalMaterial ||
                       outerM.material instanceof THREE.MeshStandardMaterial ||
@@ -11518,11 +11512,47 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     }
                   }
                   if (coreM) {
-                    coreM.position.set(midX, midY, midZ);
+                    coreM.position.set(
+                      (spoutX + midX) / 2,
+                      (spoutY + midY) / 2,
+                      (spoutZ + midZ) / 2,
+                    );
                     coreM.rotation.z = -tiltAng;
-                    coreM.scale.set(pulse * 0.9, len / 0.14, pulse * 0.9);
+                    coreM.scale.set(pulse * 0.9, upperLen / 0.14, pulse * 0.9);
                     if (coreM.material instanceof THREE.MeshBasicMaterial) {
                       coreM.material.color.setHex(pourCoreColorHex);
+                    }
+                  }
+                  // Đoạn dưới: điểm giữa → mặt chất lỏng đích (gần thẳng đứng).
+                  const lowerDx = pourAnim.targetX - midX;
+                  const lowerDy = midY - dstSurfaceWorldY;
+                  const lowerLen = Math.max(0.01, Math.hypot(lowerDx, lowerDy));
+                  const lowerTilt = Math.atan2(lowerDx, lowerDy);
+                  const outerLower = streamGrp.getObjectByName('pour_outer_lower') as
+                    | THREE.Mesh
+                    | undefined;
+                  const coreLower = streamGrp.getObjectByName('pour_core_lower') as
+                    | THREE.Mesh
+                    | undefined;
+                  if (outerLower) {
+                    outerLower.position.set(
+                      (midX + pourAnim.targetX) / 2,
+                      (midY + dstSurfaceWorldY) / 2,
+                      (midZ + pourAnim.targetZ) / 2,
+                    );
+                    outerLower.rotation.z = -lowerTilt;
+                    outerLower.scale.set(pulse * 0.92, lowerLen / 0.14, pulse * 0.92);
+                  }
+                  if (coreLower) {
+                    coreLower.position.set(
+                      (midX + pourAnim.targetX) / 2,
+                      (midY + dstSurfaceWorldY) / 2,
+                      (midZ + pourAnim.targetZ) / 2,
+                    );
+                    coreLower.rotation.z = -lowerTilt;
+                    coreLower.scale.set(pulse * 0.85, lowerLen / 0.14, pulse * 0.85);
+                    if (coreLower.material instanceof THREE.MeshBasicMaterial) {
+                      coreLower.material.color.setHex(pourCoreColorHex);
                     }
                   }
 
@@ -12308,24 +12338,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
           // Thí nghiệm Natri + Clo: hiệu ứng bình clo (lửa cam → sáng
           // vàng-trắng → khói trắng + tinh thể, nứt khi ≥ 2 g), nắp lọ
-          // natri trượt sang cạnh khi mở, quạt + đèn tủ hút (mặc định
-          // trong phòng và tủ thêm từ catalog). Tiến trình phản ứng
+          // natri trượt sang cạnh khi mở. Tiến trình phản ứng
           // (6 s) + làm nguội bình (4 s) do App tick 125 ms/lần — vòng
           // lặp này chỉ chạy hoạt hình + tính lại cảnh báo 2 mức (nắp
-          // lọ natri mở > 20 s, khói khi tủ hút tắt).
-          {
-            const envHood = fumeHoodBuildRef.current;
-            if (envHood) {
-              if (
-                stepFumeHoodAnimation(
-                  envHood.group,
-                  getNaClDangerSnapshot().hoodOn,
-                  dt,
-                )
-              ) {
-                needsMoreFrames = true;
-              }
-            }
+          // lọ natri mở > 20 s, khói khi đang phản ứng).
             for (const inst of instancesRef.current) {
               if (!inst.visible) continue;
               const asset = assetsMapRef.current.get(inst.assetId);
@@ -12358,7 +12374,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 if (dish) {
                   const st = naH2OStateFromInstance(
                     dish.instanceState,
-                    effectiveNaClHoodOn(),
                     naClSodiumCapOpenSec(),
                   );
                   applyNaH2OBasinState(obj, st);
@@ -12371,7 +12386,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 // thái sống trên chính đĩa Petri này.
                 const st = naH2OStateFromInstance(
                   inst.instanceState,
-                  effectiveNaClHoodOn(),
                   naClSodiumCapOpenSec(),
                 );
                 applyNaH2ODishState(obj, st);
@@ -12384,10 +12398,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 // Thí nghiệm Đốt bột nhôm (4Al + 3O₂ → 2Al₂O₃): trạng thái
                 // sống trên chính đĩa này — lửa mồi, đống bột, lửa cháy
                 // + tia lửa trắng, bột trắng Al₂O₃ sau khi cháy.
-                const st = alO2StateFromInstance(
-                  inst.instanceState,
-                  effectiveNaClHoodOn(),
-                );
+                const st = alO2StateFromInstance(inst.instanceState);
                 updateAlO2DishVisuals(obj, st);
                 animateAlO2Dish(obj, nowChemSec, st);
                 if (st.burning || st.dishFireLit) needsMoreFrames = true;
@@ -12417,10 +12428,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 // chính bình này (mặc định đang kẹp).
                 const dish = findAlO2Dish();
                 const st = dish
-                  ? alO2StateFromInstance(
-                      dish.instanceState,
-                      effectiveNaClHoodOn(),
-                    )
+                  ? alO2StateFromInstance(dish.instanceState)
                   : initialAlO2State();
                 updateAlO2FlaskVisuals(
                   obj,
@@ -12432,10 +12440,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 // Thí nghiệm P + O₂ (dùng chung bình): chớp sáng trắng-
                 // vàng + khói P₂O₅ + bột trắng P₂O₅ + dung dịch H₃PO₄
                 // theo trạng thái sống trên chính bình này.
-                const pSt = pO2StateFromInstance(
-                  inst.instanceState,
-                  effectiveNaClHoodOn(),
-                );
+                const pSt = pO2StateFromInstance(inst.instanceState);
                 if (
                   stepPO2FlaskAnimation(
                     obj,
@@ -12454,22 +12459,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 // bình O₂.
                 const flask = findPO2Flask();
                 if (flask) {
-                  const pSt = pO2StateFromInstance(
-                    flask.instanceState,
-                    effectiveNaClHoodOn(),
-                  );
+                  const pSt = pO2StateFromInstance(flask.instanceState);
                   updateSpoonPhosphorusVisuals(obj, pSt, nowChemSec);
                   if (pSt.spoonIgnited) needsMoreFrames = true;
-                }
-              } else if (arch === 'fume-hood') {
-                if (
-                  stepFumeHoodAnimation(
-                    obj,
-                    Boolean(inst.instanceState.fumeHoodOn),
-                    dt,
-                  )
-                ) {
-                  needsMoreFrames = true;
                 }
               }
             }
@@ -12478,7 +12470,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             refreshNaH2ODangerStore();
             refreshAlO2DangerStore();
             refreshPO2DangerStore();
-          }
 
           // Smooth 60FPS kinematics for Lọc Màu & Tán Sắc Ánh Sáng (`color-filter-dispersion`)
           for (const inst of instancesRef.current) {
@@ -12917,9 +12908,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               dt,
               (unpluggedTimerId, reason) => {
                 const msg =
-                  reason === 'out-of-range'
-                    ? 'Phích cắm 220V đã tự rút do Đồng hồ và Ổ điện đặt quá xa chiều dài dây nguồn.'
-                    : 'Phích cắm 220V đã ngắt vì Ổ điện 3 lỗ 220V đã được gỡ khỏi bàn.';
+                  reason === 'floor-lid-closed'
+                    ? 'Nắp ổ điện âm sàn đã đóng — phích cắm 220V của đồng hồ đã rút ra.'
+                    : reason === 'out-of-range'
+                      ? 'Phích cắm 220V đã tự rút do Đồng hồ và Ổ điện đặt quá xa chiều dài dây nguồn.'
+                      : 'Phích cắm 220V đã ngắt vì Ổ điện 3 lỗ 220V đã được gỡ khỏi bàn.';
                 onUpdateInstanceStateRef.current?.(unpluggedTimerId, {
                   timerAcPlugged: false,
                   timerConnectedOutletId: null,
@@ -15963,7 +15956,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         | 'p-jar-cap'
         | 'o2-flask-stopper'
         | 'keck-clamp'
-        | 'fume-hood-toggle'
         | 'ph-booklet-toggle'
         | 'ph-strip-tear'
         | 'litmus-strip-tear'
@@ -16064,19 +16056,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       startClientY: number;
       hasMoved: boolean;
       part: 'floor-outlet' | 'floor-outlet-lid';
-    } | null = null;
-
-    /**
-     * Click chờ xử lý lên nút BẬT/TẮT của tủ hút MẶC ĐỊNH trong phòng
-     * (thí nghiệm Natri + Clo): tủ không thuộc về dụng cụ nào (không có
-     * instanceId) nên xử lý riêng như ổ điện âm sàn — kéo quá 6 px thì
-     * coi là xoay camera, không bấm nữa.
-     */
-    let pendingFumeHoodClick: {
-      pointerId: number;
-      startClientX: number;
-      startClientY: number;
-      hasMoved: boolean;
     } | null = null;
 
     let activeFrictionDrag: {
@@ -16278,6 +16257,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         if (asset?.geometry.proceduralArchetype !== 'ac-power-strip-220v') continue;
         const obj = instanceObjectsRef.current.get(inst.instanceId);
         if (obj) list.push({ instanceId: inst.instanceId, group: obj, instance: inst });
+      }
+      // Ổ điện âm sàn (quyết của Tran 13:00 +07 ngày 2026-12-04): chuôi
+      // đồng hồ ghim được vào 2 ổ 2 chấu khi nắp đang mở (khối ổ đã bật
+      // lên). Đậy nắp thì ổ biến khỏi danh sách đích bắt dính.
+      if (floorOutletRef.current && floorOutletLidOpenRef.current) {
+        list.push({
+          instanceId: FLOOR_OUTLET_ID,
+          group: floorOutletRef.current.socketBlock,
+          instance: FLOOR_OUTLET_SCENE_INSTANCE,
+        });
       }
       return list;
     };
@@ -17136,7 +17125,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           | 'p-jar-cap'
           | 'o2-flask-stopper'
           | 'keck-clamp'
-          | 'fume-hood-toggle'
           | 'ph-booklet-toggle'
           | 'ph-strip-tear'
           | 'litmus-strip-tear'
@@ -17270,8 +17258,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
           // Thí nghiệm Natri + Clo: bấm nắp lọ natri để mở/đậy nắp; bấm
           // nút bình clo (nút bần / nút cao su có thìa sắt) để mở/đậy
-          // bình; bấm nút trên tủ hút để bật/tắt tủ (cả tủ mặc định
-          // trong phòng lẫn tủ thêm từ catalog).
+          // bình.
           if (curr.userData?.isNaClSodiumCap) {
             detectedSubAction = 'na-sodium-cap';
           }
@@ -17293,9 +17280,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
           if (curr.userData?.isKeckClamp) {
             detectedSubAction = 'keck-clamp';
-          }
-          if (curr.userData?.isFumeHoodToggle) {
-            detectedSubAction = 'fume-hood-toggle';
           }
           // Giấy chỉ thị pH vạn năng: bấm bìa/trang phải để đóng/mở tập,
           // bấm xấp giấy vàng để xé 1 mẩu giấy.
@@ -17351,21 +17335,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             startClientY: e.clientY,
             hasMoved: false,
             part: detectedAcousticPart,
-          };
-          requestRender();
-          return;
-        }
-
-        // Bấm nút BẬT/TẮT của tủ hút MẶC ĐỊNH trong phòng (thí nghiệm
-        // Natri + Clo): tủ không thuộc về dụng cụ nào (không có
-        // instanceId) nên xử lý riêng như ổ điện — ghi lại để pointerup
-        // bật/tắt tủ; kéo quá 6 px thì coi là xoay camera, không bấm nữa.
-        if (!hitInstId && detectedSubAction === 'fume-hood-toggle') {
-          pendingFumeHoodClick = {
-            pointerId: e.pointerId,
-            startClientX: e.clientX,
-            startClientY: e.clientY,
-            hasMoved: false,
           };
           requestRender();
           return;
@@ -17772,8 +17741,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 const outlets = collectVisiblePowerOutlets();
                 setActiveDockHint(
                   outlets.length > 0
-                    ? '🔌 Kéo phích cắm 2 chân thả vào 1 trong 3 lỗ cắm trên Ổ điện 3 lỗ 220V (hoặc nhấp để cắm/rút)!'
-                    : '⚠️ Chưa có Ổ điện 3 lỗ 220V trên bàn — Hãy lấy "Ổ điện 3 lỗ 220V (Điện Quang)" từ kho thiết bị!',
+                    ? floorOutletLidOpenRef.current
+                      ? '🔌 Kéo phích cắm 2 chân thả vào Ổ điện 3 lỗ 220V hoặc 2 lỗ 2 chấu của Ổ điện âm sàn đang mở (hoặc nhấp để cắm/rút)!'
+                      : '🔌 Kéo phích cắm 2 chân thả vào 1 trong 3 lỗ cắm trên Ổ điện 3 lỗ 220V (hoặc nhấp để cắm/rút)!'
+                    : '⚠️ Chưa có Ổ điện 3 lỗ 220V trên bàn — Hãy lấy "Ổ điện 3 lỗ 220V (Điện Quang)" từ kho thiết bị, hoặc mở nắp ổ điện âm sàn!',
                 );
                 requestRender();
                 return;
@@ -18829,19 +18800,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         }
       }
 
-      // Bấm nút tủ hút mặc định trong phòng (Natri + Clo): kéo quá 6 px
-      // thì là xoay camera, không bấm nữa.
-      if (pendingFumeHoodClick) {
-        if (
-          Math.hypot(
-            e.clientX - pendingFumeHoodClick.startClientX,
-            e.clientY - pendingFumeHoodClick.startClientY,
-          ) > 6
-        ) {
-          pendingFumeHoodClick.hasMoved = true;
-        }
-      }
-
       if (e.pointerType === 'touch' && activeTouchPoints.has(e.pointerId)) {
         activeTouchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
@@ -19510,7 +19468,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
             if (nearOutletId && nearSocketIndex !== -1) {
               setActiveDockHint(
-                `⚡ Thả chuột để cắm phích 220V vào Lỗ số ${nearSocketIndex + 1} của Ổ điện 3 lỗ 220V!`,
+                nearOutletId === FLOOR_OUTLET_ID
+                  ? `⚡ Thả chuột để cắm phích 220V vào Lỗ số ${nearSocketIndex + 1} của Ổ điện âm sàn!`
+                  : `⚡ Thả chuột để cắm phích 220V vào Lỗ số ${nearSocketIndex + 1} của Ổ điện 3 lỗ 220V!`,
               );
             } else if (outlets.length === 0) {
               setActiveDockHint(
@@ -21085,6 +21045,22 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           if (outletClick.part === 'floor-outlet-lid') {
             const nextOpen = !floorOutletLidOpenRef.current;
             floorOutletLidOpenRef.current = nextOpen;
+            if (!nextOpen) {
+              // Đậy nắp trong lúc phích dao động kí đang ghim thì rút phích
+              // (khối ổ chìm xuống, phích không thể ở lại trong ổ).
+              for (const inst of instancesRef.current) {
+                if (
+                  inst.visible &&
+                  inst.instanceState.acousticPowerPlugPlugged &&
+                  assetsMapRef.current.get(inst.assetId)?.geometry
+                    .proceduralArchetype === 'acoustic-oscilloscope'
+                ) {
+                  onUpdateInstanceStateRef.current?.(inst.instanceId, {
+                    acousticPowerPlugPlugged: false,
+                  });
+                }
+              }
+            }
             labSoundEngine.play('ui-toggle', 0.8);
             onNotifyRef.current(
               nextOpen
@@ -21102,20 +21078,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               );
             }
           }
-          updateProjectedOverlays();
-          requestRender();
-        }
-        return;
-      }
-
-      // 0.01. Kết thúc bấm nút tủ hút MẶC ĐỊNH trong phòng (Natri + Clo):
-      // bật/tắt quạt hút + đèn trong tủ. Kéo quá 6 px (đã xoay camera)
-      // thì không làm gì.
-      if (pendingFumeHoodClick && pendingFumeHoodClick.pointerId === e.pointerId) {
-        const hoodClick = pendingFumeHoodClick;
-        pendingFumeHoodClick = null;
-        if (!hoodClick.hasMoved) {
-          toggleNaClDefaultHood();
           updateProjectedOverlays();
           requestRender();
         }
@@ -21899,13 +21861,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           const outletMasterOn =
             matchedOutletInst?.instanceState.outletPowerOn !== false;
 
+          const floorPlugged = nextOutletId === FLOOR_OUTLET_ID;
           const nextNotice = nextPlugged
-            ? !outletMasterOn
-              ? `Đã cắm phích 220V vào Ổ số ${nextSocketIdx + 1} — Hãy bật công tắc tổng trên Ổ điện 3 lỗ 220V.`
-              : dtRt.powerOn
-                ? `Đã cắm phích điện 220V vào Ổ số ${nextSocketIdx + 1} — Đồng hồ đã cấp nguồn.`
-                : `Đã cắm phích điện 220V vào Ổ số ${nextSocketIdx + 1} — Hãy bật công tắc POWER (4) ở mặt sau.`
-            : 'Đã rút phích cắm nguồn 220V khỏi Ổ điện 3 lỗ 220V.';
+            ? floorPlugged
+              ? dtRt.powerOn
+                ? `Đã cắm phích 220V vào Ổ điện âm sàn — Đồng hồ đã có điện, chạy được.`
+                : `Đã cắm phích 220V vào Ổ điện âm sàn — Hãy bật công tắc POWER (4) ở mặt sau đồng hồ.`
+              : !outletMasterOn
+                ? `Đã cắm phích 220V vào Ổ số ${nextSocketIdx + 1} — Hãy bật công tắc tổng trên Ổ điện 3 lỗ 220V.`
+                : dtRt.powerOn
+                  ? `Đã cắm phích điện 220V vào Ổ số ${nextSocketIdx + 1} — Đồng hồ đã cấp nguồn.`
+                  : `Đã cắm phích điện 220V vào Ổ số ${nextSocketIdx + 1} — Hãy bật công tắc POWER (4) ở mặt sau.`
+            : floorPlugged
+              ? 'Đã rút phích cắm nguồn 220V khỏi Ổ điện âm sàn.'
+              : 'Đã rút phích cắm nguồn 220V khỏi Ổ điện 3 lỗ 220V.';
           onUpdateInstanceStateRef.current?.(finishedPlug.instanceId, {
             timerAcPlugged: nextPlugged,
             timerConnectedOutletId: nextOutletId,
@@ -22693,7 +22662,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         } else if (tappedInst && tappedGrab.hitSubAction === 'na-flask-stopper') {
           // Thí nghiệm Natri + Clo: bấm nút bình clo (nút bần / nút cao
           // su có thìa sắt) để mở/đậy bình — chạy qua máy trạng thái nên
-          // mở khi tủ hút tắt sẽ báo đỏ rò khí độc, mở khi đang phản ứng
+          // mở thì hiện cảnh báo khí 3 giây, mở khi đang phản ứng
           // sẽ báo đỏ.
           dispatchNaClAction({
             type: tappedInst.instanceState.naClFlaskOpen
@@ -22762,10 +22731,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // P đang chạy (hoặc chỉ có lọ P trên bàn, không có đĩa Al)
           // thì đi qua máy P; còn lại đi qua máy Al.
           const flask = tappedInst;
-          const pState = pO2StateFromInstance(
-            flask.instanceState,
-            effectiveNaClHoodOn(),
-          );
+          const pState = pO2StateFromInstance(flask.instanceState);
           const pActive =
             pState.powderOnSpoonG > 0.001 ||
             pState.spoonIgnited ||
@@ -22784,10 +22750,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               keckClampOn: alO2KeckClampOn(),
             });
           } else if (dish) {
-            const st = alO2StateFromInstance(
-              dish.instanceState,
-              effectiveNaClHoodOn(),
-            );
+            const st = alO2StateFromInstance(dish.instanceState);
             dispatchAlO2Action({
               type: st.o2FlaskOpen ? 'close-o2-flask' : 'open-o2-flask',
               flaskOnBench: true,
@@ -22803,21 +22766,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // Kẹp Keck trên bình O₂: bấm để tháo/lắp — kẹp DÙNG ĐƯỢC như
           // thật (Q6 bài P + O₂), không phải đồ trang trí.
           toggleAlO2KeckClamp();
-        } else if (tappedInst && tappedGrab.hitSubAction === 'fume-hood-toggle') {
-          // Tủ hút thêm từ catalog: bật/tắt quạt + đèn của chính tủ này.
-          const nextOn = !Boolean(tappedInst.instanceState.fumeHoodOn);
-          onUpdateInstanceStateRef.current?.(tappedInst.instanceId, {
-            fumeHoodOn: nextOn,
-          });
-          labSoundEngine.play('ui-toggle', 0.85);
-          onNotifyRef.current(
-            nextOn
-              ? '🌬️ Đã BẬT tủ hút — quạt hút chạy, đèn trong tủ sáng. Giờ có thể mở bình khí độc an toàn.'
-              : '🌬️ Đã TẮT tủ hút — quạt ngừng, đèn trong tủ tối. Không mở bình khí độc khi tủ hút tắt.',
-            nextOn ? 'success' : 'warning',
-          );
-          refreshNaClDangerStore();
-          requestRender();
         } else if (
           tappedInst &&
           (tappedGrab.hitPascalWeightIdx !== undefined ||
@@ -25393,88 +25341,28 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   // ===========================================================================
   // MENU "CHẠY NHANH THÍ NGHIỆM MẪU" LUÔN THẤY ĐƯỢC (đợt sửa 3.3, LỖI 2a)
   // Nút ⚡ trên thanh công cụ trên cùng (desktop + mobile) mở menu này —
-  // không phụ thuộc trạng thái chọn thiết bị. Logic chạy mẫu GIỮ NGUYÊN
-  // như InspectorPanel.runSampleOnBench: chạy trên bình đầu tiên có trên
-  // bàn, đặt sẵn chất rắn + dung dịch; băng-rôn "Đang có phản ứng hóa
-  // học!" tự hiện vì vesselGasReaction/reactionProgress được cập nhật.
+  // không phụ thuộc trạng thái chọn thiết bị.
+  // QUYẾT CỦA TRAN 13:00 +07 ngày 2026-12-04: bấm một bài mẫu thì CHỈ
+  // ĐẶT DỤNG CỤ của bài đó lên bàn (cốc + lọ hóa chất + muỗng + đèn cồn
+  // nếu cần đun) — dụng cụ còn trống, dùng được thật; KHÔNG đặt sẵn hóa
+  // chất, KHÔNG chạy sẵn phản ứng. Học sinh tự làm bài từ đầu.
   // ===========================================================================
-  const SAMPLE_TARGET_ARCHETYPES = [
-    'beaker-250',
-    'beaker-bomex-100',
-    'graduated-cylinder',
-    'erlenmeyer-flask',
-    'thermal-heating-vessel',
-    'porcelain-dish',
-    'evaporating-porcelain-dish',
-    'overflow-can',
-    'distillation-flask',
-    'watch-glass-dish',
-  ];
-  const sampleTargetVessel =
-    instances.find(
-      (inst) =>
-        inst.visible &&
-        SAMPLE_TARGET_ARCHETYPES.includes(
-          assetsMap.get(inst.assetId)?.geometry.proceduralArchetype ?? '',
-        ),
-    ) ?? null;
-  const runSampleFromViewport = (sample: (typeof SAMPLE_EXPERIMENTS)[number]) => {
-    if (!sampleTargetVessel || !onUpdateInstanceState) return;
-    const rx = resolveTubeReaction(
-      sample.solid,
-      sample.secondSolid,
-      sample.liquid === 'none' ? 'water' : sample.liquid,
-      sample.liquidMl,
-      sample.heated,
-    ).reaction;
-    // Số mol đương lượng của mẫu (để đo pH): từ dung dịch + NaOH rắn
-    // (25 mmol OH⁻ / g) nếu mẫu có viên NaOH.
-    const sampleEq = pourEquivalents(
-      sample.liquid === 'none' ? 'water' : sample.liquid,
-      sample.liquidMl,
-    );
-    onUpdateInstanceState(sampleTargetVessel.instanceId, {
-      vesselSolidType: sample.solid,
-      vesselSolidMassG: sample.solidMassG,
-      vesselSecondSolidType: sample.secondSolid,
-      vesselSecondSolidMassG:
-        sample.secondSolid === 'none' ? 0 : sample.solidMassG,
-      liquidLevelMl: sample.liquidMl,
-      baseLiquidLevelMl: sample.liquidMl,
-      liquidSubstance: sample.liquid === 'none' ? 'water' : sample.liquid,
-      vesselGasReaction: sample.heated ? 'none' : rx,
-      reactionProgress: 0,
-      vesselPrecipitate: 'none',
-      liquidReaction: 'none',
-      vesselHeating: sample.heated,
-      phAcidMmol: Number(sampleEq.acid.toFixed(3)),
-      phBaseMmol: Number(
-        (
-          sampleEq.base + (sample.solid === 'naoh' ? 25 * sample.solidMassG : 0)
-        ).toFixed(3),
-      ),
-      phCuMmol: Number(sampleEq.cu.toFixed(3)),
-      phBr2Mmol: Number(sampleEq.br2.toFixed(3)),
-      // Không mẫu nào dùng AgNO₃ — reset về 0 để không dính số mol cũ.
-      phAgMmol: 0,
-    });
-    const vesselName =
-      sampleTargetVessel.customLabel ||
-      assetsMap.get(sampleTargetVessel.assetId)?.name.vi ||
-      'Bình chứa';
+  const placeSampleFromViewport = (sample: (typeof SAMPLE_EXPERIMENTS)[number]) => {
+    if (!onAddAssetToTable) return;
+    const placed = placeSampleEquipmentOnBench(sample, (assetId) => onAddAssetToTable(assetId));
     onNotify(
-      `Đã chạy mẫu ${sample.index}. ${sample.title} trên ${vesselName} — xem băng-rôn "Đang có phản ứng hóa học!" trên khung 3D.`,
+      `Đã đặt đủ dụng cụ của bài mẫu ${sample.index}. ${sample.title} lên bàn (${placed.length} món) — tự làm bài từ đầu nhé, dụng cụ nào cũng dùng được thật.`,
       'success',
     );
   };
   const renderSampleMenuPanel = () => (
     <div
       data-sample-menu
-      className="w-[320px] max-w-[86vw] rounded-xl border border-emerald-400/50 bg-[#081528]/95 p-2.5 text-slate-100 shadow-[0_10px_36px_rgba(0,0,0,0.5)] backdrop-blur-md"
+      className="w-[320px] max-w-[86vw] max-h-[72vh] overflow-y-auto rounded-xl border border-emerald-400/50 bg-[#081528]/95 p-2.5 text-slate-100 shadow-[0_10px_36px_rgba(0,0,0,0.5)] backdrop-blur-md"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="text-[12px] font-extrabold text-emerald-200">
-          ⚡ Chạy nhanh thí nghiệm mẫu (5 phản ứng)
+          ⚡ Chạy nhanh thí nghiệm mẫu (9 phản ứng)
         </div>
         <button
           type="button"
@@ -25486,30 +25374,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           ✕
         </button>
       </div>
-      {sampleTargetVessel ? (
-        <div className="mt-1 text-[11px] text-slate-300">
-          Sẽ chạy trên bình đang có trên bàn:{' '}
-          <span className="font-bold text-white">
-            {sampleTargetVessel.customLabel ||
-              assetsMap.get(sampleTargetVessel.assetId)?.name.vi ||
-              'Bình chứa'}
-          </span>
-          . Băng-rôn “Đang có phản ứng hóa học!” sẽ hiện ngay trên khung 3D.
-        </div>
-      ) : (
-        <div className="mt-1 text-[11px] text-amber-200">
-          Chưa có bình trên bàn — hãy thêm một cốc / bình tam giác / ống đong
-          từ thư viện dụng cụ rồi mở lại menu này.
-        </div>
-      )}
+      <div className="mt-1 text-[11px] text-slate-300">
+        Bấm một bài để đặt đủ dụng cụ của bài đó lên bàn (cốc, lọ hóa chất,
+        muỗng, đèn cồn nếu cần đun) — dụng cụ còn trống, dùng được thật. Tự
+        làm bài từ đầu nhé.
+      </div>
       <div className="mt-2 grid grid-cols-1 gap-1">
         {SAMPLE_EXPERIMENTS.map((sample) => (
           <button
             key={sample.index}
             type="button"
-            disabled={!sampleTargetVessel}
             onClick={() => {
-              runSampleFromViewport(sample);
+              placeSampleFromViewport(sample);
               setIsSampleMenuOpen(false);
             }}
             className="w-full text-left px-2 py-1.5 rounded bg-emerald-900/50 hover:bg-emerald-800/60 disabled:opacity-40 disabled:cursor-not-allowed border border-emerald-500/30 text-emerald-100 font-mono text-[12px] cursor-pointer"
@@ -25520,8 +25396,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         ))}
       </div>
       <div className="mt-1.5 text-[10px] text-slate-400">
-        Chạy mẫu sẽ đặt sẵn chất rắn + dung dịch vào bình. Mẫu Zn + S cần
-        đèn cồn đang cháy mới phản ứng.
+        Chỉ đặt dụng cụ — không đặt sẵn hóa chất, không chạy sẵn phản ứng.
+        Mẫu Zn + S cần đun bằng đèn cồn.
       </div>
     </div>
   );
@@ -25682,7 +25558,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
   return (
     <div
-      className="relative flex-1 w-full h-full min-h-[520px] lg:min-h-[620px] bg-[#131C2E] rounded-[14px] border border-slate-800 overflow-hidden select-none flex flex-col transition-all shadow-[0_14px_40px_rgba(0,0,0,0.45)]"
+      className="relative flex-1 w-full h-full min-h-[280px] sm:min-h-[420px] lg:min-h-[620px] bg-[#131C2E] rounded-[14px] border border-slate-800 overflow-hidden select-none flex flex-col transition-all shadow-[0_14px_40px_rgba(0,0,0,0.45)]"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -25911,6 +25787,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           Đặt lệch khỏi các banner khác (pt-[46vh]) để không che nhau.
         */}
         <PO2DangerBanner />
+
+        {/*
+          Dòng cảnh báo khí hiện ~3 giây (thay tủ hút — Tran quyết
+          13:00 +07 ngày 2026-12-04): mount không điều kiện ở tầng
+          viewport — hiện bất cứ khi nào học sinh mở bình khí / làm bước
+          có khí thoát ra, tự tắt sau 3 giây, không chặn thao tác.
+        */}
+        <GasWarningBanner />
 
         {/*
           Thẻ gợi ý chế độ tự do (§2b.4): thả natri vào nước khi chưa mở
@@ -27031,7 +26915,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   ? 'bg-emerald-600/90 hover:bg-emerald-500 border-emerald-300 text-white'
                   : 'bg-[#081528]/65 hover:bg-[#081528]/85 border-white/35 text-slate-200'
               }`}
-              title="Chạy nhanh thí nghiệm mẫu (5 phản ứng) trên bình đầu tiên có trên bàn"
+              title="Chạy nhanh thí nghiệm mẫu (9 phản ứng) — chỉ đặt dụng cụ lên bàn, tự làm bài từ đầu"
               aria-expanded={isSampleMenuOpen}
               aria-label="Chạy nhanh thí nghiệm mẫu"
             >
@@ -27100,7 +26984,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 ? 'bg-emerald-600/95 border-emerald-300 text-white'
                 : 'bg-[#0B192F]/90 border-white/30 text-slate-200'
             }`}
-            title="Chạy nhanh thí nghiệm mẫu (5 phản ứng) trên bình đầu tiên có trên bàn"
+            title="Chạy nhanh thí nghiệm mẫu (9 phản ứng) — chỉ đặt dụng cụ lên bàn, tự làm bài từ đầu"
             aria-expanded={isSampleMenuOpen}
             aria-label="Chạy nhanh thí nghiệm mẫu"
           >
@@ -29874,47 +29758,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     </button>
                   )}
 
-                  {activeAsset.geometry.proceduralArchetype ===
-                    'semicircular-slab' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onQuickLabAction(
-                            'refraction-angle-20',
-                            activeInstance.instanceId,
-                          )
-                        }
-                        className="px-2.5 py-1 rounded-[7px] bg-slate-900/45 hover:bg-slate-900/70 border border-white/25 text-slate-100 font-mono text-[12px] font-semibold cursor-pointer transition-colors"
-                      >
-                        i = 20°
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onQuickLabAction(
-                            'refraction-angle-40',
-                            activeInstance.instanceId,
-                          )
-                        }
-                        className="px-2.5 py-1 rounded-[7px] bg-[#1E6BFF]/70 hover:bg-[#1E6BFF]/90 border border-white/25 text-white font-mono text-[12px] font-bold cursor-pointer transition-colors"
-                      >
-                        i = 40° (i_th)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onQuickLabAction(
-                            'refraction-angle-60',
-                            activeInstance.instanceId,
-                          )
-                        }
-                        className="px-2.5 py-1 rounded-[7px] bg-red-600/75 hover:bg-red-600 border border-white/25 text-white font-mono text-[12px] font-bold cursor-pointer transition-colors"
-                      >
-                        i = 60° (PXTP)
-                      </button>
-                    </>
-                  )}
 
                   {(activeAsset.geometry.proceduralArchetype ===
                     'galvanometer' ||
@@ -30254,19 +30097,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           max: 1,
                           step: 0.05,
                           defaultValue: 0,
-                          canBeWeighedOnBalance: true,
-                          presets: [],
-                        };
-                      }
-                      if (arch === 'semicircular-slab') {
-                        return {
-                          stateKey: 'incidentAngleDeg',
-                          label: 'Góc tới tia sáng i',
-                          unit: '°',
-                          min: 0,
-                          max: 80,
-                          step: 1,
-                          defaultValue: 30,
                           canBeWeighedOnBalance: true,
                           presets: [],
                         };
@@ -31647,12 +31477,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
                   {/* Thí nghiệm Natri + Clo → Muối ăn (2Na + Cl₂ → 2NaCl):
                       panel 8 bước trên bình khí clo, mở/đậy nắp trên lọ
-                      natri, bật/tắt tủ hút, nguyên lý dụng cụ trên
+                      natri, nguyên lý dụng cụ trên
                       dao/kẹp/muỗng/nút. */}
                   {([
                     'chlorine-flask-erlenmeyer',
                     'chemical-bottle-na-metal',
-                    'fume-hood',
                     'metal-tongs',
                     'combustion-spoon',
                     'rubber-stopper-spoon',
@@ -31662,7 +31491,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     activeAsset.geometry.proceduralArchetype as
                       | 'chlorine-flask-erlenmeyer'
                       | 'chemical-bottle-na-metal'
-                      | 'fume-hood'
                       | 'metal-tongs'
                       | 'combustion-spoon'
                       | 'rubber-stopper-spoon'
@@ -31676,8 +31504,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           ? ('chlorine-flask' as const)
                           : arch === 'chemical-bottle-na-metal'
                             ? ('sodium-bottle' as const)
-                            : arch === 'fume-hood'
-                              ? ('fume-hood' as const)
                               : ('tool' as const);
                       const flaskInstance =
                         instances.find(
@@ -31728,12 +31554,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           flaskInstance={flaskInstance}
                           wireInstance={wireInstance}
                           washBottleInstance={washBottleInstance}
-                          hoodOn={effectiveNaClHoodOn()}
                           litLampOnBench={hasLitAlcoholLamp()}
                           toolsReady={feClToolsReady()}
                           washBottleReady={feClWashBottleReady()}
                           onAction={dispatchFeClAction}
-                          onToggleHood={toggleNaClDefaultHood}
                           onEnsureTools={ensureFeClTools}
                           onSpawnEquipment={(assetId) =>
                             onNaClSpawnEquipmentRef.current?.(
@@ -31854,12 +31678,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                                 toolInfo={toolInfoByArch[arch]}
                                 flaskInstance={flaskInstance}
                                 sodiumInstance={sodiumInstance}
-                                hoodOn={effectiveNaClHoodOn()}
-                                litLampOnBench={hasLitAlcoholLamp()}
+                                      litLampOnBench={hasLitAlcoholLamp()}
                                 toolsReady={naClToolsReady()}
                                 onAction={dispatchNaClAction}
-                                onToggleHood={toggleNaClDefaultHood}
-                                onEnsureTools={ensureNaClTools}
+                                      onEnsureTools={ensureNaClTools}
                                 onSpawnEquipment={(assetId) =>
                                   onNaClSpawnEquipmentRef.current?.(
                                     assetId,
@@ -31884,11 +31706,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           toolInfo={toolInfoByArch[arch]}
                           flaskInstance={flaskInstance}
                           sodiumInstance={sodiumInstance}
-                          hoodOn={effectiveNaClHoodOn()}
                           litLampOnBench={hasLitAlcoholLamp()}
                           toolsReady={naClToolsReady()}
                           onAction={dispatchNaClAction}
-                          onToggleHood={toggleNaClDefaultHood}
                           onEnsureTools={ensureNaClTools}
                           onSpawnEquipment={(assetId) =>
                             onNaClSpawnEquipmentRef.current?.(
@@ -31985,12 +31805,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           flaskInstance={flaskInstance}
                           wireInstance={wireInstance}
                           washBottleInstance={washBottleInstance}
-                          hoodOn={effectiveNaClHoodOn()}
                           litLampOnBench={hasLitAlcoholLamp()}
                           toolsReady={feClToolsReady()}
                           washBottleReady={feClWashBottleReady()}
                           onAction={dispatchFeClAction}
-                          onToggleHood={toggleNaClDefaultHood}
                           onEnsureTools={ensureFeClTools}
                           onSpawnEquipment={(assetId) =>
                             onNaClSpawnEquipmentRef.current?.(
@@ -32058,7 +31876,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           dishInstance={dishInstance}
                           basinInstance={basinInstance}
                           sodiumInstance={sodiumInstance}
-                          hoodOn={effectiveNaClHoodOn()}
                           litLampOnBench={hasLitAlcoholLamp()}
                           toolsReady={naH2OToolsReady()}
                           balanceReady={archs.has('electronic-balance')}
@@ -32067,7 +31884,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           basinReady={archs.has('glass-basin')}
                           dishReady={archs.has('petri-dish')}
                           onAction={dispatchNaH2OAction}
-                          onToggleHood={toggleNaClDefaultHood}
                           onEnsureTools={ensureNaH2OTools}
                           onSpawnEquipment={(assetId) =>
                             onNaClSpawnEquipmentRef.current?.(
@@ -32150,14 +31966,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           bottleInstance={bottleInstance}
                           paperInstance={paperInstance}
                           o2FlaskInstance={o2FlaskInstance}
-                          hoodOn={effectiveNaClHoodOn()}
                           litLampOnBench={hasLitAlcoholLamp()}
                           tongsReady={tools.tongs}
                           spoonReady={tools.spoon}
                           solidBlockOnBench={solidBlockInstance !== null}
                           keckClampOn={alO2KeckClampOn()}
                           onAction={dispatchAlO2Action}
-                          onToggleHood={toggleNaClDefaultHood}
                           onToggleKeckClamp={toggleAlO2KeckClamp}
                           onEnsureTools={ensureAlO2Tools}
                           onSpawnEquipment={(assetId) =>
@@ -32212,13 +32026,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           toolTitle={activeAsset.name.vi}
                           flaskInstance={o2FlaskInstance}
                           bottleInstance={pBottleInstance}
-                          hoodOn={effectiveNaClHoodOn()}
                           litLampOnBench={hasLitAlcoholLamp()}
                           spoonReady={tools.spoon}
                           washBottleReady={tools.washBottle}
                           keckClampOn={alO2KeckClampOn()}
                           onAction={dispatchPO2Action}
-                          onToggleHood={toggleNaClDefaultHood}
                           onToggleKeckClamp={toggleAlO2KeckClamp}
                           onEnsureTools={ensurePO2Tools}
                           onSpawnEquipment={(assetId) =>
@@ -34801,13 +34613,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     {/* 6. Chỉnh Tia Laser / Khúc xạ quang học / Thấu kính */}
                     {(arch === 'laser-source' ||
                       arch === 'optical-prism' ||
-                      arch === 'semicircular-slab' ||
                       arch === 'optical-lens' ||
                       arch === 'magnifying-glass') && (
                       <div className="space-y-2">
                         {(arch === 'laser-source' ||
-                          arch === 'optical-prism' ||
-                          arch === 'semicircular-slab') && (
+                          arch === 'optical-prism') && (
                           <div className="flex items-center justify-between">
                             <span className="text-[12px] font-bold text-slate-200">
                               Nguồn phát tia Laser 650 nm:
@@ -34832,8 +34642,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                             </button>
                           </div>
                         )}
-                        {(arch === 'semicircular-slab' ||
-                          arch === 'optical-prism') && (
+                        {arch === 'optical-prism' && (
                           <div className="space-y-1">
                             <div className="flex items-center justify-between text-[12px] font-bold">
                               <span>Góc tới tia sáng i:</span>

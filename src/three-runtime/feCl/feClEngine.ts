@@ -46,6 +46,8 @@ import {
   type FeClStoichResult,
 } from './feClStoich';
 
+import { showGasWarning } from '../gasWarning';
+
 /* ------------------------------------------------------------------ */
 /* Quy trình 9 bước                                                    */
 /* ------------------------------------------------------------------ */
@@ -54,7 +56,7 @@ export type FeClStepId =
   | 'ppe'
   | 'prepare-wire'
   | 'heat'
-  | 'hood-open'
+  | 'open-flask'
   | 'insert'
   | 'observe'
   | 'cool'
@@ -86,9 +88,9 @@ export const FE_CL_STEPS: FeClStepDef[] = [
     hint: 'Hơ đầu dây (cả mẩu than và dây sắt) trên ngọn lửa đèn cồn cho nóng đỏ. Chưa đốt nóng đỏ thì không được đưa vào bình clo.',
   },
   {
-    id: 'hood-open',
-    title: '4. Bật tủ hút rồi mở bình clo',
-    hint: 'Bấm BẬT tủ hút (quạt chạy + đèn sáng) rồi mới mở nút bình nón chứa khí clo.',
+    id: 'open-flask',
+    title: '4. Mở bình clo (chú ý khí độc)',
+    hint: 'Mở nút bình nón chứa khí clo. Khí clo độc sẽ thoát ra — cảnh báo khí hiện 3 giây, tránh hít phải, mở cửa thông gió.',
   },
   {
     id: 'insert',
@@ -164,7 +166,7 @@ export function feClStoichForStandardWire(): FeClStoichResult {
 }
 
 export const FE_CL_SAFETY_NOTE_VI =
-  'Phản ứng này CHỈ giáo viên được làm demo trong tủ hút với đầy đủ bảo hộ — ' +
+  'Phản ứng này CHỈ giáo viên được làm demo trong phòng thí nghiệm có thông gió tốt với đầy đủ bảo hộ — ' +
   'học sinh tuyệt đối không tự làm ở nhà (khí clo rất độc, dây sắt nóng đỏ ' +
   'có thể gây bỏng và cháy). Trong OpenLab 3D thì làm thoải mái và an toàn.';
 
@@ -173,7 +175,6 @@ export const FE_CL_SAFETY_NOTE_VI =
 /* ------------------------------------------------------------------ */
 
 export type FeClDangerId =
-  | 'cl2-open-hood-off'
   | 'grab-wire-bare-cursor'
   | 'flask-left-open'
   | 'open-while-burning'
@@ -195,14 +196,6 @@ export interface FeClDangerSpec {
 }
 
 export const FE_CL_DANGERS: Record<FeClDangerId, FeClDangerSpec> = {
-  'cl2-open-hood-off': {
-    id: 'cl2-open-hood-off',
-    level: 'red',
-    title: '⛔ NGUY HIỂM: Rò rỉ khí clo độc!',
-    message:
-      'Khí clo (Cl₂) rất độc, ăn mòn phổi, mắt và da; hít phải gây ngạt và bỏng đường hô hấp. Bình clo chỉ được mở khi tủ hút ĐANG BẬT (quạt hút chạy, đèn trong tủ sáng).',
-    fix: 'Bấm BẬT tủ hút trước, đợi quạt chạy + đèn sáng rồi mới mở bình clo.',
-  },
   'grab-wire-bare-cursor': {
     id: 'grab-wire-bare-cursor',
     level: 'red',
@@ -257,7 +250,7 @@ export const FE_CL_DANGERS: Record<FeClDangerId, FeClDangerSpec> = {
     title: '⚠️ Hít phải khói cam-nâu đỏ',
     message:
       'Khói trong bình là FeCl₃ và clo dư — hít phải gây kích ứng đường hô hấp và ngộ độc nhẹ.',
-    fix: 'Bật tủ hút và đeo kính bảo hộ + găng tay trước khi quan sát; không ghé sát mặt vào miệng bình.',
+    fix: 'Đeo kính bảo hộ + găng tay trước khi quan sát; không ghé sát mặt vào miệng bình, mở cửa thông gió.',
   },
   'wet-tool-cl2': {
     id: 'wet-tool-cl2',
@@ -271,7 +264,6 @@ export const FE_CL_DANGERS: Record<FeClDangerId, FeClDangerSpec> = {
 
 /** Thứ tự ưu tiên khi nhiều cảnh báo cùng lúc (đỏ trước, vàng sau). */
 export const FE_CL_DANGER_PRIORITY: FeClDangerId[] = [
-  'cl2-open-hood-off',
   'grab-wire-bare-cursor',
   'flask-left-open',
   'open-while-burning',
@@ -298,8 +290,6 @@ export interface FeClState {
   /** Kẹp gắp kim loại dài đang giữ đầu trên của dây sắt. */
   tongsHoldingWire: boolean;
   wireHeated: boolean;
-  /** Tủ hút (mặc định trong phòng hoặc thêm từ catalog) đang BẬT. */
-  hoodOn: boolean;
   flaskOpen: boolean;
   inserted: boolean;
   reactionRunning: boolean;
@@ -314,8 +304,6 @@ export interface FeClState {
   waterRemainingMl: number;
   cleanedUp: boolean;
   grabbedBare: boolean;
-  /** Đã thử mở bình clo khi tủ hút chưa bật (mức đỏ, tắt khi bật tủ hút). */
-  cl2OpenAttemptedHoodOff: boolean;
   /** Đã thử mở bình khi phản ứng đang chạy (mức đỏ, tắt khi phản ứng xong). */
   openAttemptedWhileBurning: boolean;
   /** Bình bị để mở miệng trong lúc phản ứng (mức đỏ, tắt khi đậy nút). */
@@ -337,7 +325,6 @@ export function initialFeClState(): FeClState {
     sandLayer: false,
     tongsHoldingWire: false,
     wireHeated: false,
-    hoodOn: false,
     flaskOpen: false,
     inserted: false,
     reactionRunning: false,
@@ -349,7 +336,6 @@ export function initialFeClState(): FeClState {
     waterRemainingMl: FE_WASH_BOTTLE_CAPACITY_ML,
     cleanedUp: false,
     grabbedBare: false,
-    cl2OpenAttemptedHoodOff: false,
     openAttemptedWhileBurning: false,
     leftOpenDuringReaction: false,
     sprayAttemptedWhileHot: false,
@@ -365,7 +351,7 @@ export function computeFeClStepIndex(s: FeClState): number {
   if (!s.ppeOn) return 0;
   if (!s.wireReady) return 1;
   if (!s.wireHeated) return 2;
-  if (!s.inserted && !(s.hoodOn && s.flaskOpen)) return 3;
+  if (!s.inserted && !s.flaskOpen) return 3;
   if (!s.inserted) return 4;
   if (!s.reactionDone) return 5;
   if (!s.cooled) return 6;
@@ -379,7 +365,6 @@ export function computeFeClStepIndex(s: FeClState): number {
  */
 export function resolveFeClDangers(s: FeClState): FeClDangerSpec[] {
   const active = new Set<FeClDangerId>();
-  if (s.cl2OpenAttemptedHoodOff) active.add('cl2-open-hood-off');
   if (s.grabbedBare) active.add('grab-wire-bare-cursor');
   if (s.leftOpenDuringReaction) active.add('flask-left-open');
   if (s.openAttemptedWhileBurning) active.add('open-while-burning');
@@ -387,8 +372,8 @@ export function resolveFeClDangers(s: FeClState): FeClDangerSpec[] {
   if (s.flammablesNear) active.add('flammables-near');
   if (s.wireNotHeatedAttempt) active.add('wire-not-heated');
   if (s.wetTool) active.add('wet-tool-cl2');
-  // Khói cam-nâu đỏ: phản ứng đang chạy mà tủ hút không bật.
-  if (s.reactionRunning && !s.hoodOn) active.add('smoke-inhale');
+  // Khói cam-nâu đỏ: phản ứng đang chạy (khói FeCl₃ + clo dư thoát ra phòng).
+  if (s.reactionRunning) active.add('smoke-inhale');
   return FE_CL_DANGER_PRIORITY.filter((id) => active.has(id)).map(
     (id) => FE_CL_DANGERS[id],
   );
@@ -427,7 +412,6 @@ export interface FeClInstanceFields {
   feClCleanedUp?: boolean;
   feClCoolStartSec?: number;
   feClGrabbedBare?: boolean;
-  feClCl2OpenAttemptedHoodOff?: boolean;
   feClOpenAttemptedWhileBurning?: boolean;
   feClLeftOpenDuringReaction?: boolean;
   feClSprayAttemptedWhileHot?: boolean;
@@ -439,22 +423,17 @@ export interface FeClInstanceFields {
 }
 
 /**
- * Dựng FeClState từ instanceState của bình clo (+ trạng thái tủ hút
- * hiệu dụng do viewport tính).
+ * Dựng FeClState từ instanceState của bình clo.
  */
-export function feClStateFromInstance(
-  st: FeClInstanceFields,
-  hoodOn: boolean,
-): FeClState {
+export function feClStateFromInstance(st: FeClInstanceFields): FeClState {
   return {
-    stepIndex: st.feClStepIndex ?? computeFeClStepIndexFromFlags(st, hoodOn),
+    stepIndex: st.feClStepIndex ?? computeFeClStepIndexFromFlags(st),
     ppeOn: Boolean(st.feClPpeOn),
     wireReady: Boolean(st.feClWireReady),
     charcoalAttached: Boolean(st.feClCharcoalAttached),
     sandLayer: Boolean(st.feClSandLayer),
     tongsHoldingWire: Boolean(st.feClTongsHoldingWire),
     wireHeated: Boolean(st.feClWireHeated),
-    hoodOn,
     flaskOpen: Boolean(st.feClFlaskOpen),
     inserted: Boolean(st.feClInserted),
     reactionRunning: Boolean(st.feClReactionRunning),
@@ -466,7 +445,6 @@ export function feClStateFromInstance(
     waterRemainingMl: st.feClWaterRemainingMl ?? FE_WASH_BOTTLE_CAPACITY_ML,
     cleanedUp: Boolean(st.feClCleanedUp),
     grabbedBare: Boolean(st.feClGrabbedBare),
-    cl2OpenAttemptedHoodOff: Boolean(st.feClCl2OpenAttemptedHoodOff),
     openAttemptedWhileBurning: Boolean(st.feClOpenAttemptedWhileBurning),
     leftOpenDuringReaction: Boolean(st.feClLeftOpenDuringReaction),
     sprayAttemptedWhileHot: Boolean(st.feClSprayAttemptedWhileHot),
@@ -476,16 +454,12 @@ export function feClStateFromInstance(
   };
 }
 
-function computeFeClStepIndexFromFlags(
-  st: FeClInstanceFields,
-  hoodOn: boolean,
-): number {
+function computeFeClStepIndexFromFlags(st: FeClInstanceFields): number {
   const probe: FeClState = {
     ...initialFeClState(),
     ppeOn: Boolean(st.feClPpeOn),
     wireReady: Boolean(st.feClWireReady),
     wireHeated: Boolean(st.feClWireHeated),
-    hoodOn,
     flaskOpen: Boolean(st.feClFlaskOpen),
     inserted: Boolean(st.feClInserted),
     reactionDone: Boolean(st.feClReactionDone),
@@ -516,7 +490,6 @@ export function feClInstancePatchFromState(s: FeClState): FeClInstanceFields {
     feClWaterRemainingMl: s.waterRemainingMl,
     feClCleanedUp: s.cleanedUp,
     feClGrabbedBare: s.grabbedBare,
-    feClCl2OpenAttemptedHoodOff: s.cl2OpenAttemptedHoodOff,
     feClOpenAttemptedWhileBurning: s.openAttemptedWhileBurning,
     feClLeftOpenDuringReaction: s.leftOpenDuringReaction,
     feClSprayAttemptedWhileHot: s.sprayAttemptedWhileHot,
@@ -535,7 +508,6 @@ export type FeClAction =
   | { type: 'prepare-wire'; toolsReady: boolean }
   | { type: 'grab-wire-bare-cursor' }
   | { type: 'heat-wire'; lampLit: boolean }
-  | { type: 'toggle-hood' }
   | { type: 'open-flask' }
   | { type: 'close-flask' }
   | { type: 'insert-wire' }
@@ -664,17 +636,6 @@ export function feClReduce(state: FeClState, action: FeClAction): FeClActionResu
       });
     }
 
-    case 'toggle-hood': {
-      s.hoodOn = !s.hoodOn;
-      // Bật tủ hút thì tắt cảnh báo "mở bình clo khi tủ hút chưa bật".
-      if (s.hoodOn) s.cl2OpenAttemptedHoodOff = false;
-      return result(s, prevStep, {
-        hint: s.hoodOn
-          ? 'Đã BẬT tủ hút — quạt hút chạy, đèn trong tủ sáng. Giờ mở bình clo mới an toàn.'
-          : 'Đã TẮT tủ hút — quạt ngừng, đèn trong tủ tắt. Mở bình clo lúc này sẽ rò khí độc.',
-      });
-    }
-
     case 'open-flask': {
       if (s.reactionRunning) {
         // Trường hợp sai #4 (mức đỏ): mở bình khi đang phản ứng.
@@ -692,19 +653,12 @@ export function feClReduce(state: FeClState, action: FeClAction): FeClActionResu
           hint: 'Bình còn nóng — đợi nguội hẳn rồi mới mở bình.',
         });
       }
-      if (!s.hoodOn) {
-        // Trường hợp sai #1 (mức đỏ): mở bình clo khi tủ hút chưa bật.
-        // Lưu cờ để banner đỏ ở lại tới khi bật tủ hút.
-        s.cl2OpenAttemptedHoodOff = true;
-        return result(s, prevStep, {
-          ok: false,
-          hint: 'Tủ hút chưa bật — mở bình clo sẽ rò khí độc! Bật tủ hút trước.',
-          danger: FE_CL_DANGERS['cl2-open-hood-off'],
-        });
-      }
       s.flaskOpen = true;
+      // Tran quyết 13:00 +07: không còn tủ hút — mở bình khí thì hiện
+      // cảnh báo khí 3 giây (không chặn thao tác).
+      showGasWarning('Khí clo (Cl₂) rất độc — tránh hít phải, mở cửa thông gió.');
       return result(s, prevStep, {
-        hint: 'Đã mở nút bình nón chứa khí clo (tủ hút đang bật — an toàn).',
+        hint: 'Đã mở nút bình nón chứa khí clo. Khí clo độc thoát ra — tránh hít phải, mở cửa thông gió.',
       });
     }
 
@@ -735,7 +689,7 @@ export function feClReduce(state: FeClState, action: FeClAction): FeClActionResu
       if (!s.flaskOpen) {
         return result(s, prevStep, {
           ok: false,
-          hint: 'Bật tủ hút rồi mở bình clo trước (bước 4) rồi mới đưa dây sắt vào.',
+          hint: 'Mở bình clo trước (bước 4) rồi mới đưa dây sắt vào.',
         });
       }
       s.inserted = true;

@@ -85,8 +85,6 @@ export interface NaH2OControlsProps {
   basinInstance: SceneInstance | null;
   /** Lọ natri trên bàn (null = chưa đặt). */
   sodiumInstance: SceneInstance | null;
-  /** Tủ hút (mặc định trong phòng hoặc thêm từ catalog) đang BẬT. */
-  hoodOn: boolean;
   /** Có đèn cồn nào trên bàn đang cháy không. */
   litLampOnBench: boolean;
   /** Có đủ dao cắt natri + kẹp gắp dài trên bàn để lấy/cắt natri không. */
@@ -103,7 +101,6 @@ export interface NaH2OControlsProps {
   dishReady: boolean;
   /** Chạy một hành động của máy trạng thái trên đĩa Petri. */
   onAction: (action: NaH2OAction) => void;
-  onToggleHood: () => void;
   /** Đặt các dụng cụ còn thiếu (chậu, đĩa, dao, kẹp, cân, bình tia, lọ pp) lên bàn. */
   onEnsureTools: () => void;
   /** Đặt thêm 1 dụng cụ từ catalog cạnh đĩa Petri. */
@@ -451,7 +448,6 @@ export const NaH2OControls: React.FC<NaH2OControlsProps> = ({
   dishInstance,
   basinInstance,
   sodiumInstance,
-  hoodOn,
   litLampOnBench,
   toolsReady,
   balanceReady,
@@ -460,12 +456,11 @@ export const NaH2OControls: React.FC<NaH2OControlsProps> = ({
   basinReady,
   dishReady,
   onAction,
-  onToggleHood,
   onEnsureTools,
   onReset,
 }) => {
   const expState: NaH2OState = dishInstance
-    ? naH2OStateFromInstance(dishInstance.instanceState, hoodOn, 0)
+    ? naH2OStateFromInstance(dishInstance.instanceState, 0)
     : initialNaH2OState();
   const step = expState.stepIndex;
   const hasDish = dishInstance !== null;
@@ -661,7 +656,7 @@ export const NaH2OControls: React.FC<NaH2OControlsProps> = ({
                 </button>
               </div>
 
-              {/* Đồ bảo hộ + tủ hút */}
+              {/* Đồ bảo hộ */}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -705,17 +700,9 @@ export const NaH2OControls: React.FC<NaH2OControlsProps> = ({
               <div className="flex items-center gap-2 rounded-lg border border-slate-500/30 bg-slate-800/40 px-3 py-2">
                 <Wind className="h-4 w-4 text-sky-300" />
                 <span className="text-xs text-slate-100">
-                  {hoodOn
-                    ? 'Tủ hút đang BẬT — quạt hút chạy'
-                    : 'Tủ hút đang TẮT — bật tủ hút khi chạy mẩu to (khói trắng dày)'}
+                  Phòng cần thông gió tốt — chạy mẩu to thì khói trắng dày,
+                  đứng lùi ra xa, mở cửa thông gió.
                 </span>
-                <button
-                  type="button"
-                  className="ml-auto rounded-md border border-slate-500/40 px-2 py-1 text-[11px] font-bold text-slate-100 hover:bg-slate-700/60"
-                  onClick={onToggleHood}
-                >
-                  {hoodOn ? 'Tắt tủ hút' : 'Bật tủ hút'}
-                </button>
               </div>
 
               {/* Chỉ bước đang làm + chỉ báo tiến độ (Tran: ẩn các bước còn lại) */}

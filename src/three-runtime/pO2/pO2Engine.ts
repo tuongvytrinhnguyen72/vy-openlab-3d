@@ -13,9 +13,11 @@
  * MÔ HÌNH TỰ DO — Tran chốt 22:51 +07 ngày 2026-12-03 (áp dụng cho cả
  * Al + P): KHÔNG hiện các bước trong panel, KHÔNG khóa bước — học sinh
  * tự do làm; engine tính kết quả từ TRẠNG THÁI (có P trên muỗng không /
- * bao nhiêu, P đã cháy chưa, bình O₂ mở hay đóng, tủ hút bật chưa, kính
+ * bao nhiêu, P đã cháy chưa, bình O₂ mở hay đóng, kính
  * bật chưa, bình nóng hay nguội, khói đã tan chưa), không có biến "đang
- * ở bước mấy". Trình tự chuẩn 9 bước chỉ là tham khảo (xem P-O2-SPEC.md).
+ * ở bước mấy". Trình tự chuẩn 9 bước chỉ là tham khảo.
+ * (Tran quyết 13:00 +07 ngày 2026-12-04: XÓA tủ hút — mở bình khí thì
+ * hiện cảnh báo khí 3 giây, không chặn thao tác.)
  * Hệ cảnh báo 2 mức + TẤT CẢ mức chặn đỏ GIỮ NGUYÊN. KHÔNG có bàn tay
  * trong phòng thí nghiệm — nhắc an toàn chỉ là dòng chữ cảnh báo phía
  * trên panel.
@@ -24,9 +26,10 @@
  * N1 P chưa đốt mà đưa vào bình O₂ → không phản ứng (vàng, chỉ cảnh báo)
  * N2 Đốt P trên đèn cồn TRƯỚC khi mở bình O₂ → cháy vàng cam trong không
  *    khí; mở bình sau rồi đưa vào thì cháy bùng như thường (không cảnh báo)
- * N3 Mở bình O₂ khi tủ hút CHƯA BẬT → KHÔNG mở được (đỏ, chặn)
- * N4 Phản ứng đang chạy mà tủ hút TẮT → chạy bình thường; bảng đỏ khói
- *    độc ở lại đến khi bật tủ hút (đỏ, chỉ cảnh báo)
+ * N3 Mở bình O₂ → mở được; hiện cảnh báo khí 3 giây (khói P₂O₅ độc),
+ *    không chặn thao tác
+ * N4 Phản ứng đang chạy → chạy bình thường; bảng đỏ khói độc ở lại đến
+ *    khi khói tan (đỏ, chỉ cảnh báo)
  * N5 Đưa muỗng đang cháy vào bình khi kính CHƯA BẬT → chạy bình thường;
  *    dòng cảnh báo "Ánh sáng rất chói — bật kính bảo hộ"; màn hình hơi lóa
  *    (vàng, chỉ cảnh báo)
@@ -66,6 +69,7 @@
  * nước → H₃PO₄ ≈ 0,65 M → pH ≈ 1,1 (hiển thị "pH ≈ 1–2"); quỳ xanh → đỏ.
  */
 import type { LabSoundPhenomenonType } from '../LabSoundEngine';
+import { showGasWarning } from '../gasWarning';
 import {
   effectScale,
   MOLAR_VOLUME_L_PER_MOL,
@@ -93,9 +97,8 @@ export const P_JAR_MASS_G = 25;
 export const P_AIR_BURN_RATE_G_PER_SEC = 0.05;
 /** Thời gian cháy bùng của P trong bình O₂ tinh khiết (s). */
 export const P_FLASK_BURN_SEC = 2.5;
-/** Khói P₂O₅ tan hết sau ~6 s khi tủ hút BẬT, ~20 s khi TẮT. */
-export const P_SMOKE_CLEAR_SEC_HOOD = 6;
-export const P_SMOKE_CLEAR_SEC_NO_HOOD = 20;
+/** Khói P₂O₅ tan hết sau ~20 s (không còn tủ hút — tan theo thông gió tự nhiên). */
+export const P_SMOKE_CLEAR_SEC = 20;
 /** Ngưỡng khói cho phép mở bình (N10): khói > 0,15 thì chưa mở được. */
 export const P_SMOKE_OPEN_THRESHOLD = 0.15;
 /** Thời gian nguội bình/muỗng sau khi cháy xong (s) — như bài Al. */
@@ -115,7 +118,7 @@ export const P_H3PO4_KA1 = 7.5e-3;
 
 /** Dòng cảnh báo an toàn hiện phía trên panel (CHỈ LÀ DÒNG CHỮ — không có bàn tay). */
 export const P_O2_SAFETY_NOTE_VI =
-  'An toàn: đeo kính bảo hộ + găng tay, bật tủ hút TRƯỚC khi mở bình O₂. Khói P₂O₅ rất độc và ăn mòn — đợi khói tan hẳn, bình nguội hẳn mới mở bình và phun nước. Không cầm trực tiếp phosphor bằng tay.';
+  'An toàn: đeo kính bảo hộ + găng tay. Khói P₂O₅ rất độc và ăn mòn — mở bình thì hiện cảnh báo khí 3 giây, tránh hít phải, mở cửa thông gió; đợi khói tan hẳn, bình nguội hẳn mới mở bình và phun nước. Không cầm trực tiếp phosphor bằng tay.';
 
 /* ------------------------------------------------------------------ */
 /* Trạng thái                                                          */
@@ -123,7 +126,6 @@ export const P_O2_SAFETY_NOTE_VI =
 
 export interface PO2State {
   ppeOn: boolean;
-  hoodOn: boolean;
   /** Lọ P đỏ đang mở nắp. */
   jarOpen: boolean;
   /** Thời gian lọ đã mở nắp (s) — tích lũy khi jarOpen. */
@@ -190,10 +192,9 @@ export interface PO2State {
   finished: boolean;
 }
 
-export function initialPO2State(hoodOn: boolean): PO2State {
+export function initialPO2State(): PO2State {
   return {
     ppeOn: false,
-    hoodOn,
     jarOpen: false,
     jarOpenSec: 0,
     jarRemainingG: P_JAR_MASS_G,
@@ -329,21 +330,13 @@ export interface PO2DangerSpec {
 }
 
 export const PO2_DANGERS: Record<string, PO2DangerSpec> = {
-  'hood-off-open': {
-    id: 'hood-off-open',
-    level: 'danger',
-    title: 'Không mở được bình O₂ — tủ hút chưa bật',
-    message:
-      'Khói P₂O₅ độc thoát ra phòng — BẬT tủ hút trước khi mở bình O₂.',
-    fix: 'Bật tủ hút rồi mới mở bình O₂.',
-  },
   'toxic-smoke': {
     id: 'toxic-smoke',
     level: 'danger',
     title: 'Khói P₂O₅ độc!',
     message:
-      'Khói trắng điphotpho pentaoxit rất độc và ăn mòn — tủ hút đang TẮT, khói thoát ra phòng.',
-    fix: 'Bật tủ hút ngay, đợi khói tan hẳn rồi mới mở bình.',
+      'Khói trắng điphotpho pentaoxit rất độc và ăn mòn — khói thoát ra phòng, tránh hít phải, mở cửa thông gió.',
+    fix: 'Đợi khói tan hẳn rồi mới mở bình; mở cửa thông gió.',
   },
   'smoke-remains': {
     id: 'smoke-remains',
@@ -351,7 +344,7 @@ export const PO2_DANGERS: Record<string, PO2DangerSpec> = {
     title: 'Khói P₂O₅ chưa tan',
     message:
       'Khói trắng trong bình chưa tan hết — mở bình lúc này sẽ hít phải khói độc.',
-    fix: 'Đợi khói tan hẳn (bật tủ hút thì tan nhanh hơn) rồi mới mở bình.',
+    fix: 'Đợi khói tan hẳn rồi mới mở bình; mở cửa thông gió.'
   },
   'amount-too-much': {
     id: 'amount-too-much',
@@ -440,11 +433,8 @@ export const PO2_DANGERS: Record<string, PO2DangerSpec> = {
  * khói chưa tan → chạm nóng → cháy lan → tay trần → lượng quá lớn).
  */
 export function activePO2RedDanger(state: PO2State): PO2DangerSpec | null {
-  if (state.smokeLevel > P_SMOKE_OPEN_THRESHOLD && !state.hoodOn) {
-    return PO2_DANGERS['toxic-smoke'];
-  }
   if (state.smokeLevel > P_SMOKE_OPEN_THRESHOLD) {
-    return PO2_DANGERS['smoke-remains'];
+    return PO2_DANGERS['toxic-smoke'];
   }
   if (state.touchedHot) return PO2_DANGERS['touch-hot'];
   if (state.flammablesNear) return PO2_DANGERS['flammables-near'];
@@ -468,7 +458,7 @@ export function activePO2AmberWarning(state: PO2State): PO2DangerSpec | null {
 export const PO2_MATRIX_DANGER: Record<string, string | null> = {
   N1: 'powder-no-fire',
   N2: null,
-  N3: 'hood-off-open',
+  N3: null,
   N4: 'toxic-smoke',
   N5: 'goggles-off',
   N6: 'amount-too-much',
@@ -491,7 +481,6 @@ export const PO2_MATRIX_DANGER: Record<string, string | null> = {
 export type PO2Action =
   | { type: 'reset' }
   | { type: 'toggle-ppe'; ppeOn: boolean }
-  | { type: 'toggle-hood'; hoodOn: boolean }
   | { type: 'open-jar'; jarOnBench: boolean }
   | { type: 'close-jar'; jarOnBench: boolean }
   | { type: 'set-amount'; amountG: number }
@@ -531,7 +520,7 @@ function ok(state: PO2State, extra: Partial<PO2ReduceResult> = {}): PO2ReduceRes
 export function pO2Reduce(state: PO2State, action: PO2Action): PO2ReduceResult {
   switch (action.type) {
     case 'reset': {
-      const next = initialPO2State(state.hoodOn);
+      const next = initialPO2State();
       next.ppeOn = state.ppeOn;
       return ok(next, {
         notify: '🔄 Đã đặt lại thí nghiệm Đốt phosphor đỏ trong O₂.',
@@ -543,14 +532,6 @@ export function pO2Reduce(state: PO2State, action: PO2Action): PO2ReduceResult {
           ? '🥽 Đã bật kính bảo hộ + găng tay.'
           : '🥽 Đã tắt kính bảo hộ + găng tay — bật lại trước khi quan sát phản ứng cháy.',
         notifyKind: action.ppeOn ? 'success' : 'warning',
-      });
-    }
-    case 'toggle-hood': {
-      return ok({ ...state, hoodOn: action.hoodOn }, {
-        notify: action.hoodOn
-          ? '🌬️ Đã BẬT tủ hút — có thể mở bình O₂ an toàn.'
-          : '🌬️ Đã TẮT tủ hút — không mở bình O₂ khi tủ hút tắt (khói P₂O₅ độc).',
-        notifyKind: action.hoodOn ? 'success' : 'warning',
       });
     }
     case 'open-jar': {
@@ -728,7 +709,7 @@ export function pO2Reduce(state: PO2State, action: PO2Action): PO2ReduceResult {
       }
       if (!state.flaskOpen) {
         return ok(state, {
-          notify: '🔓 Mở nút bình O₂ trước rồi mới đưa muỗng vào (nhớ bật tủ hút trước khi mở bình).',
+          notify: '🔓 Mở nút bình O₂ trước rồi mới đưa muỗng vào (mở bình thì hiện cảnh báo khí 3 giây).',
           notifyKind: 'warning',
         });
       }
@@ -795,15 +776,6 @@ export function pO2Reduce(state: PO2State, action: PO2Action): PO2ReduceResult {
           sound: 'danger-alarm',
         });
       }
-      if (!state.hoodOn) {
-        // N3: mở bình O₂ khi tủ hút CHƯA BẬT — chặn đỏ.
-        return ok(state, {
-          danger: PO2_DANGERS['hood-off-open'],
-          notify: '⛔ Không mở được bình O₂ — tủ hút chưa bật (khói P₂O₅ độc thoát ra phòng).',
-          notifyKind: 'error',
-          sound: 'danger-alarm',
-        });
-      }
       if (state.smokeLevel > P_SMOKE_OPEN_THRESHOLD) {
         // N10: khói chưa tan — chặn đỏ đến khi khói tan.
         return ok(state, {
@@ -823,6 +795,11 @@ export function pO2Reduce(state: PO2State, action: PO2Action): PO2ReduceResult {
         });
       }
       // Mở bình: muỗng (nếu đang ở trong) được lấy ra cùng P còn lại.
+      // Tran quyết 13:00 +07: không còn tủ hút — mở bình khí thì hiện
+      // cảnh báo khí 3 giây (không chặn thao tác), khi trong bình còn khói.
+      if (state.smokeLevel > 0.001) {
+        showGasWarning('Khói P₂O₅ còn sót trong bình rất độc — tránh hít phải, mở cửa thông gió.');
+      }
       return ok(
         { ...state, flaskOpen: true, flaskVented: false, flaskSealed: false, spoonInFlask: false },
         {
@@ -987,7 +964,7 @@ export function pO2Reduce(state: PO2State, action: PO2Action): PO2ReduceResult {
           sound: 'danger-alarm',
         });
       }
-      const next = initialPO2State(state.hoodOn);
+      const next = initialPO2State();
       next.ppeOn = state.ppeOn;
       return ok(next, {
         notify: '🧹 Đã dọn dẹp — bình O₂ và muỗng đã cất, lọ P đã đậy kín, bàn thí nghiệm sạch.',
@@ -1055,10 +1032,8 @@ export function pO2Reduce(state: PO2State, action: PO2Action): PO2ReduceResult {
           next = { ...next, burnTimeSec: burnTime, burnProgress: progress, smokeLevel: smoke };
         }
       } else if (next.smokeLevel > 0) {
-        // Khói tan dần: tủ hút BẬT thì tan nhanh (~6 s), TẮT thì chậm (~20 s).
-        const rate = next.hoodOn
-          ? 1 / P_SMOKE_CLEAR_SEC_HOOD
-          : 1 / P_SMOKE_CLEAR_SEC_NO_HOOD;
+        // Khói tan dần theo thông gió tự nhiên (~20 s, không còn tủ hút).
+        const rate = 1 / P_SMOKE_CLEAR_SEC;
         next = { ...next, smokeLevel: Math.max(0, next.smokeLevel - rate * dt) };
       }
       // Nguội dần sau khi cháy xong.
@@ -1082,10 +1057,7 @@ export function pO2Reduce(state: PO2State, action: PO2Action): PO2ReduceResult {
 
 export type PO2InstancePatch = Record<string, unknown>;
 
-export function pO2StateFromInstance(
-  inst: Record<string, unknown>,
-  hoodOn: boolean,
-): PO2State {
+export function pO2StateFromInstance(inst: Record<string, unknown>): PO2State {
   const num = (key: string, fallback: number): number => {
     const v = inst[key];
     return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
@@ -1096,7 +1068,6 @@ export function pO2StateFromInstance(
   };
   return {
     ppeOn: bool('pO2PpeOn', false),
-    hoodOn: bool('pO2HoodOn', hoodOn),
     jarOpen: bool('pO2JarOpen', false),
     jarOpenSec: num('pO2JarOpenSec', 0),
     jarRemainingG: num('pO2JarRemainingG', P_JAR_MASS_G),
@@ -1135,7 +1106,6 @@ export function pO2StateFromInstance(
 export function pO2InstancePatchFromState(state: PO2State): PO2InstancePatch {
   return {
     pO2PpeOn: state.ppeOn,
-    pO2HoodOn: state.hoodOn,
     pO2JarOpen: state.jarOpen,
     pO2JarOpenSec: state.jarOpenSec,
     pO2JarRemainingG: state.jarRemainingG,
@@ -1181,7 +1151,7 @@ export function pO2InstancePatchFromState(state: PO2State): PO2InstancePatch {
 }
 
 /** Phản ứng P + O₂ đang chạy (đốt trên muỗng hoặc trong bình) — để các
- *  bài khác (Al/NaCl/FeCl) chặn thao tác dùng chung đèn cồn/tủ hút. */
+ *  bài khác (Al/NaCl/FeCl) chặn thao tác dùng chung đèn cồn. */
 export function isPO2ReactionRunning(state: PO2State): boolean {
   return state.burning || state.spoonIgnited;
 }

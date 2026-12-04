@@ -10,9 +10,6 @@ import type { NaClDangerSpec } from './naClEngine';
  * dụng cụ nào. Chỉ là cảnh báo, không chặn thao tác (banner
  * pointer-events-none), tự ẩn khi học sinh sửa lại đúng.
  *
- * Ngoài cảnh báo, kho còn giữ trạng thái BẬT/TẮT của tủ hút mặc định
- * trong phòng (đặt sẵn như ổ điện âm sàn, tắt sẵn) để viewport + panel
- * + engine dùng chung một nguồn.
  */
 
 export interface NaClDangerSnapshot {
@@ -20,15 +17,12 @@ export interface NaClDangerSnapshot {
   danger: NaClDangerSpec | null;
   /** Cảnh báo mức VÀNG đang kích hoạt (ưu tiên cao nhất), null khi không có. */
   warning: NaClDangerSpec | null;
-  /** Tủ hút mặc định trong phòng đang BẬT (quạt chạy + đèn sáng). */
-  hoodOn: boolean;
 }
 
 const listeners = new Set<() => void>();
 let snapshot: NaClDangerSnapshot = {
   danger: null,
   warning: null,
-  hoodOn: false,
 };
 
 function emit() {
@@ -72,18 +66,6 @@ export function setNaClAlerts(
   }
   snapshot = { ...snapshot, danger, warning };
   emit();
-}
-
-/** Bật/tắt tủ hút mặc định trong phòng. */
-export function setNaClHoodOn(on: boolean): void {
-  if (snapshot.hoodOn === on) return;
-  snapshot = { ...snapshot, hoodOn: on };
-  emit();
-}
-
-/** Tủ hút mặc định trong phòng có đang bật không. */
-export function isNaClHoodOn(): boolean {
-  return snapshot.hoodOn;
 }
 
 /** Xóa mọi cảnh báo (khi làm lại thí nghiệm). */

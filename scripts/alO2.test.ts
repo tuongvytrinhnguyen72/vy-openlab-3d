@@ -22,7 +22,7 @@
  *  E. Test đốt trong bình O₂ + kẹp Keck (tháo/lắp, mở nút phải tháo kẹp
  *     trước) + nạp lại khí O₂.
  *  F. Test tích hợp qua model thật: AlO2-3D (lọ bột nhôm, đĩa kết tinh,
- *     giấy trắng, bình O₂ + kẹp Keck) + catalog 130 mục (sau đợt P + O₂) + buildProceduralEquipmentGroup
+ *     giấy trắng, bình O₂ + kẹp Keck) + catalog 128 mục (sau khi xóa tủ hút) + buildProceduralEquipmentGroup
  *     + mapping instanceState + danger store + mạng nơ-ron (4 node mới,
  *     cụm EXP-AL-O2, mọi node có ≥ 1 cạnh).
  */
@@ -132,7 +132,7 @@ function run(s: AlO2State, action: AlO2Action): AlO2State {
 }
 
 /** Máy trạng thái đã có bột trên giấy + lửa trong đĩa đang cháy — KHÔNG
- *  bật kính/tủ hút, để test M3/M4/C6/C7/C12 kiểm tra cảnh báo vàng #6/#7/#12. */
+ *  bật kính, để test M3/M4/C6/C7/C12 kiểm tra cảnh báo vàng #6/#7/#12. */
 function stateAtBurning(): AlO2State {
   let s = initialAlO2State();
   s = run(s, { type: 'open-jar', jarOnBench: true });
@@ -239,14 +239,17 @@ console.log('B. Ma trận tự do M1–M16 (không có biến bước)');
   s = run(s, { type: 'sprinkle-powder', tongsReady: true });
   check('M2 Châm lửa trước rồi rắc: cháy ngay', s.burning && approx(s.burnRemainingG, AL_PINCH_G));
 
-  // M3/M4: bật tủ hút / kính giữa chừng khi đang cháy → cảnh báo tắt.
+  // M3/M4: đang cháy thì báo vàng #6 (khói/bụi Al₂O₃ thoát ra phòng —
+  // không còn tủ hút để bật, #6 chỉ tắt khi lửa tắt); bật kính giữa
+  // chừng khi đang cháy → cảnh báo #7 tắt.
   s = stateAtBurning();
-  check('M3a Đang cháy mà tủ hút tắt: báo vàng #6', activeAmberWarning(s)?.id === 'hood-off-burning');
+  check('M3a Đang cháy: báo vàng #6 (smoke-burning)', activeAmberWarning(s)?.id === 'smoke-burning');
   check('M4a Đang cháy mà kính tắt: báo vàng #7 sau #6', resolveAlO2Dangers(s).some((d) => d.id === 'goggles-off-burning'));
-  s = run(s, { type: 'toggle-hood' });
-  check('M3b Bật tủ hút giữa chừng: cảnh báo #6 tắt', !resolveAlO2Dangers(s).some((d) => d.id === 'hood-off-burning'));
   s = run(s, { type: 'toggle-ppe' });
   check('M4b Bật kính giữa chừng: cảnh báo #7 tắt', !resolveAlO2Dangers(s).some((d) => d.id === 'goggles-off-burning'));
+  check('M3b Không còn tủ hút: #6 vẫn báo khi lửa còn cháy', resolveAlO2Dangers(s).some((d) => d.id === 'smoke-burning'));
+  s = tickUntilDishBurnDone(s);
+  check('M3c Lửa tắt: cảnh báo #6 tắt', !resolveAlO2Dangers(s).some((d) => d.id === 'smoke-burning'));
 
   // M5: rắc khi hết bột → không chạy.
   s = initialAlO2State();
@@ -385,9 +388,9 @@ console.log('C. 12 trường hợp sai/nguy hiểm (mức đỏ/vàng, tự tắ
   const c5 = alO2Reduce(s, { type: 'flammables-near' });
   check('C5 Vật dễ cháy gần lửa: báo đỏ #5 (flammables-near)', c5.danger?.id === 'flammables-near');
 
-  // #6/#7: tủ hút/kính tắt khi đang cháy → vàng (đã kiểm ở M3/M4).
+  // #6/#7: đang cháy → vàng #6 khói/bụi + #7 kính tắt (đã kiểm ở M3/M4).
   s = stateAtBurning();
-  check('C6 Tủ hút tắt khi đang cháy: báo vàng #6', resolveAlO2Dangers(s).some((d) => d.id === 'hood-off-burning'));
+  check('C6 Đang cháy: báo vàng #6 (smoke-burning)', resolveAlO2Dangers(s).some((d) => d.id === 'smoke-burning'));
   check('C7 Kính tắt khi đang cháy: báo vàng #7', resolveAlO2Dangers(s).some((d) => d.id === 'goggles-off-burning'));
 
   // #8: khối đặc → vàng (đã kiểm ở M16).
@@ -421,11 +424,11 @@ console.log('C. 12 trường hợp sai/nguy hiểm (mức đỏ/vàng, tự tắ
   });
   check('C11b Múc bằng thìa inox: cảnh báo #11 tắt', !s.bareHandScoop);
 
-  // #12: hít khói khi cháy quá nửa mà tủ hút tắt → vàng.
+  // #12: hít khói khi cháy quá nửa → vàng.
   s = stateAtBurning();
-  // Đang cháy, tủ hút tắt, tiến độ > 50%: tick tới khi burnProgress > 0,5.
+  // Đang cháy, tiến độ > 50%: tick tới khi burnProgress > 0,5.
   for (let i = 0; i < 100 && s.burnProgress <= 0.5; i++) s = run(s, { type: 'tick', dtSec: 0.125 });
-  check('C12 Cháy quá nửa mà tủ hút tắt: báo vàng #12 (smoke-inhale)', resolveAlO2Dangers(s).some((d) => d.id === 'smoke-inhale'));
+  check('C12 Cháy quá nửa: báo vàng #12 (smoke-inhale)', resolveAlO2Dangers(s).some((d) => d.id === 'smoke-inhale'));
 
   // Đỏ ưu tiên hơn vàng; sửa đúng thì tắt. Dùng trạng thái có cả đỏ
   // (#4 lượng ≥ 5 g) và vàng (#10 lọ mở nắp quá 30 s) cùng lúc.
@@ -487,7 +490,6 @@ console.log('E. Đốt trong bình O₂ + kẹp Keck + nạp lại khí');
   // Chuẩn bị: bột trên giấy → xúc lên muỗng → châm lửa muỗng.
   let s = initialAlO2State();
   s = run(s, { type: 'toggle-ppe' });
-  s = run(s, { type: 'toggle-hood' });
   s = run(s, { type: 'open-jar', jarOnBench: true });
   s = run(s, {
     type: 'scoop-powder',
@@ -619,8 +621,8 @@ console.log('F. Tích hợp qua model thật + catalog + mạng nơ-ron');
   updateAlO2FlaskVisuals(flask, stOpen, false);
   check('F3f Mở nút bình O₂: nút nhấc lên + nghiêng', (flask.getObjectByName('o2_stopper')?.position.y ?? 0) > 0.11);
 
-  // F4: catalog 130 mục (129 + 1 lọ P đỏ đợt sau), 4 assetId mới đúng archetype.
-  check('F4a Catalog có 130 mục', MOCK_EQUIPMENT_ASSETS.length === 130, `got ${MOCK_EQUIPMENT_ASSETS.length}`);
+  // F4: catalog 128 mục (sau khi xóa tủ hút), 4 assetId mới đúng archetype.
+  check('F4a Catalog có 128 mục', MOCK_EQUIPMENT_ASSETS.length === 128, `got ${MOCK_EQUIPMENT_ASSETS.length}`);
   const byId = new Map(MOCK_EQUIPMENT_ASSETS.map((a) => [a.assetId, a]));
   const newItems: Array<[string, string]> = [
     ['OL3D-EQP-ALP-0001', 'al-powder-bottle'],
@@ -645,8 +647,8 @@ console.log('F. Tích hợp qua model thật + catalog + mạng nơ-ron');
   // F6: mapping instanceState ↔ AlO2State round-trip.
   const full = stateAtBurning();
   const patch = alO2InstancePatchFromState(full);
-  const back = alO2StateFromInstance(patch, true);
-  check('F6a Round-trip instanceState: burning + ppeOn + hoodOn giữ nguyên', back.burning === full.burning && back.ppeOn === full.ppeOn && back.hoodOn === true);
+  const back = alO2StateFromInstance(patch);
+  check('F6a Round-trip instanceState: burning + ppeOn giữ nguyên', back.burning === full.burning && back.ppeOn === full.ppeOn);
   check('F6b Round-trip instanceState: lượng bột + tiến độ giữ nguyên', approx(back.powderOnPaperG, full.powderOnPaperG) && approx(back.burnProgress, full.burnProgress));
   check('F6c Thời gian nguội đĩa = 4 s', AL_COOL_DOWN_SEC === 4);
 
@@ -655,7 +657,7 @@ console.log('F. Tích hợp qua model thật + catalog + mạng nơ-ron');
   for (const id of ['al-powder-bottle', 'crystallizing-dish', 'white-paper', 'o2-flask']) {
     check(`F7a Mạng nơ-ron có node ${id}`, nodeIds.has(id));
   }
-  check('F7b Mạng nơ-ron có 130 node', NEURAL_DEVICE_NODES.length === 130, `got ${NEURAL_DEVICE_NODES.length}`);
+  check('F7b Mạng nơ-ron có 128 node', NEURAL_DEVICE_NODES.length === 128, `got ${NEURAL_DEVICE_NODES.length}`);
   const cluster = EXPERIMENT_MACRO_CLUSTERS.find((c) => c.id === 'EXP-AL-O2');
   check('F7c Mạng nơ-ron có cụm EXP-AL-O2 (KHTN 9 Bài 18)', cluster?.title.includes('KHTN 9, Bài 18') === true);
   check('F7d Cụm EXP-AL-O2 có đủ 4 món mới + kẹp gắp + muỗng đốt + đèn cồn', ['al-powder-bottle', 'crystallizing-dish', 'white-paper', 'o2-flask', 'metal-tongs', 'combustion-spoon', 'alcohol-lamp'].every((d) => cluster?.deviceIds.includes(d)));
@@ -681,7 +683,7 @@ console.log('F. Tích hợp qua model thật + catalog + mạng nơ-ron');
   ];
   const newEdges = NEURAL_SYNAPSE_EDGES.filter((e) => NEW_EDGE_IDS.includes(e.id));
   check('F7f Có 8 cạnh mới cho bài Al+O₂', newEdges.length === 8, `got ${newEdges.length}`);
-  check('F7g Tổng số cạnh = 176', NEURAL_SYNAPSE_EDGES.length === 176, `got ${NEURAL_SYNAPSE_EDGES.length}`);
+  check('F7g Tổng số cạnh = 175', NEURAL_SYNAPSE_EDGES.length === 175, `got ${NEURAL_SYNAPSE_EDGES.length}`);
   check('F7h Tổng số cụm = 13', EXPERIMENT_MACRO_CLUSTERS.length === 13, `got ${EXPERIMENT_MACRO_CLUSTERS.length}`);
 
   // F8: danger store subscribe/set/clear.

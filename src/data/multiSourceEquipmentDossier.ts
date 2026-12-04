@@ -742,7 +742,7 @@ export const MULTI_SOURCE_EQUIPMENT_DOSSIERS: Record<
         siteName: 'VietValue — Dụng cụ Quang học',
         domain: 'vietvalue.edu.vn',
         verifiedSpecSummary:
-          'Độ đơn sắc và tính định hướng cao, vệt tia rõ trên bảng chia độ bán trụ và qua thấu kính hội tụ.',
+          'Độ đơn sắc và tính định hướng cao, vệt tia rõ qua lăng kính và thấu kính hội tụ.',
       },
       {
         siteName: 'STEMVN — Thiết bị Khoa học Tự nhiên',
@@ -753,50 +753,6 @@ export const MULTI_SOURCE_EQUIPMENT_DOSSIERS: Record<
     ],
   },
 
-  'OL3D-EQP-SLB-0001': {
-    assetId: 'OL3D-EQP-SLB-0001',
-    technicalStandard: 'Thông tư 38/2021/TT-BGDĐT · Hình 1.2 trang 6 & Bài 5, 6 SGK KHTN 9',
-    exactDimensionsSpec:
-      'Bản bán trụ thủy tinh BK7: Đường kính Ø 84 mm (Bán kính R = 42 mm), dày 16 mm · Đế bảng chia độ tròn: Ø 150 mm (360°)',
-    weightOrCapacitySpec: 'Chiết suất chuẩn: n = 1.50 · Góc tới hạn phản xạ toàn phần: i_th ≈ 41.8° · Khối lượng: 185 g',
-    synthesizedFeatures: [
-      'Khối bán trụ bằng thủy tinh quang học BK7 (hoặc Acrylic quang học tinh khiết) đặt đồng tâm trên mâm chia độ tròn 360° (ĐCNN 1°).',
-      'Mặt phẳng đường kính của bản bán trụ trùng khít vạch chuẩn 90°–90°, tâm O trùng giao điểm pháp tuyến N–N\'.',
-      'Khi chiếu tia laser qua mặt cong hướng vào tâm O (từ thủy tinh chiết suất n = 1.50 ra không khí): Góc tới i < 41.8° cho tia khúc xạ; khi i ≥ 42° tia khúc xạ biến mất hoàn toàn và xảy ra Phản xạ toàn phần (Bài 6 SGK KHTN 9).',
-    ],
-    fiveWebSources: [
-      {
-        siteName: 'Thư viện Pháp luật (Thông tư 38/2021/TT-BGDĐT)',
-        domain: 'thuvienphapluat.vn',
-        verifiedSpecSummary:
-          'Bản bán trụ trong suốt: Đường kính tối thiểu 80 mm, độ dày tối thiểu 15 mm, dùng kèm bảng chia độ 360°.',
-      },
-      {
-        siteName: 'VietJack — SGK KHTN 9 Bài 5 & Bài 6',
-        domain: 'vietjack.com',
-        verifiedSpecSummary:
-          'Hình 1.2 trang 6, Hình 5.2 (Khúc xạ ánh sáng) và Hình 6.1 (Phản xạ toàn phần): Đọc góc tới i và góc khúc xạ r trên bảng chia độ.',
-      },
-      {
-        siteName: 'Thiết bị Dạy học Tối thiểu',
-        domain: 'thietbidayhoctoithieu.vn',
-        verifiedSpecSummary:
-          'Bộ thí nghiệm khúc xạ và phản xạ toàn phần KHTN 9: Bảng tròn chia độ 0–90° ở 4 góc phần tư, vạch pháp tuyến rõ nét.',
-      },
-      {
-        siteName: 'VietValue — Thiết bị Vật lí',
-        domain: 'vietvalue.edu.vn',
-        verifiedSpecSummary:
-          'Bản bán trụ thủy tinh quang học chiết suất n = 1.5, các mặt bên mài bóng quang học không biến dạng tia.',
-      },
-      {
-        siteName: 'Innotec Việt Nam',
-        domain: 'innotec.com.vn',
-        verifiedSpecSummary:
-          'Mâm chia độ xoay nhẹ nhàng giúp thay đổi góc tới i liên tục từ 0° đến 80° mà không cần dịch chuyển đèn laser.',
-      },
-    ],
-  },
 
   'OL3D-EQP-PRM-0001': {
     assetId: 'OL3D-EQP-PRM-0001',
@@ -1495,18 +1451,7 @@ export const EQUIPMENT_FUNCTIONAL_AND_ENV_AUDITS: Record<
       'Bật/tắt nguồn phát 3 chùm tia sáng laser đỏ song song hoặc 1 tia đơn lẻ bằng công tắc trên thân đèn.',
     ],
     environmentalAndCrossToolInteractions: [
-      'Chiếu chùm tia sáng xuyên qua Bản bán trụ thủy tinh, Lăng kính tam giác và Thấu kính hội tụ đặt phía trước đèn.',
-    ],
-  },
-  'OL3D-EQP-SLB-0001': {
-    assetId: 'OL3D-EQP-SLB-0001',
-    omnidirectionalReadout360:
-      'Bàn chia độ tròn 360° (vạch chia mỗi 10°) kết hợp bản bán trụ trong suốt và các tia tới (đỏ), tia khúc xạ (lục), tia phản xạ (vàng) hiển thị 360°.',
-    coreInteractiveFunctions: [
-      'Thay đổi góc tới i (20°, 40°, 60°) để kiểm chứng Định luật khúc xạ ánh sáng (n₁·sin i = n₂·sin r) và tìm góc tới hạn phản xạ toàn phần i_th ≈ 41.8°.',
-    ],
-    environmentalAndCrossToolInteractions: [
-      'Khi góc tới i = 60° > 41.8°, tia khúc xạ biến mất hoàn toàn và toàn bộ ánh sáng bị phản xạ toàn phần ngay tại mặt phân cách bán trụ – không khí (Bài 5 & Bài 6 SGK KHTN 9).',
+      'Chiếu chùm tia sáng xuyên qua Lăng kính tam giác và Thấu kính hội tụ đặt phía trước đèn.',
     ],
   },
   'OL3D-EQP-PRM-0001': {

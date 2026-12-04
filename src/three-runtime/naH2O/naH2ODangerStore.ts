@@ -10,7 +10,6 @@ import type { NaH2ODangerSpec } from './naH2OEngine';
  * đang mở hay đang chọn dụng cụ nào. Chỉ là cảnh báo, không chặn thao
  * tác (banner pointer-events-none), tự ẩn khi học sinh sửa lại đúng.
  *
- * Trạng thái BẬT/TẮT của tủ hút KHÔNG nằm ở kho này — tủ hút dùng chung
  * với thí nghiệm Natri + Clo nên sống trong naClDangerStore (kho dùng
  * chung cho cả hai thí nghiệm clo).
  */

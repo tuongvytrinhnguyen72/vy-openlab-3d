@@ -795,7 +795,7 @@ function testDiagramAndModels(): void {
     check('O2. Model cầu chì có 2 cọc FUSE_IN / FUSE_OUT', fuseGroup.getObjectByName('terminal_FUSE_IN') !== undefined && fuseGroup.getObjectByName('terminal_FUSE_OUT') !== undefined);
     const fuseAsset = MOCK_EQUIPMENT_ASSETS.find((a) => a.assetId === 'OL3D-EQP-DC-FUSE-0001');
     check('O3. Catalog có cầu chì 1A (OL3D-EQP-DC-FUSE-0001, archetype dc-fuse-1a)', fuseAsset?.geometry.proceduralArchetype === 'dc-fuse-1a', `arch=${fuseAsset?.geometry.proceduralArchetype}`);
-    check('O4. Catalog có đúng 130 mục (117 thiết bị + 13 mẫu vật) và có cầu chì mới', MOCK_EQUIPMENT_ASSETS.length === 130 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 117 && !!fuseAsset, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
+    check('O4. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật) và có cầu chì mới', MOCK_EQUIPMENT_ASSETS.length === 128 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115 && !!fuseAsset, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
     if (fuseAsset) {
       const group = buildProceduralEquipmentGroup(fuseAsset, false);
       check('O5. Catalog → buildProceduralEquipmentGroup dựng đúng model cầu chì', group.getObjectByName('dc_fuse_1a') !== undefined);

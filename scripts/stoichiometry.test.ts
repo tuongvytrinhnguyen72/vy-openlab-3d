@@ -979,9 +979,9 @@ const LITMUS_CATALOG = [
 function testIntegration(): void {
   console.log('I. Tích hợp: catalog quỳ tím + model 3D + phAgMmol:');
   check(
-    'I1. Catalog có đúng 130 mục (117 thiết bị + 13 mẫu vật) sau khi thêm 4 món quỳ tím + 3 món Na + H₂O + 1 xi-lanh thu khí GSY-0001 (tái sử dụng) + 1 con lắc PEN-0001 + 4 món Al + O₂ + 1 lọ P đỏ — GHI CHÚ: số này gồm món của 2 agent chạy song song, kiểm lại lúc gộp nếu họ thêm món',
-    MOCK_EQUIPMENT_ASSETS.length === 130 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 117 &&
+    'I1. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật) sau khi thêm 4 món quỳ tím + 3 món Na + H₂O + 1 xi-lanh thu khí GSY-0001 (tái sử dụng) + 1 con lắc PEN-0001 + 4 món Al + O₂ + 1 lọ P đỏ — GHI CHÚ: số này gồm món của 2 agent chạy song song, kiểm lại lúc gộp nếu họ thêm món',
+    MOCK_EQUIPMENT_ASSETS.length === 128 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );

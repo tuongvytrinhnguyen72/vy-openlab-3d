@@ -27,6 +27,34 @@ export const DIGITAL_TIMER_WORLD_SCALE = 0.075;
 
 /** Maximum comfortable world-space cord reach (meters) between timer rear grommet and a separate 220V outlet socket */
 export const DIGITAL_TIMER_MAX_CORD_REACH_M = 0.78;
+/**
+ * Id giả cho ổ điện âm sàn trong hệ bắt dính phích đồng hồ: ổ âm sàn
+ * không phải SceneInstance trên bàn nhưng vẫn là đích ghim được (2 ổ
+ * 2 chấu) khi nắp đang mở — quyết của Tran 13:00 +07 ngày 2026-12-04.
+ * Dây đồng hồ dài 0.78 m + dung sai 0.08 m (ngưỡng tự rút) mới với tới
+ * ổ dưới sàn nên tầm với cho ổ này là 0.86 m.
+ */
+export const FLOOR_OUTLET_ID = 'floor-outlet';
+/**
+ * SceneInstance giả cho ổ điện âm sàn (ổ cố định của phòng, không nằm
+ * trong scene.instances) để đưa vào outletMap của stepDigitalTimerWorld.
+ */
+export const FLOOR_OUTLET_SCENE_INSTANCE: SceneInstance = {
+  instanceId: FLOOR_OUTLET_ID,
+  assetId: 'floor-outlet',
+  assetVersion: '1.0.0',
+  parentZone: 'bench-main',
+  transform: {
+    positionM: [0.3, 0, 0.28],
+    rotationRad: [0, 0, 0],
+    displayScale: [1, 1, 1],
+  },
+  visible: true,
+  locked: true,
+  labelVisible: false,
+  instanceState: { outletPowerOn: true },
+};
+export const FLOOR_OUTLET_MAX_CORD_REACH_M = DIGITAL_TIMER_MAX_CORD_REACH_M + 0.08;
 
 export interface PowerOutletRuntimeData {
   assemblyRoot: THREE.Group;
@@ -403,15 +431,19 @@ export function findBestAvailableOutletSocketForTimer(
         typeof preferredSocketIndex === 'number'
           ? [preferredSocketIndex, 1, 0, 2]
           : [1, 0, 2];
+      const reachM =
+        pref.instanceId === FLOOR_OUTLET_ID
+          ? FLOOR_OUTLET_MAX_CORD_REACH_M
+          : DIGITAL_TIMER_MAX_CORD_REACH_M;
       const seen = new Set<number>();
       for (const s of candidateOrder) {
-        if (seen.has(s) || s < 0 || s > 2) continue;
+        if (seen.has(s) || s < 0 || s >= oRt.outlet.socketAnchors.length) continue;
         seen.add(s);
         const occ = occupiedByKey.get(`${pref.instanceId}:${s}`);
         if (occ && occ !== timerInstanceId) continue;
         oRt.outlet.getSocketWorldTransform(s, _sockWorldPos, _sockWorldQuat);
         const distM = _grommetWorldPos.distanceTo(_sockWorldPos);
-        if (distM <= DIGITAL_TIMER_MAX_CORD_REACH_M) {
+        if (distM <= reachM) {
           return { outletId: pref.instanceId, socketIndex: s, distanceM: distM };
         }
       }
@@ -425,12 +457,18 @@ export function findBestAvailableOutletSocketForTimer(
   for (const entry of outlets) {
     const oRt = getPowerOutletRuntime(entry.group);
     if (!oRt) continue;
+    // Ổ âm sàn ở dưới sàn nên dây phải với xa hơn (0.86 m thay vì 0.78 m).
+    const reachM =
+      entry.instanceId === FLOOR_OUTLET_ID
+        ? FLOOR_OUTLET_MAX_CORD_REACH_M
+        : DIGITAL_TIMER_MAX_CORD_REACH_M;
     for (const s of preferredOrder) {
+      if (s >= oRt.outlet.socketAnchors.length) continue;
       const occ = occupiedByKey.get(`${entry.instanceId}:${s}`);
       if (occ && occ !== timerInstanceId) continue;
       oRt.outlet.getSocketWorldTransform(s, _sockWorldPos, _sockWorldQuat);
       const distM = _grommetWorldPos.distanceTo(_sockWorldPos);
-      if (distM <= DIGITAL_TIMER_MAX_CORD_REACH_M) {
+      if (distM <= reachM) {
         if (!best || distM < best.distanceM - 0.01) {
           best = { outletId: entry.instanceId, socketIndex: s, distanceM: distM };
         }
@@ -671,9 +709,9 @@ function updateStripPowerCord(
   floorOutlet.build.group.getWorldQuaternion(_stripCordQ1);
   _stripCordV3
     .set(
-      0,
-      floorOutlet.lidOpen ? 0.03 : 0.006,
-      floorOutlet.lidOpen ? 0.038 : 0.075,
+      -0.02,
+      floorOutlet.lidOpen ? 0.034 : 0.006,
+      floorOutlet.lidOpen ? 0.022 : 0.075,
     )
     .applyQuaternion(_stripCordQ1)
     .add(_stripCordV2);
@@ -731,7 +769,10 @@ export function stepDigitalTimerWorld(
   timerEntries: DigitalTimerWorldEntry[],
   outletEntries: PowerOutletWorldEntry[],
   dt: number,
-  onAutoUnplug?: (timerInstanceId: string, reason: 'removed' | 'out-of-range') => void,
+  onAutoUnplug?: (
+    timerInstanceId: string,
+    reason: 'removed' | 'out-of-range' | 'floor-lid-closed',
+  ) => void,
   benchSurfaceY?: number,
   floorOutlet?: StandaloneFloorOutletState,
 ): boolean {
@@ -761,6 +802,25 @@ export function stepDigitalTimerWorld(
     // Đợt sửa 3: vẽ lại dây nối dài trắng xuống ổ điện âm sàn độc lập.
     if (benchSurfaceY !== undefined) {
       updateStripPowerCord(oRt, benchSurfaceY, floorOutlet);
+    }
+  }
+
+  // Ổ điện âm sàn: chỉ là đích ghim được khi nắp đang MỞ (khối ổ đã bật
+  // lên). Đậy nắp thì ổ biến khỏi map → đồng hồ đang cắm sẽ tự rút
+  // (lý do 'floor-lid-closed'). Không đưa vào vòng lặp outletEntries
+  // trên kia để không vẽ dây nối dài cho chính nó.
+  if (floorOutlet?.build && floorOutlet.lidOpen) {
+    const floorRt = getPowerOutletRuntime(floorOutlet.build.socketBlock);
+    if (floorRt) {
+      outletMap.set(FLOOR_OUTLET_ID, {
+        entry: {
+          instanceId: FLOOR_OUTLET_ID,
+          group: floorOutlet.build.socketBlock,
+          instance: FLOOR_OUTLET_SCENE_INSTANCE,
+        },
+        rt: floorRt,
+      });
+      occupiedByOutlet.set(FLOOR_OUTLET_ID, []);
     }
   }
 
@@ -817,6 +877,8 @@ export function stepDigitalTimerWorld(
     // Validate reach & existence of connected outlet
     if (rt.acPlugged && !rt.isDraggingPlug) {
       if (!connectedOutlet) {
+        // Đậy nắp ổ âm sàn trong lúc đồng hồ đang cắm vào nó thì rút phích.
+        const wasFloorOutlet = rt.connectedOutletId === FLOOR_OUTLET_ID;
         rt.acPlugged = false;
         rt.connectedOutletId = null;
         rt.timerRunning = false;
@@ -825,7 +887,7 @@ export function stepDigitalTimerWorld(
           instance.instanceState.timerConnectedOutletId = null;
           instance.instanceState.timerRunning = false;
         }
-        onAutoUnplug?.(instanceId, 'removed');
+        onAutoUnplug?.(instanceId, wasFloorOutlet ? 'floor-lid-closed' : 'removed');
         needsRender = true;
       } else {
         // Compute distance between timer rear grommet and target socket in world space

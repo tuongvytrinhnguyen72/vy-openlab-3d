@@ -7,7 +7,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   TriangleAlert,
-  Wind,
 } from 'lucide-react';
 import type { SceneInstance } from '../../domain/types';
 import {
@@ -43,7 +42,7 @@ import {
  *  - Bình O₂ (o2-flask): mở nút, đưa muỗng vào, kẹp Keck, nạp lại khí.
  *  - Dụng cụ (tool): giải thích nguyên lý hoạt động thật.
  *
- * Đèn cồn, kẹp gắp, muỗng đốt, tủ hút DÙNG CHUNG với các thí nghiệm
+ * Đèn cồn, kẹp gắp, muỗng đốt DÙNG CHUNG với các thí nghiệm
  * Natri + Clo / Sắt + Clo / Natri + Nước — panel này chỉ thêm quy
  * trình đốt bột nhôm, không làm lại các panel đã có.
  */
@@ -69,8 +68,6 @@ export interface AlO2ControlsProps {
   paperInstance: SceneInstance | null;
   /** Bình O₂ trên bàn (null = chưa đặt). */
   o2FlaskInstance: SceneInstance | null;
-  /** Tủ hút (mặc định trong phòng hoặc thêm từ catalog) đang BẬT. */
-  hoodOn: boolean;
   /** Có đèn cồn nào trên bàn đang cháy không. */
   litLampOnBench: boolean;
   /** Có kẹp gắp kim loại dài trên bàn để gắp bột không. */
@@ -83,7 +80,6 @@ export interface AlO2ControlsProps {
   keckClampOn: boolean;
   /** Chạy một hành động của máy trạng thái trên đĩa kết tinh. */
   onAction: (action: AlO2Action) => void;
-  onToggleHood: () => void;
   /** Bấm vào kẹp Keck để tháo/lắp (kẹp dùng được như thật). */
   onToggleKeckClamp: () => void;
   /** Đặt các dụng cụ còn thiếu (lọ bột + đĩa + giấy + kẹp gắp + muỗng đốt + đèn cồn) cạnh đĩa. */
@@ -113,21 +109,19 @@ export const AlO2Controls: React.FC<AlO2ControlsProps> = ({
   bottleInstance,
   paperInstance,
   o2FlaskInstance,
-  hoodOn,
   litLampOnBench,
   tongsReady,
   spoonReady,
   solidBlockOnBench,
   keckClampOn,
   onAction,
-  onToggleHood,
   onToggleKeckClamp,
   onEnsureTools,
   onSpawnEquipment,
   onReset,
 }) => {
   const expState: AlO2State = dishInstance
-    ? alO2StateFromInstance(dishInstance.instanceState, hoodOn)
+    ? alO2StateFromInstance(dishInstance.instanceState)
     : initialAlO2State();
   const hasDish = dishInstance !== null;
   const [amountText, setAmountText] = useState<string>(String(expState.amountInputG));
@@ -482,14 +476,6 @@ export const AlO2Controls: React.FC<AlO2ControlsProps> = ({
           <ShieldCheck className="h-3 w-3" />
           {expState.ppeOn ? 'Kính + găng: BẬT' : 'Kính + găng: TẮT'}
         </span>
-        <span
-          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${
-            hoodOn ? 'bg-emerald-500/20 text-emerald-200' : 'bg-slate-500/20 text-slate-300'
-          }`}
-        >
-          <Wind className="h-3 w-3" />
-          {hoodOn ? 'Tủ hút: BẬT' : 'Tủ hút: TẮT'}
-        </span>
         <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/20 px-2 py-0.5 text-slate-300">
           <Flame className="h-3 w-3" />
           {expState.burning
@@ -526,19 +512,14 @@ export const AlO2Controls: React.FC<AlO2ControlsProps> = ({
 
       {hasDish && kind === 'dish' && (
         <>
-          {/* Đồ bảo hộ + tủ hút */}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              className={BTN_GHOST}
-              onClick={() => act({ type: 'toggle-ppe' })}
-            >
-              {expState.ppeOn ? 'Tắt kính + găng' : 'Bật kính + găng'}
-            </button>
-            <button type="button" className={BTN_GHOST} onClick={onToggleHood}>
-              {hoodOn ? 'Tắt tủ hút' : 'Bật tủ hút'}
-            </button>
-          </div>
+          {/* Đồ bảo hộ */}
+          <button
+            type="button"
+            className={BTN_GHOST}
+            onClick={() => act({ type: 'toggle-ppe' })}
+          >
+            {expState.ppeOn ? 'Tắt kính + găng' : 'Bật kính + găng'}
+          </button>
 
           {/* Lượng bột: ô nhập số tự do + nút chọn nhanh (Q2). */}
           <div className="space-y-2 rounded-lg border border-slate-500/30 p-3">

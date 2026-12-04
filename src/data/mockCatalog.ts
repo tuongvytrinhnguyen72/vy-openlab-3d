@@ -1089,92 +1089,6 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
   // BỔ SUNG HỆ THỐNG DỤNG CỤ THÍ NGHIỆM CHUẨN SGK KHOA HỌC TỰ NHIÊN 9 (KNTT)
   // =========================================================================
   {
-    assetId: 'OL3D-EQP-SLB-0001',
-    slug: 'semicircular-glass-slab-protractor',
-    name: {
-      vi: 'Bản bán trụ thuỷ tinh & Bảng chia độ 360° (SGK KHTN 9)',
-      en: 'Semicircular Glass Block & 360° Protractor Disc',
-    },
-    kind: 'equipment',
-    subject: 'physics',
-    category: 'optical-equipment',
-    categoryIds: ['optical-equipment'],
-    tags: ['bản bán trụ', 'bảng chia độ', 'khúc xạ ánh sáng', 'phản xạ toàn phần', 'góc tới hạn', 'bài 1', 'bài 5', 'bài 6'],
-    summary:
-      'Khối thuỷ tinh bán trụ trong suốt (chiết suất n = 1,50) gắn đồng tâm trên bảng tròn chia độ 0°–90°. Dùng để đo góc tới i, góc khúc xạ r và khảo sát hiện tượng phản xạ toàn phần.',
-    textbookRef: {
-      bookTitle: 'SGK Khoa học tự nhiên 9 (Kết nối tri thức)',
-      chapter: 'Chương II: Ánh sáng',
-      lesson: 'Bài 1 (trang 6), Bài 5 Khúc xạ ánh sáng (trang 25–28), Bài 6 Phản xạ toàn phần (trang 30–32)',
-      figureRef: 'Hình 1.2, Hình 5.1, Hình 5.2, Hình 6.1',
-      standardFunction:
-        'Đọc chính xác giá trị góc tới i, góc khúc xạ r và góc phản xạ i\' để nghiệm lại định luật khúc xạ ánh sáng (sin i / sin r = hằng số) và xác định góc tới hạn phản xạ toàn phần (i_th ≈ 41,8°).',
-      usageGuidelines:
-        'Chiếu tia sáng hẹp đi qua tâm I của bản bán trụ. Thay đổi góc tới i từ 0° đến 80° và đọc góc khúc xạ r tương ứng trên vòng chia độ.',
-      safetyNote: 'Tránh làm rơi vỡ khối thuỷ tinh quang học hoặc làm xước mặt phẳng tâm I.',
-    },
-    assetVersion: '1.1.0',
-    manifestSchemaVersion: '1.0.0',
-    moduleApiVersion: '1.0.0',
-    geometry: {
-      modelFormat: 'PROCEDURAL_PBR',
-      modelUri: 'procedural://openlab3d/semicircular-slab@1.1.0',
-      modelFileVersion: '1.1.0',
-      proceduralArchetype: 'semicircular-slab',
-      upAxis: 'Y',
-      anchor: 'base-center',
-      boundingBoxM: { width: 0.19, height: 0.032, depth: 0.19 },
-      dimensions: {
-        height: { value: 32, unit: 'mm', status: 'verified' },
-        widthOrDiameter: { value: 190, unit: 'mm', status: 'verified' },
-      },
-      triangleCount: 2480,
-      materialCount: 5,
-      namedNodes: [
-        { nodeName: 'root', role: 'root', description: 'Tâm bảng chia độ quang học' },
-        { nodeName: 'body', role: 'body', description: 'Đĩa chia độ 360° và bản bán trụ thuỷ tinh BK7' },
-        { nodeName: 'ray_paths', role: 'scale_marks', description: 'Hệ tia tới SI, tia khúc xạ IK và tia phản xạ' },
-      ],
-      scaleValidation: 'verified',
-    },
-    scientificProperties: {
-      material: { value: 'Thuỷ tinh quang học BK7 (n = 1,50) & Nhựa in vòng chia độ', status: 'verified' },
-      referenceMass: { value: 320, unit: 'g', status: 'verified' },
-    },
-    measurementMetadata: {
-      isMeasuringInstrument: true,
-      measuredQuantity: 'refraction-angle',
-      rangeMin: { value: 0, unit: 'độ (°)', status: 'verified' },
-      rangeMax: { value: 90, unit: 'độ (°)', status: 'verified' },
-      leastCount: { value: 1, unit: 'độ (°)', status: 'verified' },
-    },
-    capabilities: [
-      { id: 'selectable', state: 'implemented' },
-      { id: 'translatable', state: 'implemented' },
-      { id: 'rotatable', state: 'implemented' },
-      { id: 'readScale', state: 'implemented' },
-      { id: 'opticalFocus', state: 'implemented' },
-    ],
-    behaviorIds: ['bhv-core-spatial'],
-    validation: {
-      assetReviewStatus: 'published',
-      geometryStatus: 'verified',
-      metrologyStatus: 'verified',
-      behaviorStatus: 'implemented',
-      safetyStatus: 'reviewed',
-    },
-    provenance: {
-      createdBy: 'Tổ Vật lí & Quang học THCS',
-      authorRole: 'Giáo viên KHTN 9',
-      organization: 'OpenLab Vietnam',
-      sourceType: 'manufacturer-spec',
-      createdAt: '2026-10-01',
-      updatedAt: '2026-10-28',
-      license: 'CC BY-NC-SA 4.0',
-      redistributionAllowed: true,
-    },
-  },
-  {
     assetId: 'OL3D-EQP-MAG-0001',
     slug: 'handheld-magnifying-glass-5x',
     name: {
@@ -2821,7 +2735,7 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "bài 5",
       "bài 8"
     ],
-    "summary": "Nguồn phát 1 đến 3 tia laser đỏ song song có công tắc điều khiển độc lập từng tia. Dùng để biểu diễn đường truyền của tia sáng qua bản bán trụ, lăng kính và thấu kính hội tụ/phân kì.",
+    "summary": "Nguồn phát 1 đến 3 tia laser đỏ song song có công tắc điều khiển độc lập từng tia. Dùng để biểu diễn đường truyền của tia sáng qua lăng kính và thấu kính hội tụ/phân kì.",
     "textbookRef": {
       "bookTitle": "SGK Khoa học tự nhiên 9 (Kết nối tri thức)",
       "chapter": "Mở đầu & Chương II: Ánh sáng",
@@ -4875,7 +4789,7 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "lesson": "Bài 18 & 19: Tính chất chung của Kim loại & Dãy hoạt động hóa học (Cu + AgNO₃)",
       "standardFunction": "Mẫu vật kim loại đồng (Cu, M = 64) dùng khảo sát tính khử của kim loại đứng sau H và bài toán định lượng Cu tác dụng với 300 ml dd AgNO₃ 0,1M.",
       "usageGuidelines": "Có thể đặt lên Cân điện tử (3,00 g), hoặc bấm chọn từng phản ứng (O₂, Cl₂/S, HCl+O₂, HNO₃ đặc, HNO₃ loãng, AgNO₃ 0,1M) và kéo thanh tiến trình 0–100% để quan sát sự biến đổi bề mặt và khối lượng.",
-      "safetyNote": "Phản ứng giữa Cu và HNO₃ sinh ra khí NO₂ màu nâu đỏ độc hại, cần thực hiện trong tủ hút."
+      "safetyNote": "Phản ứng giữa Cu và HNO₃ sinh ra khí NO₂ màu nâu đỏ độc hại, cần thực hiện ở nơi thông thoáng, tránh hít phải khí độc."
     },
     "assetVersion": "1.0.0",
     "manifestSchemaVersion": "1.0.0",
@@ -6469,14 +6383,14 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     "physicsFidelityLevel": "L3",
     "materialCategory": "borosilicate-glass",
     "tags": ["clo", "chlorine", "cl2", "khi-doc", "binh-non", "erlenmeyer", "hoa-chat", "khi"],
-    "summary": "Bình nón Erlenmeyer 250 ml chứa sẵn khí chlorine màu vàng lục, nhãn \"Chlorine — Cl₂ — Khí độc — Chỉ dùng trong tủ hút\", lúc chưa làm đậy bằng nút bần. Chỉ mở khi tủ hút ĐANG BẬT. Đưa nhanh muỗng đốt có natri đang cháy vào rồi đậy ngay bằng nút cao su có thìa sắt xuyên qua — natri cháy sáng vàng-trắng, sinh khói trắng, tinh thể NaCl trắng bám thành bình (2Na + Cl₂ → 2NaCl).",
+    "summary": "Bình nón Erlenmeyer 250 ml chứa sẵn khí chlorine màu vàng lục, nhãn \"Chlorine — Cl₂ — Khí độc\", lúc chưa làm đậy bằng nút bần. Mở bình thì hiện cảnh báo khí 3 giây, tránh hít phải. Đưa nhanh muỗng đốt có natri đang cháy vào rồi đậy ngay bằng nút cao su có thìa sắt xuyên qua — natri cháy sáng vàng-trắng, sinh khói trắng, tinh thể NaCl trắng bám thành bình (2Na + Cl₂ → 2NaCl).",
     "textbookRef": {
       "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
       "chapter": "Kim loại",
       "lesson": "Phản ứng của một số kim loại với chlorine (Hình 18.3)",
       "standardFunction": "Cung cấp môi trường khí chlorine vàng lục để natri cháy trong đó tạo tinh thể muối ăn NaCl trắng bám thành bình.",
-      "usageGuidelines": "Bật tủ hút trước rồi mới mở nút bần. Đưa nhanh muỗng đốt có natri đang cháy vào bình, đậy ngay bằng nút cao su có thìa sắt xuyên qua. Đợi phản ứng xong và bình nguội hẳn mới được mở bình.",
-      "safetyNote": "Khí clo rất độc, ăn mòn phổi, mắt và da — chỉ mở bình khi tủ hút đang bật; không mở bình khi phản ứng đang chạy; không hít khói trắng trong bình."
+      "usageGuidelines": "Mở nút bần (mở bình thì hiện cảnh báo khí 3 giây, tránh hít phải, mở cửa thông gió). Đưa nhanh muỗng đốt có natri đang cháy vào bình, đậy ngay bằng nút cao su có thìa sắt xuyên qua. Đợi phản ứng xong và bình nguội hẳn mới được mở bình.",
+      "safetyNote": "Khí clo rất độc, ăn mòn phổi, mắt và da — mở bình thì hiện cảnh báo khí 3 giây, tránh hít phải; không mở bình khi phản ứng đang chạy; không hít khói trắng trong bình."
     },
     "assetVersion": "1.0.0",
     "manifestSchemaVersion": "1.0.0",
@@ -6515,89 +6429,6 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "isMeasuringInstrument": false,
       "zeroOffsetSupported": false,
       "referenceStandard": "KHTN 9 · Bình khí Chlorine Cl₂"
-    },
-    "capabilities": [
-      { "id": "selectable", "state": "implemented" },
-      { "id": "translatable", "state": "implemented" },
-      { "id": "rotatable", "state": "implemented" }
-    ],
-    "behaviorIds": ["bhv-core-spatial"],
-    "validation": {
-      "assetReviewStatus": "published",
-      "geometryStatus": "verified",
-      "metrologyStatus": "verified",
-      "behaviorStatus": "implemented",
-      "safetyStatus": "reviewed"
-    },
-    "provenance": {
-      "createdBy": "Tổ Hóa học & KHTN",
-      "authorRole": "Giáo viên KHTN",
-      "organization": "OpenLab Vietnam",
-      "sourceType": "manufacturer-spec",
-      "createdAt": "2026-12-03",
-      "updatedAt": "2026-12-03",
-      "license": "CC BY-NC-SA 4.0",
-      "redistributionAllowed": true
-    }
-  },
-  {
-    "assetId": "OL3D-EQP-FHD-0001",
-    "slug": "tu-hut-phong-thi-nghiem-fume-hood",
-    "name": {
-      "vi": "Tủ hút (Fume Hood)",
-      "en": "Fume Hood"
-    },
-    "kind": "equipment",
-    "subject": "chemistry",
-    "category": "chemical-apparatus",
-    "categoryIds": ["chemical-apparatus"],
-    "equipmentGroupG": "G03",
-    "physicsFidelityLevel": "L3",
-    "materialCategory": "stainless-steel",
-    "tags": ["tu-hut", "fume-hood", "hut-khi-doc", "an-toan", "thong-gio", "quat-hut"],
-    "summary": "Tủ hút đứng sàn: khoang làm việc có kính chắn trước, quạt hút khí độc ra ngoài qua ống thoát trên nóc, đèn chiếu sáng khoang. Đặt mặc định trong phòng thí nghiệm (tắt sẵn) — bấm nút trên tủ hoặc trong bảng điều khiển để BẬT khi làm thí nghiệm sinh khí độc (VD: Na + Cl₂, Cu + HNO₃ → NO₂). Chỉ mở bình khí độc khi tủ hút đang bật.",
-    "textbookRef": {
-      "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
-      "chapter": "Bài 1: Giới thiệu một số dụng cụ và hóa chất",
-      "lesson": "An toàn trong phòng thí nghiệm",
-      "standardFunction": "Hút khí độc, hơi acid và khói độc ra khỏi khu vực làm việc, bảo vệ đường hô hấp khi làm thí nghiệm sinh khí độc.",
-      "usageGuidelines": "Bấm nút nguồn trên mặt trước tủ (hoặc nút Bật tủ hút trong bảng điều khiển) — đợi quạt chạy và đèn trong tủ sáng rồi mới mở bình khí độc. Làm việc trong khoang, sau tấm kính chắn.",
-      "safetyNote": "Tuyệt đối không mở bình khí độc (Cl₂, NO₂, Br₂...) khi tủ hút chưa bật. Không thò đầu vào trong khoang khi quạt đang chạy."
-    },
-    "assetVersion": "1.0.0",
-    "manifestSchemaVersion": "1.0.0",
-    "moduleApiVersion": "1.0.0",
-    "geometry": {
-      "modelFormat": "PROCEDURAL_PBR",
-      "modelUri": "procedural://openlab3d/fume-hood@1.0.0",
-      "modelFileVersion": "1.0.0",
-      "proceduralArchetype": "fume-hood",
-      "upAxis": "Y",
-      "anchor": "base-center",
-      "boundingBoxM": { "width": 0.9, "height": 2.1, "depth": 0.75 },
-      "dimensions": {
-        "height": { "value": 2100, "unit": "mm", "status": "verified" },
-        "widthOrDiameter": { "value": 900, "unit": "mm", "status": "verified" },
-        "depth": { "value": 750, "unit": "mm", "status": "verified" }
-      },
-      "triangleCount": 3800,
-      "materialCount": 5,
-      "namedNodes": [
-        { "nodeName": "root", "role": "root", "description": "Tủ hút đứng sàn (tủ dưới + khoang + hộp nóc)" },
-        { "nodeName": "fan", "role": "body", "description": "Quạt hút 4 cánh trên nóc (quay khi bật)" },
-        { "nodeName": "light", "role": "body", "description": "Đèn LED chiếu sáng khoang làm việc" },
-        { "nodeName": "sash", "role": "body", "description": "Kính chắn trước trong suốt" },
-        { "nodeName": "switch", "role": "handle", "description": "Nút bật/tắt tủ hút + đèn báo (đỏ = tắt, xanh = bật)" }
-      ],
-      "scaleValidation": "verified"
-    },
-    "scientificProperties": {
-      "material": { "value": "Thép sơn tĩnh điện + kính cường lực", "status": "verified" }
-    },
-    "measurementMetadata": {
-      "isMeasuringInstrument": false,
-      "zeroOffsetSupported": false,
-      "referenceStandard": "Tủ hút PTN · Fume Hood"
     },
     "capabilities": [
       { "id": "selectable", "state": "implemented" },
@@ -7049,7 +6880,7 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "lesson": "Bài 18: Tính chất chung của kim loại (Hình 18.4) — dây sắt quấn hình lò xo nung nóng đỏ đưa vào lọ khí clo",
       "standardFunction": "Dây sắt cuộn lò xo nung nóng đỏ cháy mãnh liệt trong khí clo tạo FeCl₃ (2Fe + 3Cl₂ → 2FeCl₃).",
       "usageGuidelines": "Gắn mẩu than nhỏ ở đầu dây, lót lớp cát mỏng dưới đáy bình clo, dùng kẹp gắp giữ dây, hơ nóng đỏ trên đèn cồn rồi đưa nhanh vào bình và đậy nút ngay.",
-      "safetyNote": "Dây sắt nóng đỏ phải giữ bằng kẹp gắp kim loại dài, không cầm trực tiếp bằng tay; bình clo phải mở trong tủ hút đang bật; không mở bình khi phản ứng đang chạy."
+      "safetyNote": "Dây sắt nóng đỏ phải giữ bằng kẹp gắp kim loại dài, không cầm trực tiếp bằng tay; mở bình clo thì hiện cảnh báo khí 3 giây, tránh hít phải; không mở bình khi phản ứng đang chạy."
     },
     "assetVersion": "1.0.0",
     "manifestSchemaVersion": "1.0.0",
@@ -7213,7 +7044,7 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "lesson": "Bài 5: Phản ứng hóa học (KHTN 8) — thu khí bằng xi-lanh / ống nghiệm úp ngược",
       "standardFunction": "Thu và đo thể tích khí sinh ra trong phản ứng (H₂, CO₂) — tối đa 100 mL.",
       "usageGuidelines": "Kéo xi-lanh tới miệng bình đang sinh khí (đang sủi bọt) để gắn; thể tích khí đọc theo vạch chia trên thân. Khí H₂ thu được có thể đốt thử (2H₂ + O₂ → 2H₂O); khí CO₂ xả ra ngoài hoặc dùng làm đục nước vôi trong.",
-      "safetyNote": "Không thu khí clo (Cl₂) bằng xi-lanh — khí clo độc, chỉ thu trong tủ hút. Khí H₂ dễ cháy — không đốt gần nguồn lửa lớn, chỉ đốt thử lượng nhỏ."
+      "safetyNote": "Không thu khí clo (Cl₂) bằng xi-lanh — khí clo độc, chỉ thu ở nơi thông thoáng, tránh hít phải. Khí H₂ dễ cháy — không đốt gần nguồn lửa lớn, chỉ đốt thử lượng nhỏ."
     },
     "assetVersion": "1.0.0",
     "manifestSchemaVersion": "1.0.0",
@@ -11411,7 +11242,7 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "chapter": "Kim loại",
       "lesson": "Bài 18: Tính chất chung của kim loại — Bột nhôm cháy trong không khí (SGK Hóa 9 Bài 18 + Hóa 12 Bài 27: ngọn lửa sáng chói, tỏa nhiều nhiệt)",
       "standardFunction": "Cung cấp bột nhôm mịn để đốt cháy trong không khí (ngọn lửa vàng cam sáng chói, gốc hơi xanh, tia lửa trắng bắn tung) và trong bình O₂ tinh khiết (cháy sáng chói hơn hẳn). Lượng dùng: ô nhập số tự do, mặc định 0,5 g, nút chọn nhanh 2 g, chặn đỏ ≥ 5 g.",
-      "usageGuidelines": "Bật kính bảo hộ + găng tay và tủ hút trước. Mở nắp lọ, dùng thìa inox múc bột đổ lên tờ giấy trắng, đậy kín nắp ngay sau khi lấy. Dùng kẹp gắp kim loại dài rắc từng nhúm bột (0,1 g) vào lửa trong đĩa. Không cầm trực tiếp bột bằng tay, không thổi bột.",
+      "usageGuidelines": "Bật kính bảo hộ + găng tay trước. Mở nắp lọ, dùng thìa inox múc bột đổ lên tờ giấy trắng, đậy kín nắp ngay sau khi lấy. Dùng kẹp gắp kim loại dài rắc từng nhúm bột (0,1 g) vào lửa trong đĩa. Không cầm trực tiếp bột bằng tay, không thổi bột.",
       "safetyNote": "Bột nhôm mịn DỄ CHÁY (FLAMMABLE SOLID), phân tán trong không khí tạo hỗn hợp nổ — không thổi bột, không để gần lửa khi lọ đang mở; để hở gặp ẩm sinh khí H₂. Đậy kín lọ ngay sau khi dùng. Thí nghiệm thật CHỈ giáo viên được làm demo; chữa cháy bột nhôm thật dùng cát khô / bột chữa cháy Class D, TUYỆT ĐỐI không dùng nước, CO₂ hay bọt."
     },
     "assetVersion": "1.0.0",
@@ -11493,8 +11324,8 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "chapter": "Oxi — Không khí",
       "lesson": "Bài 24: Tính chất của oxi — Đốt phosphor đỏ trong oxi tinh khiết (thí nghiệm minh họa theo SGK Hóa 8 Bài 24; nhãn cụm Bài 21 — KHTN 9)",
       "standardFunction": "Cung cấp bột phosphor đỏ để đốt trong không khí (ngọn lửa vàng cam, yếu hơn) và trong bình O₂ tinh khiết (chớp sáng trắng-vàng chói lòa, khói trắng dày đặc P₂O₅). Lượng dùng: ô nhập số tự do, mặc định 0,2 g, nút chọn nhanh 0,1 / 0,25 g, chặn đỏ ≥ 0,5 g. Sau khi cháy, phun nước vào bình: P₂O₅ + 3H₂O → 2H₃PO₄, dung dịch pH ≈ 1–2, quỳ xanh → đỏ.",
-      "usageGuidelines": "Bật kính bảo hộ + găng tay và tủ hút trước khi mở bình O₂. Mở nắp lọ, dùng thìa inox lấy một nhúm P đặt lên muỗng đốt, đậy kín nắp ngay sau khi lấy. Hơ muỗng trên đèn cồn cho P cháy vàng cam, mở bình O₂ rồi đưa nhanh muỗng đang cháy vào bình, đậy nút có khe thoát khói (không đậy kín hoàn toàn khi đang cháy). Đợi cháy xong, khói tan, bình nguội hẳn mới mở bình và phun nước.",
-      "safetyNote": "Phosphor đỏ là chất rắn DỄ CHÁY (FLAMMABLE SOLID, GHS ngọn lửa, DANGER) — KHÔNG cầm trực tiếp bằng tay, chỉ dùng thìa inox; không để gần nguồn lửa khi lọ đang mở; để ẩm lâu thì vón cục, cháy yếu hơn. Khói P₂O₅ rất độc và ăn mòn — CHỈ mở bình khi tủ hút đã bật; đợi khói tan hẳn rồi mới mở. KHÔNG nhầm phosphor đỏ với phosphor trắng (rất độc, tự bốc cháy trong không khí — app chưa có phosphor trắng). Thí nghiệm thật CHỈ giáo viên được làm demo trong tủ hút."
+      "usageGuidelines": "Bật kính bảo hộ + găng tay trước khi mở bình O₂ (mở bình thì hiện cảnh báo khí 3 giây). Mở nắp lọ, dùng thìa inox lấy một nhúm P đặt lên muỗng đốt, đậy kín nắp ngay sau khi lấy. Hơ muỗng trên đèn cồn cho P cháy vàng cam, mở bình O₂ rồi đưa nhanh muỗng đang cháy vào bình, đậy nút có khe thoát khói (không đậy kín hoàn toàn khi đang cháy). Đợi cháy xong, khói tan, bình nguội hẳn mới mở bình và phun nước.",
+      "safetyNote": "Phosphor đỏ là chất rắn DỄ CHÁY (FLAMMABLE SOLID, GHS ngọn lửa, DANGER) — KHÔNG cầm trực tiếp bằng tay, chỉ dùng thìa inox; không để gần nguồn lửa khi lọ đang mở; để ẩm lâu thì vón cục, cháy yếu hơn. Khói P₂O₅ rất độc và ăn mòn — mở bình thì hiện cảnh báo khí 3 giây, tránh hít phải; đợi khói tan hẳn rồi mới mở. KHÔNG nhầm phosphor đỏ với phosphor trắng (rất độc, tự bốc cháy trong không khí — app chưa có phosphor trắng). Thí nghiệm thật CHỈ giáo viên được làm demo trong phòng thí nghiệm có thông gió tốt."
     },
     "assetVersion": "1.0.0",
     "manifestSchemaVersion": "1.0.0",
@@ -11740,7 +11571,7 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "lesson": "Bài 18: Tính chất chung của kim loại — Đốt bột nhôm / phosphor đỏ trong oxi tinh khiết (so sánh với đốt trong không khí)",
       "standardFunction": "Chứa 250 mL khí O₂ tinh khiết để đốt bột nhôm (điểm vừa đủ 0,36 g Al; O₂ là chất hết) và phosphor đỏ (điểm vừa đủ 0,25 g P). Trong O₂ tinh khiết, bột nhôm cháy sáng chói hơn hẳn trong không khí.",
       "usageGuidelines": "Đặt bình O₂ lên bàn, mở nút bình (bấm kẹp Keck để tháo kẹp trước), châm lửa cho bột trên muỗng đốt rồi đưa NHANH muỗng vào bình, đậy nút lại ngay. Sau khi cháy xong đợi bình nguội hẳn rồi mới mở nút. Nạp lại khí bằng nút \"Nạp lại khí\" khi bình đã hết O₂.",
-      "safetyNote": "O₂ tinh khiết làm vật liệu cháy mạnh hơn nhiều so với không khí — không đưa vật dễ cháy vào bình O₂. Đốt phosphor đỏ trong O₂ cho khói trắng P₂O₅ dày đặc, kích ứng đường hô hấp — bật tủ hút trước khi đốt."
+      "safetyNote": "O₂ tinh khiết làm vật liệu cháy mạnh hơn nhiều so với không khí — không đưa vật dễ cháy vào bình O₂. Đốt phosphor đỏ trong O₂ cho khói trắng P₂O₅ dày đặc, kích ứng đường hô hấp — mở cửa thông gió trước khi đốt."
     },
     "assetVersion": "1.0.0",
     "manifestSchemaVersion": "1.0.0",
@@ -11994,13 +11825,6 @@ export const MOCK_EQUIPMENT_KITS: EquipmentKit[] = [
         "assetVersion": "1.1.0",
         "quantity": 1,
         "role": "Nguồn phát chùm tia sáng hẹp / 3 tia laser (Hình 1.1)",
-        "optional": false
-      },
-      {
-        "assetId": "OL3D-EQP-SLB-0001",
-        "assetVersion": "1.1.0",
-        "quantity": 1,
-        "role": "Bản bán trụ thuỷ tinh và bảng chia độ 360° (Hình 1.2, Bài 5, 6)",
         "optional": false
       },
       {

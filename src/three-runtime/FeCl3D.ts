@@ -17,7 +17,7 @@
  * nghiệm khác (dây sắt cuộn lò xo dùng cho mọi thí nghiệm đốt kim loại
  * dạng dây trong bình khí; bình tia dùng cho mọi thao tác phun nước).
  * Tái dùng tối đa code Na + Cl₂: bình khí clo, đèn cồn, kẹp gắp kim
- * loại dài, tủ hút — KHÔNG làm lại.
+ * loại dài — KHÔNG làm lại.
  */
 
 import * as THREE from 'three';

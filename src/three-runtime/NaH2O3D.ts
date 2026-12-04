@@ -99,12 +99,16 @@ const flameMat = new THREE.MeshBasicMaterial({
   color: 0xffa726,
   transparent: true,
   opacity: 0.9,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
 });
 
 const flameCoreMat = new THREE.MeshBasicMaterial({
   color: 0xffe082,
   transparent: true,
   opacity: 0.95,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
 });
 
 const smokeMat = new THREE.MeshBasicMaterial({

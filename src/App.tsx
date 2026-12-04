@@ -1709,7 +1709,6 @@ export default function App() {
                     naClWetTool: false,
                     naClIncompatibleNear: false,
                     naClFlammablesNear: false,
-                    naClCl2OpenAttemptedHoodOff: false,
                     naClOpenAttemptedWhileBurning: false,
                     naClNaNotHeatedAttempt: false,
                     // Thí nghiệm Dây sắt + Clo (dùng chung bình clo):
@@ -1733,7 +1732,6 @@ export default function App() {
                     feClCleanedUp: false,
                     feClCoolStartSec: undefined,
                     feClGrabbedBare: false,
-                    feClCl2OpenAttemptedHoodOff: false,
                     feClOpenAttemptedWhileBurning: false,
                     feClLeftOpenDuringReaction: false,
                     feClSprayAttemptedWhileHot: false,
@@ -1762,12 +1760,6 @@ export default function App() {
               ...(arch === 'wash-bottle'
                 ? {
                     feClWaterRemainingMl: 250,
-                  }
-                : {}),
-              // Tủ hút thêm từ catalog: tắt sẵn như tủ mặc định trong phòng.
-              ...(arch === 'fume-hood'
-                ? {
-                    fumeHoodOn: false,
                   }
                 : {}),
               // Kẹp gắp / muỗng đốt: ban đầu chưa giữ/đựng mẩu natri.
@@ -3354,7 +3346,7 @@ export default function App() {
             const beforeDone = Boolean(st.feClReactionDone);
             const beforeCooled = Boolean(st.feClFlaskCooled);
             const state = {
-              ...feClStateFromInstance(st, false),
+              ...feClStateFromInstance(st),
               coolSec: feClCoolSecRef.current.get(inst.instanceId) ?? 0,
             };
             const result = feClReduce(state, { type: 'tick', dtSec: 0.125 });
@@ -3438,7 +3430,7 @@ export default function App() {
           ) {
             const beforeDone = Boolean(st.naH2OReactionDone);
             const beforeCooled = Boolean(st.naH2OFlaskCooled);
-            const state = naH2OStateFromInstance(st, false, 0);
+            const state = naH2OStateFromInstance(st, 0);
             const result = naH2OReduce(state, { type: 'tick', dtSec: 0.125 });
             if (result.state.reactionDone && !beforeDone) {
               notifyMsg =
@@ -3607,7 +3599,7 @@ export default function App() {
             const beforeFlaskBurning = Boolean(st.alO2FlaskBurning);
             const beforeCooled = Boolean(st.alO2Cooled);
             const beforeFlaskCooled = Boolean(st.alO2FlaskCooled);
-            const state = alO2StateFromInstance(st, false);
+            const state = alO2StateFromInstance(st);
             const result = alO2Reduce(state, { type: 'tick', dtSec: 0.125 });
             if (beforeBurning && !result.state.burning) {
               notifyMsg = `✅ Bột nhôm cháy xong trong đĩa: tạo ${result.state.al2o3MassG.toFixed(2)} g bột trắng Al₂O₃, tỏa ${result.state.heatKJ.toFixed(1)} kJ. Đợi đĩa nguội hẳn rồi mới chạm vào hay dọn dẹp.`;
@@ -3641,12 +3633,10 @@ export default function App() {
 
   // pO2Reduce (action 'tick'). Đốt phosphor đỏ trong oxi: P cháy trên
   // muỗng trong không khí (0,05 g/s) rồi cháy bùng trong bình O₂ (~2,5 s);
-  // khói trắng tan dần (tủ hút BẬT ~6 s, TẮT ~20 s); đếm thời gian nguội
-  // (4 s) mới được mở bình hay dọn dẹp; lọ P mở nắp thì tích lũy thời
-  // gian để báo vàng (> 30 s) và vón cục (> 120 s). Trạng thái sống trên
-  // instanceState của bình O₂ (trường pO2*); tủ hút đọc từ trường
-  // pO2HoodOn đã đồng bộ lúc dispatch (tick trong App.tsx không có
-  // effectiveNaClHoodOn như viewport).
+  // khói trắng tan dần theo thông gió tự nhiên (~20 s, không còn tủ hút);
+  // đếm thời gian nguội (4 s) mới được mở bình hay dọn dẹp; lọ P mở nắp
+  // thì tích lũy thời gian để báo vàng (> 30 s) và vón cục (> 120 s).
+  // Trạng thái sống trên instanceState của bình O₂ (trường pO2*).
   useEffect(() => {
     const hasActivePO2 = scene.instances.some(
       (inst) =>
@@ -3677,7 +3667,7 @@ export default function App() {
             const beforeAirBurnDone = Boolean(st.pO2AirBurnDone);
             const beforeHot = (st.pO2HotSec ?? 0) > 0;
             const beforeSmoke = (st.pO2SmokeLevel ?? 0) > 0.15;
-            const state = pO2StateFromInstance(st, Boolean(st.pO2HoodOn));
+            const state = pO2StateFromInstance(st);
             const result = pO2Reduce(state, { type: 'tick', dtSec: 0.125 });
             if (beforeBurning && !result.state.burning) {
               notifyMsg = `✅ Phosphor cháy xong trong bình O₂: tạo ${result.state.p2o5MassG.toFixed(2)} g bột trắng P₂O₅, tỏa ${(
@@ -3690,7 +3680,7 @@ export default function App() {
             } else if (beforeHot && result.state.hotSec <= 0) {
               notifyMsg = '❄️ Bình O₂ đã nguội hẳn — có thể mở nút bình và phun nước hòa tan P₂O₅.';
             } else if (beforeSmoke && result.state.smokeLevel <= 0.15) {
-              notifyMsg = '🌬️ Khói trắng P₂O₅ trong bình đã tan — có thể mở nút bình (nhớ tủ hút đang bật).';
+              notifyMsg = '🌬️ Khói trắng P₂O₅ trong bình đã tan — có thể mở nút bình (mở bình thì hiện cảnh báo khí 3 giây).';
               notifyKind = 'info';
             }
             changed = true;
@@ -6146,43 +6136,6 @@ export default function App() {
       }
 
       if (
-        (action === 'refraction-angle-20' ||
-          action === 'refraction-angle-40' ||
-          action === 'refraction-angle-60') &&
-        inst
-      ) {
-        const angle =
-          action === 'refraction-angle-20'
-            ? 20
-            : action === 'refraction-angle-40'
-              ? 40
-              : 60;
-        setScene((prev) => ({
-          ...prev,
-          sceneRevision: prev.sceneRevision + 1,
-          instances: prev.instances.map((item) =>
-            item.instanceId === inst.instanceId
-              ? {
-                  ...item,
-                  instanceState: {
-                    ...item.instanceState,
-                    incidentAngleDeg: angle,
-                  },
-                }
-              : item,
-          ),
-        }));
-        labSoundEngine.play('optics-angle', { value: angle });
-        notify(
-          angle >= 42
-            ? `Góc tới i = ${angle}° > i_th (41.8°): Xảy ra hiện tượng PHẢN XẠ TOÀN PHẦN (Bài 6 SGK KHTN 9)!`
-            : `Góc tới i = ${angle}°: Tia sáng truyền từ bản bán trụ ra không khí bị KHÚC XẠ (Bài 5 SGK KHTN 9).`,
-          angle >= 42 ? 'warning' : 'success',
-        );
-        return;
-      }
-
-      if (
         (action === 'induce-current-pos' ||
           action === 'induce-current-neg' ||
           action === 'induce-current-zero') &&
@@ -7517,7 +7470,7 @@ export default function App() {
   // "khi đặt lại bàn thí nghiệm mọi thứ phải trống" — không khôi phục
   // 7 món demo của INITIAL_DEMO_SCENE). Cảnh lần đầu mở app vẫn giữ
   // demo scene như cũ — chỉ đổi hành vi nút Đặt lại. Các vật mặc định
-  // của phòng (ổ điện âm sàn, tủ hút) dựng riêng trong LabViewport3D,
+  // của phòng (ổ điện âm sàn) dựng riêng trong LabViewport3D,
   // không phải instance nên vẫn giữ nguyên.
   const handleResetScene = useCallback(() => {
     const fresh = emptyBenchScene(sceneRepository.cloneInitialScene());
@@ -8648,7 +8601,14 @@ export default function App() {
                 </button>
               </aside>
             ) : (
-              <aside className="w-84 xl:w-92 bg-[#0E1420] border-l border-slate-800/90 flex flex-col h-full shrink-0 z-20">
+              <>
+                {/* Lớp nền mờ trên điện thoại: bấm ra ngoài để đóng panel */}
+                <div
+                  className="fixed inset-0 bg-black/50 z-20 lg:hidden"
+                  onClick={() => setIsRightPanelCollapsed(true)}
+                  aria-hidden="true"
+                />
+                <aside className="absolute inset-y-0 right-0 z-30 w-[min(21rem,94vw)] max-w-[94vw] bg-[#0E1420] border-l border-slate-800/90 flex flex-col h-full shrink-0 shadow-2xl lg:static lg:z-20 lg:w-84 lg:max-w-none lg:shadow-none xl:w-92">
                 <div className="h-8 px-3 bg-[#090D16] border-b border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
                   <span className="font-mono">
                     Scene Rev #{scene.sceneRevision}
@@ -8687,6 +8647,7 @@ export default function App() {
                   resultCardFocusRequest={resultCardFocusRequest}
                 />
               </aside>
+              </>
             ))}
         </div>
       )}

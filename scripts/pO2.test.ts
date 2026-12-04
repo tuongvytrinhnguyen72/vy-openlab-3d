@@ -24,7 +24,7 @@
  *     khí O₂ + phun nước (chưa nguội thì chưa phun được).
  *  G. Test mapping instanceState ↔ PO2State round-trip.
  *  H. Test tích hợp qua model thật: PO2-3D (lọ P đỏ, bình O₂ + chớp
- *     sáng/khói/bột P₂O₅/dung dịch, muỗng đốt) + catalog 130 mục +
+ *     sáng/khói/bột P₂O₅/dung dịch, muỗng đốt) + catalog 128 mục +
  *     buildProceduralEquipmentGroup + mạng nơ-ron (node lọ P đỏ, cụm
  *     EXP-P-O2, mọi node có ≥ 1 cạnh).
  */
@@ -84,11 +84,13 @@ import {
   getPO2DangerSnapshot,
   setPO2Alerts,
 } from '../src/three-runtime/pO2/pO2DangerStore';
+import { getGasWarningSnapshot } from '../src/three-runtime/gasWarning';
 import {
   P_COOL_DOWN_SEC,
   P_DEFAULT_AMOUNT_G,
   P_JAR_OPEN_WARN_SEC,
   P_MAX_AMOUNT_G,
+  P_SMOKE_OPEN_THRESHOLD,
   PO2_DANGERS as P_O2_DANGERS,
   P_QUICK_AMOUNTS_G,
   PO2_MATRIX_DANGER,
@@ -146,9 +148,9 @@ function tick(s: PO2State, seconds: number): PO2State {
   return next;
 }
 
-/** Trạng thái đã có P trên muỗng (tủ hút BẬT, kính BẬT). */
+/** Trạng thái đã có P trên muỗng (kính BẬT). */
 function stateWithPowder(amountG = P_DEFAULT_AMOUNT_G): PO2State {
-  let s = initialPO2State(true);
+  let s = initialPO2State();
   s = run(s, { type: 'toggle-ppe', ppeOn: true });
   s = run(s, { type: 'open-jar', jarOnBench: true });
   s = run(s, {
@@ -323,41 +325,50 @@ function testMatrix(): void {
         activeAmberWarning(s) === null,
     );
   }
-  // N3: mở bình O₂ khi tủ hút CHƯA BẬT → KHÔNG mở được (đỏ, chặn).
+  // N3: mở bình O₂ — không còn tủ hút, mở được luôn (không chặn).
+  // Mở thành công mà khói còn (0,001 < smokeLevel ≤ ngưỡng chặn 0,15)
+  // thì hiện cảnh báo khí 3 giây, không chặn thao tác.
   {
-    let s = initialPO2State(false);
+    let s = initialPO2State();
     const r = runFull(s, { type: 'open-o2-flask', flaskOnBench: true, keckClampOn: false });
     check(
-      'N3. Mở bình khi tủ hút chưa bật → chặn đỏ hood-off-open, bình vẫn đóng',
-      r.state.flaskOpen === false && r.danger?.id === 'hood-off-open',
+      'N3. Mở bình O₂ (không còn tủ hút): mở được luôn, không chặn đỏ',
+      r.state.flaskOpen === true && r.danger == null,
       `danger=${r.danger?.id}`,
     );
-    s = run(s, { type: 'toggle-hood', hoodOn: true });
-    const r2 = runFull(s, { type: 'open-o2-flask', flaskOnBench: true, keckClampOn: false });
-    check('N3b. Bật tủ hút rồi thì mở bình được', r2.state.flaskOpen === true);
+    // Khói còn ít trong bình → mở được + hiện cảnh báo khí 3 giây.
+    let smoky = stateBurned();
+    smoky = tick(smoky, 18); // khói tan còn ~0,1 (dưới ngưỡng chặn 0,15), bình đã nguội
+    const r2 = runFull(smoky, { type: 'open-o2-flask', flaskOnBench: true, keckClampOn: false });
+    check(
+      'N3b. Mở bình khi khói còn ít: mở được + cảnh báo khí 3 giây hiện',
+      r2.state.flaskOpen === true &&
+        r2.danger == null &&
+        (getGasWarningSnapshot().message ?? '').includes('P₂O₅'),
+      `smoke=${smoky.smokeLevel.toFixed(3)} hotSec=${smoky.hotSec} msg=${getGasWarningSnapshot().message}`,
+    );
   }
-  // N4: phản ứng đang chạy mà tủ hút TẮT → chạy bình thường; bảng đỏ khói độc ở lại.
+  // N4: khói độc (toxic-smoke) chỉ theo mức khói — không còn tủ hút.
   {
     let s = stateIgnited();
     s = run(s, { type: 'open-o2-flask', flaskOnBench: true, keckClampOn: false });
     s = run(s, { type: 'insert-spoon-o2', flaskOnBench: true });
-    check('N4a. P đang cháy trong bình (tủ hút bật)', s.burning === true);
-    s = run(s, { type: 'toggle-hood', hoodOn: false });
+    check('N4a. P đang cháy trong bình', s.burning === true);
     check(
-      'N4b. Tắt tủ hút khi đang cháy → phản ứng chạy bình thường, bảng đỏ toxic-smoke',
+      'N4b. Đang cháy, khói đầy bình → phản ứng chạy bình thường, bảng đỏ toxic-smoke',
       s.burning === true && activeRedDanger(s)?.id === 'toxic-smoke',
       `danger=${activeRedDanger(s)?.id}`,
     );
-    s = run(s, { type: 'toggle-hood', hoodOn: true });
+    s = tick(s, 30); // cháy xong + khói tan hết (~20 s, 1 hằng số duy nhất)
     check(
-      'N4c. Bật tủ hút lại → bảng đỏ khói độc tắt (chuyển sang smoke-remains khi khói còn)',
-      activeRedDanger(s)?.id === 'smoke-remains',
-      `danger=${activeRedDanger(s)?.id}`,
+      'N4c. Khói tan hết → bảng đỏ khói độc tắt',
+      s.smokeLevel <= P_SMOKE_OPEN_THRESHOLD && activeRedDanger(s) === null,
+      `smoke=${s.smokeLevel.toFixed(3)} danger=${activeRedDanger(s)?.id}`,
     );
   }
   // N5: đưa muỗng đang cháy vào bình khi kính CHƯA BẬT → cảnh báo vàng ánh sáng chói.
   {
-    let s = initialPO2State(true);
+    let s = initialPO2State();
     s = run(s, { type: 'open-jar', jarOnBench: true });
     s = run(s, {
       type: 'scoop-phosphorus',
@@ -376,7 +387,7 @@ function testMatrix(): void {
   }
   // N6: chọn lượng P ≥ 0,5 g → KHÔNG cho chọn (đỏ, chặn).
   {
-    let s = initialPO2State(true);
+    let s = initialPO2State();
     const r = runFull(s, { type: 'set-amount', amountG: 0.5 });
     check(
       'N6. Chọn 0,5 g P → chặn đỏ amount-too-much, lượng cũ giữ nguyên 0,2 g',
@@ -409,7 +420,7 @@ function testMatrix(): void {
   }
   // N8: lấy P bằng con trỏ trực tiếp (không dùng thìa inox) → chặn đỏ.
   {
-    const r = runFull(initialPO2State(true), { type: 'scoop-bare-hand' });
+    const r = runFull(initialPO2State(), { type: 'scoop-bare-hand' });
     check(
       'N8. Lấy P bằng tay trần → chặn đỏ bare-hand, không lấy được gì',
       r.danger?.id === 'bare-hand' &&
@@ -466,7 +477,7 @@ function testMatrix(): void {
   }
   // N13: lọ P đỏ để mở nắp lâu → cảnh báo vàng; để ẩm lâu thì vón cục, cháy yếu hơn.
   {
-    let s = initialPO2State(true);
+    let s = initialPO2State();
     s = run(s, { type: 'open-jar', jarOnBench: true });
     s = tick(s, 35);
     check(
@@ -484,7 +495,7 @@ function testMatrix(): void {
   }
   // N14: lấy P khi lọ đã hết/muỗng đang trống → no-op + gợi ý (không cảnh báo).
   {
-    const emptyJar: PO2State = { ...initialPO2State(true), jarRemainingG: 0 };
+    const emptyJar: PO2State = { ...initialPO2State(), jarRemainingG: 0 };
     let s = run(emptyJar, { type: 'open-jar', jarOnBench: true });
     const r = runFull(s, {
       type: 'scoop-phosphorus',
@@ -496,7 +507,7 @@ function testMatrix(): void {
       'N14a. Lọ đã hết → thìa không lấy được gì, gợi ý mở lọ mới (không cảnh báo)',
       r.state.powderOnSpoonG === 0 && r.danger === undefined && r.warning === undefined,
     );
-    const r2 = runFull(initialPO2State(true), {
+    const r2 = runFull(initialPO2State(), {
       type: 'ignite-spoon',
       lampLit: true,
       spoonReady: true,
@@ -551,7 +562,7 @@ function testDangers(): void {
   }
   // D2: acknowledge-fix tắt các cờ dính.
   {
-    let s = initialPO2State(true);
+    let s = initialPO2State();
     s = run(s, { type: 'scoop-bare-hand' });
     s = run(s, { type: 'flammables-near' });
     s = run(s, { type: 'acknowledge-fix' });
@@ -593,7 +604,7 @@ function testAmount(): void {
       P_QUICK_AMOUNTS_G[0] === 0.1 &&
       P_QUICK_AMOUNTS_G[1] === 0.25,
   );
-  let s = run(initialPO2State(true), { type: 'set-amount', amountG: 0.1 });
+  let s = run(initialPO2State(), { type: 'set-amount', amountG: 0.1 });
   check('E2. Nhập 0,1 g → chọn được', s.amountG === 0.1);
   s = run(s, { type: 'set-amount', amountG: 0.25 });
   check('E3. Nhập 0,25 g (điểm vừa đủ) → chọn được', s.amountG === 0.25);
@@ -608,7 +619,7 @@ function testFlask(): void {
   console.log('F. Bình O₂ + kẹp Keck + nạp lại khí + phun nước');
   // F1: mở nút khi kẹp Keck còn kẹp → bị chặn (phải tháo kẹp trước).
   {
-    const r = runFull(initialPO2State(true), {
+    const r = runFull(initialPO2State(), {
       type: 'open-o2-flask',
       flaskOnBench: true,
       keckClampOn: true,
@@ -651,18 +662,18 @@ function testFlask(): void {
   }
   // F5: phun nước khi chưa có P₂O₅ → không có gì để hòa tan.
   {
-    let s = initialPO2State(true);
+    let s = initialPO2State();
     s = run(s, { type: 'open-o2-flask', flaskOnBench: true, keckClampOn: false });
     const r = runFull(s, { type: 'spray-water', washBottleReady: true, flaskOnBench: true });
     check('F5. Phun nước khi chưa có P₂O₅ → không hòa tan gì', r.state.dissolvedMl === 0);
   }
-  // F6: reset đặt lại toàn bộ (giữ tủ hút).
+  // F6: reset đặt lại toàn bộ.
   {
     let s = stateBurned();
     s = run(s, { type: 'reset' });
     check(
-      'F6. Reset → trạng thái ban đầu (P₂O₅ = 0, O₂ đầy 250 mL, tủ hút giữ nguyên)',
-      s.p2o5MassG === 0 && s.o2RemainingMl === 250 && s.hoodOn === true,
+      'F6. Reset → trạng thái ban đầu (P₂O₅ = 0, O₂ đầy 250 mL)',
+      s.p2o5MassG === 0 && s.o2RemainingMl === 250,
     );
   }
 }
@@ -671,11 +682,10 @@ function testRoundTrip(): void {
   console.log('G. Mapping instanceState ↔ PO2State round-trip');
   const full = stateBurned();
   const patch = pO2InstancePatchFromState(full);
-  const back = pO2StateFromInstance(patch, true);
+  const back = pO2StateFromInstance(patch);
   check(
-    'G1. Round-trip: cháy xong + tủ hút + khói giữ nguyên',
+    'G1. Round-trip: cháy xong + khói giữ nguyên',
     back.finished === full.finished &&
-      back.hoodOn === true &&
       approx(back.smokeLevel, full.smokeLevel) &&
       approx(back.p2o5MassG, full.p2o5MassG),
   );
@@ -691,11 +701,11 @@ function testRoundTrip(): void {
 
 function testIntegration(): void {
   console.log('H. Tích hợp: catalog + model 3D + mạng nơ-ron');
-  // H1: catalog 130 mục (129 + 1 lọ P đỏ mới).
+  // H1: catalog 128 mục (sau khi xóa tủ hút).
   check(
-    'H1a Catalog có 130 mục (117 thiết bị + 13 mẫu vật)',
-    MOCK_EQUIPMENT_ASSETS.length === 130 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 117,
+    'H1a Catalog có 128 mục (115 thiết bị + 13 mẫu vật)',
+    MOCK_EQUIPMENT_ASSETS.length === 128 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115,
     `got ${MOCK_EQUIPMENT_ASSETS.length}`,
   );
   const byId = new Map(MOCK_EQUIPMENT_ASSETS.map((a) => [a.assetId, a]));
@@ -778,7 +788,7 @@ function testIntegration(): void {
     'H7a Muỗng có P → bột đỏ nâu hiện trên muỗng',
     (spoon.getObjectByName('spoon_phosphorus')?.visible ?? false) === true,
   );
-  updateSpoonPhosphorusVisuals(spoon, initialPO2State(true), 0);
+  updateSpoonPhosphorusVisuals(spoon, initialPO2State(), 0);
   check(
     'H7b Muỗng trống → không có bột P trên muỗng',
     (spoon.getObjectByName('spoon_phosphorus')?.visible ?? true) === false,
@@ -786,7 +796,7 @@ function testIntegration(): void {
   // H8: mạng nơ-ron — node lọ P đỏ + cụm EXP-P-O2, mọi node có ≥ 1 cạnh.
   const nodeIds = new Set(NEURAL_DEVICE_NODES.map((n) => n.id));
   check('H8a Mạng nơ-ron có node red-phosphorus-bottle', nodeIds.has('red-phosphorus-bottle'));
-  check('H8b Mạng nơ-ron có 130 node', NEURAL_DEVICE_NODES.length === 130, `got ${NEURAL_DEVICE_NODES.length}`);
+  check('H8b Mạng nơ-ron có 128 node', NEURAL_DEVICE_NODES.length === 128, `got ${NEURAL_DEVICE_NODES.length}`);
   const cluster = EXPERIMENT_MACRO_CLUSTERS.find((c) => c.id === 'EXP-P-O2');
   check(
     'H8c Mạng nơ-ron có cụm EXP-P-O2 (Bài 21 — KHTN 9)',
@@ -794,9 +804,9 @@ function testIntegration(): void {
     `got: ${cluster?.title}`,
   );
   check(
-    'H8d Cụm EXP-P-O2 có đủ 8 gợi ý + 7 món (lọ P, bình O₂, muỗng, đèn cồn, bình tia, quỳ xanh, tủ hút)',
+    'H8d Cụm EXP-P-O2 có đủ 8 gợi ý + 6 món (lọ P, bình O₂, muỗng, đèn cồn, bình tia, quỳ xanh)',
     cluster?.steps.length === 8 &&
-      ['red-phosphorus-bottle', 'o2-flask', 'combustion-spoon', 'alcohol-lamp', 'wash-bottle', 'litmus-paper-booklet-blue', 'fume-hood'].every((d) => cluster?.deviceIds.includes(d)),
+      ['red-phosphorus-bottle', 'o2-flask', 'combustion-spoon', 'alcohol-lamp', 'wash-bottle', 'litmus-paper-booklet-blue'].every((d) => cluster?.deviceIds.includes(d)),
     `steps=${cluster?.steps.length}`,
   );
   const NEW_EDGE_IDS = [
@@ -808,7 +818,7 @@ function testIntegration(): void {
   ];
   const newEdges = NEURAL_SYNAPSE_EDGES.filter((e) => NEW_EDGE_IDS.includes(e.id));
   check('H8e Có 5 cạnh mới cho bài P+O₂', newEdges.length === 5, `got ${newEdges.length}`);
-  check('H8f Tổng số cạnh = 176', NEURAL_SYNAPSE_EDGES.length === 176, `got ${NEURAL_SYNAPSE_EDGES.length}`);
+  check('H8f Tổng số cạnh = 175', NEURAL_SYNAPSE_EDGES.length === 175, `got ${NEURAL_SYNAPSE_EDGES.length}`);
   check('H8g Tổng số cụm = 13', EXPERIMENT_MACRO_CLUSTERS.length === 13, `got ${EXPERIMENT_MACRO_CLUSTERS.length}`);
   const edgeTargets = new Set<string>();
   for (const e of NEURAL_SYNAPSE_EDGES) {

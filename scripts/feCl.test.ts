@@ -10,10 +10,12 @@
  *     ứng, dung dịch FeCl₃ pH ≈ 2–3 (quỳ tím xanh → đỏ).
  *  B. Test quy trình 9 bước bắt buộc đúng thứ tự (sai thứ tự thì không
  *     chạy + gợi ý đúng), tiến trình phản ứng 8 s + nguội 4 s qua tick.
- *  C. Test 9 trường hợp sai/nguy hiểm (mục 3 spec): đúng mức đỏ/vàng,
- *     đúng id cảnh báo, tắt khi sửa lại đúng, mức đỏ ưu tiên hơn vàng.
+ *  C. Test 8 trường hợp sai/nguy hiểm (mục 3 spec, 5 đỏ + 3 vàng):
+ *     đúng mức đỏ/vàng, đúng id cảnh báo, tắt khi sửa lại đúng, mức đỏ
+ *     ưu tiên hơn vàng. (Trường hợp mở bình khi tủ hút tắt đã xóa cùng
+ *     tủ hút — mở bình giờ mở được luôn + cảnh báo khí 3 giây.)
  *  D. Test tích hợp qua model thật: FeCl3D (dây sắt cuộn lò xo, bình
- *     tia, hiệu ứng trong bình clo) + lọ natri tinh chỉnh + catalog 120
+ *     tia, hiệu ứng trong bình clo) + lọ natri tinh chỉnh + catalog 128
  *     mục + buildProceduralEquipmentGroup + mapping instanceState +
  *     danger store.
  */
@@ -73,6 +75,10 @@ import {
   getFeClDangerSnapshot,
   setFeClAlerts,
 } from '../src/three-runtime/feCl/feClDangerStore';
+import {
+  GAS_WARNING_DURATION_MS,
+  getGasWarningSnapshot,
+} from '../src/three-runtime/gasWarning';
 import {
   FE_CL_DANGERS,
   FE_CL_DANGER_PRIORITY,
@@ -136,7 +142,6 @@ function stateAtBurning(): FeClState {
   s = run(s, { type: 'toggle-ppe' });
   s = run(s, { type: 'prepare-wire', toolsReady: true });
   s = run(s, { type: 'heat-wire', lampLit: true });
-  s = run(s, { type: 'toggle-hood' });
   s = run(s, { type: 'open-flask' });
   s = run(s, { type: 'insert-wire' });
   return s;
@@ -272,7 +277,7 @@ function testHappyPath(): void {
     'B1. FE_CL_STEPS có đúng 9 bước, đúng thứ tự id',
     FE_CL_STEPS.length === 9 &&
       FE_CL_STEPS.map((s) => s.id).join(',') ===
-        'ppe,prepare-wire,heat,hood-open,insert,observe,cool,dissolve,cleanup',
+        'ppe,prepare-wire,heat,open-flask,insert,observe,cool,dissolve,cleanup',
     `steps=${FE_CL_STEPS.map((s) => s.id).join(',')}`,
   );
   check(
@@ -297,12 +302,14 @@ function testHappyPath(): void {
   s = run(s, { type: 'heat-wire', lampLit: true });
   check('B6. Bước 3 — đốt nóng đỏ dây sắt trên đèn cồn, sang bước 3', s.wireHeated && s.stepIndex === 3);
 
-  s = run(s, { type: 'toggle-hood' });
   s = run(s, { type: 'open-flask' });
   check(
-    'B7. Bước 4 — bật tủ hút rồi mở bình clo (đậy lại sau khi đưa dây vào)',
-    s.hoodOn && s.flaskOpen && s.stepIndex === 4,
-    `hood=${s.hoodOn}, open=${s.flaskOpen}, step=${s.stepIndex}`,
+    'B7. Bước 4 — mở bình clo (không còn tủ hút): mở được luôn, sang bước 4, cảnh báo khí hiện 3 giây',
+    s.flaskOpen &&
+      s.stepIndex === 4 &&
+      (getGasWarningSnapshot().message ?? '').includes('Cl₂') &&
+      GAS_WARNING_DURATION_MS === 3000,
+    `open=${s.flaskOpen}, step=${s.stepIndex}, gas=${getGasWarningSnapshot().message}`,
   );
 
   s = run(s, { type: 'insert-wire' });
@@ -389,33 +396,34 @@ function testHappyPath(): void {
     noLamp.hint,
   );
 
-  const hoodOff = feClReduce(stateAtBurning(), { type: 'reset' });
+  const resetResult = feClReduce(stateAtBurning(), { type: 'reset' });
   check(
     'B18. Làm lại (reset): về trạng thái ban đầu, hết cảnh báo',
-    hoodOff.state.stepIndex === 0 &&
-      !hoodOff.state.ppeOn &&
-      activeRedDanger(hoodOff.state) === null &&
-      activeAmberWarning(hoodOff.state) === null,
+    resetResult.state.stepIndex === 0 &&
+      !resetResult.state.ppeOn &&
+      activeRedDanger(resetResult.state) === null &&
+      activeAmberWarning(resetResult.state) === null,
   );
 }
 
 // ---------------------------------------------------------------------------
-// C. 9 trường hợp sai/nguy hiểm — 6 đỏ + 3 vàng
+// C. 8 trường hợp sai/nguy hiểm — 5 đỏ + 3 vàng
 // ---------------------------------------------------------------------------
 function testDangers(): void {
-  console.log('C. 9 trường hợp sai/nguy hiểm (6 đỏ + 3 vàng):');
+  console.log('C. 8 trường hợp sai/nguy hiểm (5 đỏ + 3 vàng):');
 
   check(
-    'C0. Đủ 9 trường hợp sai trong FE_CL_DANGERS, đúng phân tầng 6 đỏ / 3 vàng',
-    Object.keys(FE_CL_DANGERS).length === 9 &&
-      FE_CL_DANGER_PRIORITY.length === 9 &&
-      Object.values(FE_CL_DANGERS).filter((d) => d.level === 'red').length === 6 &&
+    'C0. Đủ 8 trường hợp sai trong FE_CL_DANGERS, đúng phân tầng 5 đỏ / 3 vàng',
+    Object.keys(FE_CL_DANGERS).length === 8 &&
+      FE_CL_DANGER_PRIORITY.length === 8 &&
+      Object.values(FE_CL_DANGERS).filter((d) => d.level === 'red').length === 5 &&
       Object.values(FE_CL_DANGERS).filter((d) => d.level === 'amber').length === 3,
     `red=${Object.values(FE_CL_DANGERS).filter((d) => d.level === 'red').length}, amber=${Object.values(FE_CL_DANGERS).filter((d) => d.level === 'amber').length}`,
   );
 
-  // #1 ĐỎ — mở bình clo khi tủ hút chưa bật.
-  const openHoodOff = feClReduce(
+  // (Trường hợp cũ #1 ĐỎ "mở bình khi tủ hút tắt" đã xóa cùng tủ hút —
+  // mở bình giờ mở được luôn, chỉ hiện cảnh báo khí 3 giây, không chặn.)
+  const opened = feClReduce(
     run(run(run(initialFeClState(), { type: 'toggle-ppe' }), {
       type: 'prepare-wire',
       toolsReady: true,
@@ -423,20 +431,21 @@ function testDangers(): void {
     { type: 'open-flask' },
   );
   check(
-    'C1. Mở bình clo khi tủ hút tắt: MỨC ĐỎ cl2-open-hood-off, bình vẫn đóng',
-    !openHoodOff.ok &&
-      openHoodOff.danger?.id === 'cl2-open-hood-off' &&
-      openHoodOff.danger.level === 'red' &&
-      !openHoodOff.state.flaskOpen,
-    openHoodOff.hint,
+    'C1. Mở bình clo (không còn tủ hút): mở được luôn, KHÔNG chặn, không mức đỏ',
+    opened.ok &&
+      opened.state.flaskOpen &&
+      opened.danger == null &&
+      activeRedDanger(opened.state) === null,
+    opened.hint,
   );
-  const hoodFixed = run(openHoodOff.state, { type: 'toggle-hood' });
   check(
-    'C1b. Bật tủ hút thì cảnh báo đỏ #1 tắt',
-    activeRedDanger(hoodFixed) === null,
+    'C1b. Mở bình clo → cảnh báo khí hiện (khí clo độc, tự tắt sau 3 giây)',
+    (getGasWarningSnapshot().message ?? '').includes('Cl₂') &&
+      GAS_WARNING_DURATION_MS === 3000,
+    getGasWarningSnapshot().message ?? '',
   );
 
-  // #2 ĐỎ — cầm trực tiếp dây sắt nóng bằng con trỏ chuột.
+  // #1 ĐỎ — cầm trực tiếp dây sắt nóng bằng con trỏ chuột.
   const bare = feClReduce(initialFeClState(), { type: 'grab-wire-bare-cursor' });
   check(
     'C2. Cầm trực tiếp dây sắt bằng chuột: MỨC ĐỎ grab-wire-bare-cursor',
@@ -448,11 +457,11 @@ function testDangers(): void {
   const bareFixed = run(bare.state, { type: 'toggle-ppe' });
   const bareFixed2 = run(bareFixed, { type: 'prepare-wire', toolsReady: true });
   check(
-    'C2b. Chuẩn bị đúng bằng kẹp gắp thì cảnh báo đỏ #2 tắt',
+    'C2b. Chuẩn bị đúng bằng kẹp gắp thì cảnh báo đỏ #1 tắt',
     activeRedDanger(bareFixed2) === null,
   );
 
-  // #3 ĐỎ — để bình mở miệng trong lúc phản ứng.
+  // #2 ĐỎ — để bình mở miệng trong lúc phản ứng.
   const burning = stateAtBurning();
   const leftOpen = feClReduce(burning, { type: 'leave-flask-open' });
   check(
@@ -465,11 +474,11 @@ function testDangers(): void {
   );
   const closedAgain = run(leftOpen.state, { type: 'close-flask' });
   check(
-    'C3b. Đậy nút lại thì cảnh báo đỏ #3 tắt',
+    'C3b. Đậy nút lại thì cảnh báo đỏ #2 tắt',
     activeRedDanger(closedAgain) === null && !closedAgain.flaskOpen,
   );
 
-  // #4 ĐỎ — mở bình khi phản ứng đang chạy.
+  // #3 ĐỎ — mở bình khi phản ứng đang chạy.
   const openBurning = feClReduce(burning, { type: 'open-flask' });
   check(
     'C4. Mở bình khi đang phản ứng: MỨC ĐỎ open-while-burning',
@@ -483,11 +492,11 @@ function testDangers(): void {
     dtSec: FE_CL_REACTION.durationSec,
   });
   check(
-    'C4b. Phản ứng xong thì cảnh báo đỏ #4 tắt',
+    'C4b. Phản ứng xong thì cảnh báo đỏ #3 tắt',
     activeRedDanger(afterReaction) === null,
   );
 
-  // #5 ĐỎ — phun nước khi bình còn nóng.
+  // #4 ĐỎ — phun nước khi bình còn nóng.
   const hot = run(stateAtBurning(), {
     type: 'tick',
     dtSec: FE_CL_REACTION.durationSec,
@@ -506,11 +515,11 @@ function testDangers(): void {
     dtSec: FE_CL_REACTION.coolDownSec,
   });
   check(
-    'C5b. Bình nguội hẳn thì cảnh báo đỏ #5 tắt',
+    'C5b. Bình nguội hẳn thì cảnh báo đỏ #4 tắt',
     activeRedDanger(cooledAfter) === null && cooledAfter.cooled,
   );
 
-  // #6 ĐỎ — dây sắt nóng gần vật dễ cháy.
+  // #5 ĐỎ — dây sắt nóng gần vật dễ cháy.
   const flam = feClReduce(initialFeClState(), { type: 'flammables-near' });
   check(
     'C6. Dây sắt nóng gần vật dễ cháy: MỨC ĐỎ flammables-near',
@@ -521,11 +530,11 @@ function testDangers(): void {
   );
   const flamFixed = run(flam.state, { type: 'acknowledge-fix' });
   check(
-    'C6b. Đã dọn vật dễ cháy (acknowledge-fix) thì cảnh báo đỏ #6 tắt',
+    'C6b. Đã dọn vật dễ cháy (acknowledge-fix) thì cảnh báo đỏ #5 tắt',
     activeRedDanger(flamFixed) === null,
   );
 
-  // #7 VÀNG — đưa dây sắt chưa đốt nóng vào bình.
+  // #6 VÀNG — đưa dây sắt chưa đốt nóng vào bình.
   const notHeated = feClReduce(
     run(run(initialFeClState(), { type: 'toggle-ppe' }), {
       type: 'prepare-wire',
@@ -543,24 +552,26 @@ function testDangers(): void {
   );
   const heatedAfter = run(notHeated.state, { type: 'heat-wire', lampLit: true });
   check(
-    'C7b. Đun nóng đỏ xong thì cảnh báo vàng #7 tắt',
+    'C7b. Đun nóng đỏ xong thì cảnh báo vàng #6 tắt',
     activeAmberWarning(heatedAfter) === null && heatedAfter.wireHeated,
   );
 
-  // #8 VÀNG — hít phải khói cam-nâu đỏ (phản ứng chạy mà tủ hút tắt).
-  const hoodOffBurning = run(burning, { type: 'toggle-hood' });
+  // #7 VÀNG — hít phải khói cam-nâu đỏ (phản ứng đang chạy).
   check(
-    'C8. Phản ứng đang chạy mà tủ hút TẮT: MỨC VÀNG smoke-inhale',
-    activeAmberWarning(hoodOffBurning)?.id === 'smoke-inhale' &&
-      activeAmberWarning(hoodOffBurning)?.level === 'amber',
+    'C8. Phản ứng đang chạy: MỨC VÀNG smoke-inhale (khói FeCl₃ + clo dư, không còn điều kiện tủ hút)',
+    activeAmberWarning(burning)?.id === 'smoke-inhale' &&
+      activeAmberWarning(burning)?.level === 'amber',
   );
-  const hoodOnAgain = run(hoodOffBurning, { type: 'toggle-hood' });
+  const reactionOver = run(burning, {
+    type: 'tick',
+    dtSec: FE_CL_REACTION.durationSec,
+  });
   check(
-    'C8b. Bật lại tủ hút thì cảnh báo vàng #8 tắt',
-    activeAmberWarning(hoodOnAgain) === null,
+    'C8b. Phản ứng xong thì cảnh báo vàng #7 tắt',
+    activeAmberWarning(reactionOver) === null,
   );
 
-  // #9 VÀNG — dụng cụ ướt vào bình clo.
+  // #8 VÀNG — dụng cụ ướt vào bình clo.
   const wet = feClReduce(initialFeClState(), { type: 'wet-tool-in-flask' });
   check(
     'C9. Đưa dụng cụ ướt vào bình clo: MỨC VÀNG wet-tool-cl2',
@@ -571,11 +582,11 @@ function testDangers(): void {
   );
   const wetFixed = run(wet.state, { type: 'acknowledge-fix' });
   check(
-    'C9b. Lau khô dụng cụ (acknowledge-fix) thì cảnh báo vàng #9 tắt',
+    'C9b. Lau khô dụng cụ (acknowledge-fix) thì cảnh báo vàng #8 tắt',
     activeAmberWarning(wetFixed) === null,
   );
 
-  // Ưu tiên: đỏ trước vàng; trong đỏ thì cl2-open-hood-off trước.
+  // Ưu tiên: đỏ trước vàng; trong đỏ thì grab-wire-bare-cursor trước.
   const both = run(
     run(initialFeClState(), { type: 'grab-wire-bare-cursor' }),
     { type: 'wet-tool-in-flask' },
@@ -607,9 +618,9 @@ function testIntegration(): void {
   console.log('D. Model 3D + catalog + animation Sắt + Clo:');
 
   check(
-    'D1. Catalog có đúng 130 mục (117 thiết bị + 13 mẫu vật) sau khi thêm quả lắc + xi-lanh thu khí + 2 món mới + 3 món Na + H₂O + 4 món Al + O₂',
-    MOCK_EQUIPMENT_ASSETS.length === 130 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 117 &&
+    'D1. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật) sau khi thêm quả lắc + xi-lanh thu khí + 2 món mới + 3 món Na + H₂O + 4 món Al + O₂',
+    MOCK_EQUIPMENT_ASSETS.length === 128 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );
@@ -622,11 +633,10 @@ function testIntegration(): void {
     );
   }
   check(
-    'D3. Dùng chung đồ cũ: bình khí clo, đèn cồn, kẹp gắp kim loại dài, tủ hút, đĩa thủy tinh vẫn còn',
+    'D3. Dùng chung đồ cũ: bình khí clo, đèn cồn, kẹp gắp kim loại dài, đĩa thủy tinh vẫn còn',
     MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-CHM-CL2') &&
       MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-ALC-0001') &&
       MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-TON-0001') &&
-      MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-FHD-0001') &&
       MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-WGL-0001'),
   );
   check(
@@ -830,12 +840,12 @@ function testIntegration(): void {
       patch.feClWaterRemainingMl === 240,
     `patch=${JSON.stringify(patch)}`,
   );
-  const back = feClStateFromInstance(patch, true);
+  const back = feClStateFromInstance(patch);
   check(
-    'D22. feClStateFromInstance(patch): khôi phục đúng trạng thái (bước 8, đã xong, đã nguội, tủ hút bật)',
-    back.stepIndex === 8 && back.reactionDone && back.cooled && back.hoodOn && back.dissolved,
+    'D22. feClStateFromInstance(patch): khôi phục đúng trạng thái (bước 8, đã xong, đã nguội, đã hòa tan)',
+    back.stepIndex === 8 && back.reactionDone && back.cooled && back.dissolved,
   );
-  const fresh = feClStateFromInstance({}, false);
+  const fresh = feClStateFromInstance({});
   check(
     'D23. feClStateFromInstance({}): trạng thái ban đầu khi chưa có field nào',
     fresh.stepIndex === 0 && !fresh.ppeOn && fresh.waterRemainingMl === 250,

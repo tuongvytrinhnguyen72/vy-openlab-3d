@@ -619,7 +619,13 @@ export function buildChlorineFlaskModel(): THREE.Group {
   flameGroup.name = 'cl2_flame';
   flameGroup.visible = false;
   const flameGeo = new THREE.SphereGeometry(0.009, 14, 10);
-  const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8c1a });
+  const flameMat = new THREE.MeshBasicMaterial({
+    color: 0xff8c1a,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
   const flame = new THREE.Mesh(flameGeo, flameMat);
   flameGroup.add(flame);
   const flameLight = new THREE.PointLight(0xff9a3c, 0, 0.5, 2);
@@ -838,252 +844,7 @@ export function stepNaClFlaskAnimation(
 }
 
 /* ------------------------------------------------------------------ */
-/* 3. Tủ hút — đặt mặc định trong phòng, tắt sẵn                      */
-/* ------------------------------------------------------------------ */
-
-export interface FumeHoodBuild {
-  group: THREE.Group;
-  fan: THREE.Object3D;
-  light: THREE.PointLight;
-  switchButton: THREE.Object3D;
-  indicator: THREE.Mesh;
-}
-
-/**
- * Tủ hút đứng sàn (0,9 × 1,9 × 0,75 m): tủ dưới, mặt bàn làm việc,
- * khoang trên có kính chắn trước, quạt hút trên nóc + đèn trong tủ.
- * Nguyên lý thật: quạt hút khí độc trong khoang ra ngoài qua ống thoát,
- * đèn chiếu sáng khoang; chỉ mở bình khí độc khi quạt đang chạy.
- */
-export function buildFumeHoodModel(): FumeHoodBuild {
-  const root = new THREE.Group();
-  root.name = 'fume-hood';
-  tagRuntime(root, 'fume-hood');
-
-  // Trắng sáng như tủ ESCO Frontier trong ảnh mẫu (thân trắng, cửa kính lớn).
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: 0xf1f5f9,
-    roughness: 0.45,
-    metalness: 0.15,
-  });
-  const darkMat = new THREE.MeshStandardMaterial({
-    color: 0x475569,
-    roughness: 0.6,
-    metalness: 0.3,
-  });
-
-  // Tủ dưới (0,9 × 0,75 × 0,7).
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.75, 0.7), bodyMat);
-  base.name = 'hood_base';
-  base.position.y = 0.375;
-  root.add(base);
-  // Hai cánh tủ dưới (như tủ ESCO Frontier: 2 cánh trắng, tay nắm ngang).
-  [-0.205, 0.205].forEach((x, idx) => {
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.6, 0.02), bodyMat);
-    door.name = idx === 0 ? 'hood_base_door_left' : 'hood_base_door_right';
-    door.position.set(x, 0.38, 0.355);
-    root.add(door);
-    const handle = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.018, 0.018),
-      steelMat,
-    );
-    handle.name = idx === 0 ? 'hood_door_handle_left' : 'hood_door_handle_right';
-    handle.position.set(x, 0.55, 0.375);
-    root.add(handle);
-  });
-
-  // Mặt bàn làm việc trong khoang (0,9 × 0,04 × 0,68) — xám sáng như ảnh mẫu.
-  const worktop = new THREE.Mesh(
-    new THREE.BoxGeometry(0.9, 0.04, 0.68),
-    new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.4 }),
-  );
-  worktop.name = 'hood_worktop';
-  worktop.position.y = 0.77;
-  root.add(worktop);
-
-  // Hai vách bên khoang trên.
-  [-0.44, 0.44].forEach((x) => {
-    const side = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.85, 0.68), bodyMat);
-    side.position.set(x, 1.21, 0);
-    root.add(side);
-  });
-  // Vách sau khoang.
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.85, 0.02), bodyMat);
-  back.position.set(0, 1.21, -0.33);
-  root.add(back);
-  // Kính chắn trước lớn hơn (trong suốt, trượt lên xuống).
-  const sash = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.84, 0.64),
-    new THREE.MeshPhysicalMaterial({
-      color: 0xcbe0f5,
-      transparent: true,
-      opacity: 0.18,
-      roughness: 0.05,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    }),
-  );
-  sash.name = 'hood_sash';
-  sash.position.set(0, 1.29, 0.335);
-  root.add(sash);
-  // Khung kính (thanh dưới cửa kính).
-  const sashFrame = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.03, 0.02), darkMat);
-  sashFrame.position.set(0, 0.98, 0.335);
-  root.add(sashFrame);
-
-  // Bảng núm vặn bên hông trái (như tủ ESCO Frontier: núm tròn xanh/vàng).
-  const sidePanel = new THREE.Mesh(
-    new THREE.BoxGeometry(0.015, 0.3, 0.16),
-    darkMat,
-  );
-  sidePanel.name = 'hood_side_panel';
-  sidePanel.position.set(-0.458, 1.25, 0.12);
-  root.add(sidePanel);
-  const knobColors = [0x16a34a, 0xeab308, 0x16a34a];
-  knobColors.forEach((color, i) => {
-    const knob = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.018, 0.02, 16),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.2 }),
-    );
-    knob.name = `hood_knob_${i + 1}`;
-    knob.rotation.z = Math.PI / 2;
-    knob.position.set(-0.472, 1.16 + i * 0.09, 0.12);
-    root.add(knob);
-  });
-
-  // Hộp nóc chứa quạt + đèn.
-  const topBox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.28, 0.7), bodyMat);
-  topBox.name = 'hood_top';
-  topBox.position.y = 1.77;
-  root.add(topBox);
-
-  // Đèn trong tủ (dải LED dưới hộp nóc) + đèn điểm chiếu khoang.
-  const ledStrip = new THREE.Mesh(
-    new THREE.BoxGeometry(0.7, 0.015, 0.05),
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0xffffff,
-      emissiveIntensity: 0,
-    }),
-  );
-  ledStrip.name = 'hood_led';
-  ledStrip.position.set(0, 1.63, 0.1);
-  root.add(ledStrip);
-  const light = new THREE.PointLight(0xfff2cc, 0, 1.6, 1.6);
-  light.name = 'hood_light';
-  light.position.set(0, 1.5, 0.05);
-  root.add(light);
-
-  // Quạt hút trên nóc: vỏ tròn + rotor 4 cánh (quay khi bật).
-  const fanHousing = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.14, 0.14, 0.06, 24),
-    darkMat,
-  );
-  fanHousing.name = 'hood_fan_housing';
-  fanHousing.position.set(0, 1.94, 0);
-  root.add(fanHousing);
-  const fan = new THREE.Group();
-  fan.name = 'hood_fan';
-  for (let i = 0; i < 4; i++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.004, 0.035), steelMat);
-    blade.position.x = 0.055;
-    const pivot = new THREE.Group();
-    pivot.rotation.y = (i / 4) * Math.PI * 2;
-    pivot.rotation.x = 0.5;
-    pivot.add(blade);
-    fan.add(pivot);
-  }
-  fan.position.set(0, 1.945, 0);
-  root.add(fan);
-  // Ống thoát khí lên trần.
-  const duct = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.09, 0.09, 0.22, 20),
-    bodyMat,
-  );
-  duct.name = 'hood_duct';
-  duct.position.set(0, 2.02, 0);
-  root.add(duct);
-
-  // Nút bật/tắt trên mặt trước tủ dưới + đèn báo (đỏ = tắt, xanh = bật).
-  const switchButton = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.02, 0.02, 0.015, 20),
-    new THREE.MeshStandardMaterial({
-      color: 0x1f2937,
-      roughness: 0.4,
-      metalness: 0.3,
-    }),
-  );
-  switchButton.name = 'hood_switch';
-  switchButton.rotation.x = Math.PI / 2;
-  switchButton.position.set(0.32, 0.62, 0.375);
-  switchButton.userData.isFumeHoodToggle = true;
-  root.add(switchButton);
-  const indicator = new THREE.Mesh(
-    new THREE.SphereGeometry(0.008, 12, 8),
-    new THREE.MeshStandardMaterial({
-      color: 0x7f1d1d,
-      emissive: 0xef4444,
-      emissiveIntensity: 0.9,
-    }),
-  );
-  indicator.name = 'hood_indicator';
-  indicator.position.set(0.32, 0.68, 0.375);
-  root.add(indicator);
-
-  // Nhãn "TỦ HÚT — FUME HOOD" trên hộp nóc.
-  const labelTex = createNaClLabelTexture({
-    title: 'Tủ hút',
-    formula: 'FUME HOOD',
-    lines: ['Bật trước khi mở bình khí độc'],
-    accent: '#0E7490',
-  });
-  const label = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.5, 0.31),
-    new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.5 }),
-  );
-  label.name = 'hood_label';
-  label.position.set(0, 1.77, 0.356);
-  root.add(label);
-
-  return { group: root, fan, light, switchButton, indicator };
-}
-
-/** Hoạt hình tủ hút: quạt quay + đèn sáng dần khi bật. */
-export function stepFumeHoodAnimation(
-  group: THREE.Group,
-  on: boolean,
-  dt: number,
-): boolean {
-  const fan = group.getObjectByName('hood_fan');
-  const light = group.getObjectByName('hood_light') as THREE.PointLight | undefined;
-  const led = group.getObjectByName('hood_led') as THREE.Mesh | undefined;
-  const indicator = group.getObjectByName('hood_indicator') as THREE.Mesh | undefined;
-  const spin = (group.userData.__hoodSpin as number | undefined) ?? 0;
-  const targetSpin = on ? 7 : 0;
-  const nextSpin = THREE.MathUtils.lerp(spin, targetSpin, Math.min(1, dt * 2));
-  group.userData.__hoodSpin = nextSpin;
-  if (fan) fan.rotation.y += nextSpin * dt;
-  if (light) {
-    light.intensity = THREE.MathUtils.lerp(light.intensity, on ? 1.4 : 0, Math.min(1, dt * 4));
-  }
-  if (led) {
-    const mat = led.material as THREE.MeshStandardMaterial;
-    mat.emissiveIntensity = THREE.MathUtils.lerp(
-      mat.emissiveIntensity,
-      on ? 1.6 : 0,
-      Math.min(1, dt * 4),
-    );
-  }
-  if (indicator) {
-    const mat = indicator.material as THREE.MeshStandardMaterial;
-    mat.emissive.setHex(on ? 0x22c55e : 0xef4444);
-    mat.color.setHex(on ? 0x14532d : 0x7f1d1d);
-  }
-  return Math.abs(nextSpin - targetSpin) > 0.05 || (light?.intensity ?? 0) > 0.02;
-}
-
-/* ------------------------------------------------------------------ */
-/* 4. Kẹp gắp kim loại dài — giữ vật nóng ở khoảng cách an toàn       */
+/* 3. Kẹp gắp kim loại dài — giữ vật nóng ở khoảng cách an toàn       */
 /* ------------------------------------------------------------------ */
 
 export function buildMetalTongsModel(): THREE.Group {
@@ -1129,7 +890,7 @@ export function buildMetalTongsModel(): THREE.Group {
 }
 
 /* ------------------------------------------------------------------ */
-/* 5. Muỗng đốt / thìa sắt — lòng thìa đựng mẩu chất rắn, cán dài     */
+/* 4. Muỗng đốt / thìa sắt — lòng thìa đựng mẩu chất rắn, cán dài     */
 /* ------------------------------------------------------------------ */
 
 export function buildCombustionSpoonModel(): THREE.Group {
@@ -1185,7 +946,7 @@ export function buildCombustionSpoonModel(): THREE.Group {
 }
 
 /* ------------------------------------------------------------------ */
-/* 6. Nút cao su có thìa sắt xuyên qua (đậy kín nhanh)                */
+/* 5. Nút cao su có thìa sắt xuyên qua (đậy kín nhanh)                */
 /* ------------------------------------------------------------------ */
 
 export function buildRubberStopperSpoonModel(): THREE.Group {
@@ -1216,7 +977,7 @@ export function buildRubberStopperSpoonModel(): THREE.Group {
 }
 
 /* ------------------------------------------------------------------ */
-/* 7. Nút bần (đậy bình clo lúc chưa làm)                             */
+/* 6. Nút bần (đậy bình clo lúc chưa làm)                             */
 /* ------------------------------------------------------------------ */
 
 export function buildCorkStopperModel(): THREE.Group {
@@ -1235,7 +996,7 @@ export function buildCorkStopperModel(): THREE.Group {
 }
 
 /* ------------------------------------------------------------------ */
-/* 8. Dao cắt natri — natri mềm, cắt được bằng dao                   */
+/* 7. Dao cắt natri — natri mềm, cắt được bằng dao                   */
 /* ------------------------------------------------------------------ */
 
 export function buildSodiumKnifeModel(): THREE.Group {

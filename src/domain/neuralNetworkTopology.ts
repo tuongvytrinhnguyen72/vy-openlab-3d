@@ -648,24 +648,6 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     glyphIcon: '🔴'
   },
   {
-    id: 'semicircular-slab',
-    assetId: 'OL3D-EQP-SLB-0001',
-    nameVi: 'Bản bán trụ thủy tinh & Đĩa chia độ 360°',
-    nameStudent: 'Khối bán trụ thủy tinh',
-    shortKeyword: 'Bán trụ kính',
-    nameEn: 'Semicircular Glass Block & Protractor',
-    category: 'G06_OPTICS',
-    subject: 'physics',
-    grades: ['grade9'],
-    ports: [],
-    studentPorts: ['Mặt phẳng kính', 'Mặt cong bán nguyệt'],
-    description: 'Khảo sát định luật khúc xạ ánh sáng và góc tới hạn phản xạ toàn phần.',
-    studentTip: 'Chiếu tia laser vào đúng tâm O của đĩa tròn để quan sát góc khúc xạ r bị gãy khúc!',
-    mathFormula: 'n_1 \\sin i = n_2 \\sin r',
-    sgkFormula: 'Tia sáng bị gãy khúc khi qua thủy tinh',
-    glyphIcon: '🌓'
-  },
-  {
     id: 'prism',
     assetId: 'OL3D-EQP-PRM-0001',
     nameVi: 'Lăng kính tam giác đều tán sắc',
@@ -1405,10 +1387,10 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     grades: ['grade9'],
     ports: [],
     studentPorts: ['Cổ bình', 'Khí clo vàng lục'],
-    description: 'Bình nón Erlenmeyer 250 ml chứa sẵn khí chlorine màu vàng lục, nhãn cảnh báo khí độc. Chỉ mở khi tủ hút đang bật; đưa nhanh mẫu đang cháy vào rồi đậy kín ngay.',
-    studentTip: 'Khí clo độc — chỉ mở bình khi tủ hút ĐANG BẬT; đậy nút ngay sau khi đưa mẫu vào.',
+    description: 'Bình nón Erlenmeyer 250 ml chứa sẵn khí chlorine màu vàng lục, nhãn cảnh báo khí độc. Mở bình thì hiện cảnh báo khí 3 giây; đưa nhanh mẫu đang cháy vào rồi đậy kín ngay.',
+    studentTip: 'Khí clo độc — mở bình thì hiện cảnh báo khí 3 giây, tránh hít phải; đậy nút ngay sau khi đưa mẫu vào.',
     mathFormula: '2\\text{Na} + \\text{Cl}_2 \\rightarrow 2\\text{NaCl}',
-    sgkFormula: 'Khí clo vàng lục, độc — chỉ dùng trong tủ hút',
+    sgkFormula: 'Khí clo vàng lục, độc — mở bình thì hiện cảnh báo khí 3 giây',
     glyphIcon: '⚗️'
   },
   {
@@ -1458,7 +1440,7 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     ports: [],
     studentPorts: ['Nút bần nón cụt'],
     description: 'Nút bần hình nón cụt đậy kín cổ bình thủy tinh. Bần mềm, đàn hồi, bịt kín cổ bình để khí trong bình (ví dụ khí clo) không thoát ra ngoài.',
-    studentTip: 'Đậy bình khí clo bằng nút bần lúc chưa làm thí nghiệm; mở nút chỉ khi tủ hút đã bật.',
+    studentTip: 'Đậy bình khí clo bằng nút bần lúc chưa làm thí nghiệm; mở nút thì hiện cảnh báo khí 3 giây.',
     sgkFormula: 'Nút bần bịt kín cổ bình giữ khí',
     glyphIcon: '🟤'
   },
@@ -1495,23 +1477,6 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     studentTip: 'Dùng kẹp gắp mẩu natri ra khỏi lọ dầu và giữ dây sắt nóng đỏ — không cầm trực tiếp bằng con trỏ chuột.',
     sgkFormula: 'Kẹp giữ vật nóng ở khoảng cách an toàn',
     glyphIcon: '🔧'
-  },
-  {
-    id: 'fume-hood',
-    assetId: 'OL3D-EQP-FHD-0001',
-    nameVi: 'Tủ hút (Fume Hood)',
-    nameStudent: 'Tủ hút khí độc',
-    shortKeyword: 'Tủ hút',
-    nameEn: 'Laboratory Fume Hood',
-    category: 'G05_CHEM_HEATING',
-    subject: 'chemistry',
-    grades: ['grade8', 'grade9'],
-    ports: [],
-    studentPorts: ['Kính chắn trước', 'Quạt hút', 'Nút bật/tắt'],
-    description: 'Tủ hút đứng sàn: khoang làm việc có kính chắn trước, quạt hút khí độc ra ngoài qua ống thoát trên nóc, đèn chiếu sáng khoang. Đặt mặc định trong phòng, tắt sẵn — bấm để bật khi làm thí nghiệm sinh khí độc.',
-    studentTip: 'Làm thí nghiệm clo trong tủ hút ĐANG BẬT; tủ hút chỉ giảm khói thoát ra phòng, không biến tình huống nguy hiểm thành an toàn.',
-    sgkFormula: 'Tủ hút quạt khí độc ra ngoài',
-    glyphIcon: '🌬️'
   },
   {
     id: 'iron-wire-coil',
@@ -1813,7 +1778,7 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     ports: [],
     studentPorts: ['Nút mài thủy tinh', 'Dung dịch vàng cam'],
     description: 'Lọ thủy tinh nút mài chứa dung dịch nước bromine màu vàng cam (Br₂ 100 mL, nhãn 1 M — nồng độ bão hòa thực tế ~0,21 M). Có lớp hơi Br₂ bốc lên khi mở nắp; phản ứng với kẽm làm mất màu vàng cam và bị NaOH khử màu.',
-    studentTip: 'Hơi brom độc và ăn mòn — mở nắp trong tủ hút, không hít trực tiếp hơi bốc lên.',
+    studentTip: 'Hơi brom độc và ăn mòn — mở nắp thì hiện cảnh báo khí 3 giây, không hít trực tiếp hơi bốc lên.',
     mathFormula: '\\text{Zn} + \\text{Br}_2 \\rightarrow \\text{ZnBr}_2',
     sgkFormula: 'Kẽm làm mất màu vàng cam của nước brom',
     glyphIcon: '🟠'
@@ -2791,16 +2756,17 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
 
   // Khúc xạ & Tán sắc
   {
-    id: 'SYN-LSR-SLB',
+    id: 'SYN-LSR-PRM',
     source: 'laser-source',
-    target: 'semicircular-slab',
+    target: 'prism',
     type: 'optical_refraction',
-    weight: 0.96,
-    signalSpeed: 1.8,
-    causalRule: 'Chiếu tia laser vào mặt cong truyền thẳng vào tâm O, khúc xạ tại mặt phẳng theo Snell',
-    studentCausal: 'Chiếu tia laser vào khối thủy tinh → Tia sáng bị bẻ gãy góc khi đi ra không khí',
-    experimentContext: 'Thí nghiệm khúc xạ ánh sáng'
+    weight: 0.93,
+    signalSpeed: 1.7,
+    causalRule: 'Chiếu chùm tia laser hẹp qua lăng kính: tia bị khúc xạ lệch về phía đáy, dùng làm tia chuẩn khảo sát quang học',
+    studentCausal: 'Chiếu tia laser qua lăng kính → Tia bị bẻ gãy lệch về phía đáy',
+    experimentContext: 'Khảo sát tia laser qua lăng kính'
   },
+
   {
     id: 'SYN-OLP-PRM',
     source: 'optical-lamp',
@@ -3672,17 +3638,6 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
     causalRule: 'Nút bần đậy kín miệng bình khí clo khi bình chưa dùng, ngăn khí clo độc thoát ra phòng thí nghiệm',
     studentCausal: 'Đậy nút bần vào miệng bình clo → Bình kín, khí độc không rò ra ngoài',
     experimentContext: 'Đậy kín bình khí clo bằng nút bần'
-  },
-  {
-    id: 'SYN-CLF-HOOD',
-    source: 'chlorine-flask-erlenmeyer',
-    target: 'fume-hood',
-    type: 'mechanical_support',
-    weight: 0.94,
-    signalSpeed: 1.3,
-    causalRule: 'Bình khí clo đặt trong tủ hút đang bật khi mở nắp, tủ hút hút khí clo độc ra ngoài thay vì để lan ra phòng',
-    studentCausal: 'Mở bình clo trong tủ hút đang bật → Khí độc được hút ra ngoài, không lan ra phòng!',
-    experimentContext: 'Làm việc với khí clo trong tủ hút'
   },
   {
     id: 'SYN-CLF-WGL',
@@ -4800,8 +4755,8 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
     subject: 'Hóa học',
     grade: 'KHTN 9',
     gradeCode: 'grade9',
-    deviceIds: ['chemical-bottle-na-metal', 'sodium-knife', 'metal-tongs', 'combustion-spoon', 'chlorine-flask-erlenmeyer', 'alcohol-lamp', 'fume-hood', 'watch-glass-dish', 'rubber-stopper-spoon', 'cork-stopper'],
-    description: 'Cắt một mẩu natri nhỏ bằng hạt đậu xanh từ khối natri ngâm dầu, đốt nóng trên đèn cồn rồi đưa nhanh vào bình khí clo trong tủ hút: natri cháy với ngọn lửa trắng chói, tạo khói trắng và tinh thể natri clorua bám trên thành bình.',
+    deviceIds: ['chemical-bottle-na-metal', 'sodium-knife', 'metal-tongs', 'combustion-spoon', 'chlorine-flask-erlenmeyer', 'alcohol-lamp', 'watch-glass-dish', 'rubber-stopper-spoon', 'cork-stopper'],
+    description: 'Cắt một mẩu natri nhỏ bằng hạt đậu xanh từ khối natri ngâm dầu, đốt nóng trên đèn cồn rồi đưa nhanh vào bình khí clo: natri cháy với ngọn lửa trắng chói, tạo khói trắng và tinh thể natri clorua bám trên thành bình.',
     studentGoal: 'Vì sao natri cháy sáng chói trong khí clo và tạo ra muối ăn trắng?',
     coreEquation: '2\\text{Na} + \\text{Cl}_2 \\rightarrow 2\\text{NaCl}',
     sgkFormula: 'SGK KHTN 9 Bài 18, Hình 18.3: natri cháy trong khí clo tạo muối ăn',
@@ -4809,8 +4764,8 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
       {
         stepNumber: 1,
         title: 'Bước 1: Chuẩn bị an toàn',
-        instruction: 'Bật nút bảo hộ (kính bảo hộ, găng tay) trên giao diện và kiểm tra tủ hút đã sẵn sàng. Tuyệt đối không chạm tay trực tiếp vào natri.',
-        activeDeviceIds: ['fume-hood'],
+        instruction: 'Bật nút bảo hộ (kính bảo hộ, găng tay) trên giao diện. Tuyệt đối không chạm tay trực tiếp vào natri.',
+        activeDeviceIds: [],
         activeSynapseIds: [],
         focusNote: 'Natri phản ứng mạnh với nước và không khí ẩm — mọi thao tác đều dùng kẹp gắp và dao cắt.'
       },
@@ -4832,11 +4787,11 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
       },
       {
         stepNumber: 4,
-        title: 'Bước 4: Bật tủ hút rồi mở bình clo',
-        instruction: 'Bật tủ hút trước khi mở bình khí clo, kiểm tra nút bần đã được tháo ra và bình đặt trong tủ hút.',
-        activeDeviceIds: ['fume-hood', 'chlorine-flask-erlenmeyer', 'cork-stopper'],
-        activeSynapseIds: ['SYN-CLF-HOOD', 'SYN-CORK-CLF'],
-        focusNote: 'Mở bình clo khi tủ hút chưa bật sẽ bị báo đỏ rò khí độc — khí clo rất độc.'
+        title: 'Bước 4: Mở bình clo (chú ý khí độc)',
+        instruction: 'Mở nút bình khí clo (mở bình thì hiện cảnh báo khí 3 giây — khí clo độc, tránh hít phải, mở cửa thông gió). Kiểm tra nút bần đã được tháo ra.',
+        activeDeviceIds: ['chlorine-flask-erlenmeyer', 'cork-stopper'],
+        activeSynapseIds: ['SYN-CORK-CLF'],
+        focusNote: 'Mở bình thì hiện cảnh báo khí 3 giây — khí clo rất độc, tránh hít phải, mở cửa thông gió.'
       },
       {
         stepNumber: 5,
@@ -4860,14 +4815,14 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
         instruction: 'Sau khi bình nguội, mở nút và lấy tinh thể NaCl trắng ra bày trên đĩa thủy tinh để quan sát sản phẩm của phản ứng.',
         activeDeviceIds: ['chlorine-flask-erlenmeyer', 'watch-glass-dish'],
         activeSynapseIds: ['SYN-CLF-WGL'],
-        focusNote: 'Chỉ mở bình khi đã nguội hẳn và tủ hút vẫn đang bật.'
+        focusNote: 'Chỉ mở bình khi đã nguội hẳn.'
       },
       {
         stepNumber: 8,
         title: 'Bước 8: Dọn dẹp',
-        instruction: 'Đậy kín bình clo bằng nút bần, tắt tủ hút, cất lọ natri và dụng cụ về đúng vị trí. Rửa tay sau khi làm thí nghiệm.',
-        activeDeviceIds: ['chlorine-flask-erlenmeyer', 'fume-hood'],
-        activeSynapseIds: ['SYN-CLF-HOOD'],
+        instruction: 'Đậy kín bình clo bằng nút bần, cất lọ natri và dụng cụ về đúng vị trí. Rửa tay sau khi làm thí nghiệm.',
+        activeDeviceIds: ['chlorine-flask-erlenmeyer'],
+        activeSynapseIds: [],
         focusNote: 'Khí clo dư phải được xử lý, không xả trực tiếp ra phòng.'
       }
     ]
@@ -4878,8 +4833,8 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
     subject: 'Hóa học',
     grade: 'KHTN 9',
     gradeCode: 'grade9',
-    deviceIds: ['iron-wire-coil', 'metal-tongs', 'chlorine-flask-erlenmeyer', 'alcohol-lamp', 'fume-hood', 'wash-bottle'],
-    description: 'Dây sắt quấn hình lò xo được đốt nóng đỏ trên đèn cồn rồi đưa nhanh vào bình khí clo trong tủ hút: sắt cháy mãnh liệt với khói cam nâu đỏ và tia lửa, tạo sắt(III) clorua; sau khi nguội, phun nước vào bình để hòa tan FeCl₃ thành dung dịch đỏ nâu.',
+    deviceIds: ['iron-wire-coil', 'metal-tongs', 'chlorine-flask-erlenmeyer', 'alcohol-lamp', 'wash-bottle'],
+    description: 'Dây sắt quấn hình lò xo được đốt nóng đỏ trên đèn cồn rồi đưa nhanh vào bình khí clo: sắt cháy mãnh liệt với khói cam nâu đỏ và tia lửa, tạo sắt(III) clorua; sau khi nguội, phun nước vào bình để hòa tan FeCl₃ thành dung dịch đỏ nâu.',
     studentGoal: 'Vì sao dây sắt nóng đỏ cháy mãnh liệt trong khí clo và tạo khói nâu đỏ?',
     coreEquation: '2\\text{Fe} + 3\\text{Cl}_2 \\rightarrow 2\\text{FeCl}_3',
     sgkFormula: 'SGK KHTN 9 Bài 18, Hình 18.4: dây sắt nóng đỏ cháy trong khí clo',
@@ -4887,73 +4842,65 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
       {
         stepNumber: 1,
         title: 'Bước 1: Chuẩn bị an toàn',
-        instruction: 'Bật nút bảo hộ (kính bảo hộ, găng tay) trên giao diện và kiểm tra tủ hút đã sẵn sàng. Dây sắt và bình clo đều phải ở trong tủ hút khi làm thí nghiệm.',
-        activeDeviceIds: ['fume-hood'],
+        instruction: 'Bật nút bảo hộ (kính bảo hộ, găng tay) trên giao diện. Khí clo rất độc — mở bình thì hiện cảnh báo khí 3 giây, tránh hít phải.',
+        activeDeviceIds: [],
         activeSynapseIds: [],
-        focusNote: 'Khí clo rất độc — mọi thao tác mở bình clo đều phải làm trong tủ hút đang bật.'
+        focusNote: 'Khí clo rất độc — mọi thao tác mở bình clo đều hiện cảnh báo khí 3 giây, tránh hít phải, mở cửa thông gió.'
       },
       {
         stepNumber: 2,
-        title: 'Bước 2: Bật tủ hút',
-        instruction: 'Bật tủ hút và kiểm tra bình khí clo đã đặt trong tủ hút, nút bần còn đậy kín.',
-        activeDeviceIds: ['fume-hood', 'chlorine-flask-erlenmeyer'],
-        activeSynapseIds: ['SYN-CLF-HOOD'],
-        focusNote: 'Tủ hút phải bật trước khi mở bình clo — mở bình khi tủ hút tắt sẽ bị báo đỏ rò khí độc.'
-      },
-      {
-        stepNumber: 3,
-        title: 'Bước 3: Chuẩn bị dây sắt cuộn lò xo',
+        title: 'Bước 2: Chuẩn bị dây sắt cuộn lò xo',
         instruction: 'Dùng kẹp gắp kim loại dài giữ dây sắt đã quấn hình lò xo, đầu dây có gắn một mẩu than nhỏ để tạo đủ nhiệt cho sắt cháy.',
         activeDeviceIds: ['iron-wire-coil', 'metal-tongs'],
         activeSynapseIds: ['SYN-TNG-WIR'],
         focusNote: 'Mẩu than cháy trước tạo đủ nhiệt để sắt bắt đầu cháy — không có than thì dây sắt khó cháy.'
       },
       {
-        stepNumber: 4,
-        title: 'Bước 4: Đốt nóng đỏ dây sắt trên đèn cồn',
+        stepNumber: 3,
+        title: 'Bước 3: Đốt nóng đỏ dây sắt trên đèn cồn',
         instruction: 'Giữ dây sắt bằng kẹp gắp và đun nóng trên ngọn lửa đèn cồn tới khi dây nóng đỏ, mẩu than ở đầu dây cháy sáng.',
         activeDeviceIds: ['iron-wire-coil', 'alcohol-lamp', 'metal-tongs'],
         activeSynapseIds: ['SYN-WIR-ALC', 'SYN-TNG-WIR'],
         focusNote: 'Dây phải nóng đỏ mới đưa vào bình clo — dây chưa đủ nóng sẽ không cháy được.'
       },
       {
-        stepNumber: 5,
-        title: 'Bước 5: Đưa NHANH dây sắt vào bình clo',
-        instruction: 'Đưa nhanh dây sắt nóng đỏ vào bình khí clo rồi đậy nút ngay. Sắt cháy mãnh liệt với khói cam nâu đỏ, tia lửa và sắt nóng chảy.',
+        stepNumber: 4,
+        title: 'Bước 4: Đưa NHANH dây sắt vào bình clo',
+        instruction: 'Mở nút bình clo (mở bình thì hiện cảnh báo khí 3 giây, tránh hít phải) rồi đưa nhanh dây sắt nóng đỏ vào bình khí clo và đậy nút ngay. Sắt cháy mãnh liệt với khói cam nâu đỏ, tia lửa và sắt nóng chảy.',
         activeDeviceIds: ['iron-wire-coil', 'chlorine-flask-erlenmeyer', 'metal-tongs'],
         activeSynapseIds: ['SYN-WIR-CLF', 'SYN-TNG-WIR'],
         focusNote: 'Phải đưa nhanh và đậy nút ngay — đáy bình có lớp cát mỏng để hạt nóng rơi xuống không làm nứt bình.'
       },
       {
-        stepNumber: 6,
-        title: 'Bước 6: Quan sát phản ứng',
+        stepNumber: 5,
+        title: 'Bước 5: Quan sát phản ứng',
         instruction: 'Quan sát khói cam nâu đỏ bốc lên, tia lửa bắn ra và sắt nóng chảy. Đợi phản ứng kết thúc hoàn toàn.',
         activeDeviceIds: ['chlorine-flask-erlenmeyer'],
         activeSynapseIds: [],
         focusNote: 'Sản phẩm FeCl₃ bám trên thành bình dưới dạng khói nâu đỏ đặc trưng.'
       },
       {
-        stepNumber: 7,
-        title: 'Bước 7: Để nguội',
+        stepNumber: 6,
+        title: 'Bước 6: Để nguội',
         instruction: 'Để bình nguội hoàn toàn trước khi mở nút. Không lắc bình khi còn nóng.',
         activeDeviceIds: ['chlorine-flask-erlenmeyer'],
         activeSynapseIds: [],
         focusNote: 'Bình nóng mà mở nút ngay sẽ làm khí clo dư thoát ra ngoài.'
       },
       {
-        stepNumber: 8,
-        title: 'Bước 8: Hòa tan sản phẩm bằng bình tia',
+        stepNumber: 7,
+        title: 'Bước 7: Hòa tan sản phẩm bằng bình tia',
         instruction: 'Dùng bình tia phun nước vào bình, lắc nhẹ để hòa tan FeCl₃ thành dung dịch đỏ nâu đặc trưng. Thử bằng giấy quỳ xanh sẽ thấy hóa đỏ.',
         activeDeviceIds: ['wash-bottle', 'chlorine-flask-erlenmeyer'],
         activeSynapseIds: ['SYN-WSB-CLF'],
         focusNote: 'Dung dịch FeCl₃ có pH khoảng 2–3, làm giấy quỳ xanh hóa đỏ.'
       },
       {
-        stepNumber: 9,
-        title: 'Bước 9: Dọn dẹp',
-        instruction: 'Đậy kín bình clo, tắt tủ hút, cất dây sắt và bình tia về đúng vị trí. Rửa tay sau khi làm thí nghiệm.',
-        activeDeviceIds: ['chlorine-flask-erlenmeyer', 'fume-hood'],
-        activeSynapseIds: ['SYN-CLF-HOOD'],
+        stepNumber: 8,
+        title: 'Bước 8: Dọn dẹp',
+        instruction: 'Đậy kín bình clo, cất dây sắt và bình tia về đúng vị trí. Rửa tay sau khi làm thí nghiệm.',
+        activeDeviceIds: ['chlorine-flask-erlenmeyer'],
+        activeSynapseIds: [],
         focusNote: 'Khí clo dư phải được xử lý, không xả trực tiếp ra phòng.'
       }
     ]
@@ -5051,7 +4998,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
       {
         stepNumber: 1,
         title: 'Gợi ý 1: Chuẩn bị an toàn (tự do làm)',
-        instruction: 'Bật kính bảo hộ + găng tay và tủ hút trước khi làm. Thí nghiệm này chỉ giáo viên được làm demo với đầy đủ bảo hộ — học sinh tuyệt đối không tự làm ở nhà.',
+        instruction: 'Bật kính bảo hộ + găng tay trước khi làm. Thí nghiệm này chỉ giáo viên được làm demo với đầy đủ bảo hộ — học sinh tuyệt đối không tự làm ở nhà.',
         activeDeviceIds: ['al-powder-bottle'],
         activeSynapseIds: [],
         focusNote: 'Ánh sáng khi nhôm cháy rất chói, hại mắt — phải đeo kính bảo hộ khi quan sát ngọn lửa.'
@@ -5112,7 +5059,7 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
     subject: 'Hóa học',
     grade: 'KHTN 9',
     gradeCode: 'grade9',
-    deviceIds: ['red-phosphorus-bottle', 'o2-flask', 'combustion-spoon', 'alcohol-lamp', 'wash-bottle', 'litmus-paper-booklet-blue', 'fume-hood'],
+    deviceIds: ['red-phosphorus-bottle', 'o2-flask', 'combustion-spoon', 'alcohol-lamp', 'wash-bottle', 'litmus-paper-booklet-blue'],
     description: 'Lấy một nhúm phosphor đỏ từ lọ Johnson Fine Chemicals đặt lên muỗng đốt, hơ trên đèn cồn cho P cháy vàng cam trong không khí rồi đưa nhanh muỗng đang cháy vào bình O₂ tinh khiết: chớp sáng trắng-vàng chói lòa, khói trắng dày đặc P₂O₅, cuối còn đốm tàn lửa cam rồi tắt, bột trắng bám thành bình. Đợi khói tan và bình nguội hẳn rồi phun nước vào bình: P₂O₅ tan thành acid H₃PO₄, quỳ xanh → đỏ. Bài này KHÔNG có danh sách bước khóa: học sinh tự do làm, sai thứ tự cũng được, engine dự trù kết quả theo từng thao tác.',
     studentGoal: 'Vì sao phosphor đỏ cháy trong oxi tinh khiết sáng chói và mạnh hơn hẳn trong không khí, và khói trắng sau phản ứng là chất gì?',
     coreEquation: '4\\text{P} + 5\\text{O}_2 \\rightarrow 2\\text{P}_2\\text{O}_5',
@@ -5121,10 +5068,10 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
       {
         stepNumber: 1,
         title: 'Gợi ý 1: Chuẩn bị an toàn (tự do làm)',
-        instruction: 'Bật kính bảo hộ + găng tay và tủ hút trước khi làm. Thí nghiệm này chỉ giáo viên được làm demo trong tủ hút với đầy đủ bảo hộ — học sinh tuyệt đối không tự làm ở nhà.',
+        instruction: 'Bật kính bảo hộ + găng tay trước khi làm. Thí nghiệm này chỉ giáo viên được làm demo trong phòng thí nghiệm có thông gió tốt với đầy đủ bảo hộ — học sinh tuyệt đối không tự làm ở nhà.',
         activeDeviceIds: ['red-phosphorus-bottle'],
         activeSynapseIds: [],
-        focusNote: 'Khói P₂O₅ rất độc và ăn mòn — CHỈ mở bình O₂ khi tủ hút đã bật. Ánh sáng khi P cháy trong O₂ rất chói, hại mắt — phải đeo kính bảo hộ.'
+        focusNote: 'Khói P₂O₅ rất độc và ăn mòn — mở bình thì hiện cảnh báo khí 3 giây, tránh hít phải. Ánh sáng khi P cháy trong O₂ rất chói, hại mắt — phải đeo kính bảo hộ.'
       },
       {
         stepNumber: 2,
@@ -5153,15 +5100,15 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
       {
         stepNumber: 5,
         title: 'Gợi ý 5: Đưa muỗng vào bình O₂',
-        instruction: 'Bật tủ hút, tháo kẹp Keck rồi mở nút bình O₂, đưa nhanh muỗng đang cháy vào bình và đậy nút có khe thoát khói (không đậy kín hoàn toàn khi đang cháy).',
-        activeDeviceIds: ['combustion-spoon', 'o2-flask', 'fume-hood'],
+        instruction: 'Tháo kẹp Keck rồi mở nút bình O₂ (mở bình thì hiện cảnh báo khí 3 giây, tránh hít phải), đưa nhanh muỗng đang cháy vào bình và đậy nút có khe thoát khói (không đậy kín hoàn toàn khi đang cháy).',
+        activeDeviceIds: ['combustion-spoon', 'o2-flask'],
         activeSynapseIds: ['SYN-PRP-O2F', 'SYN-SPN-O2F-P'],
-        focusNote: 'Mở bình khi tủ hút chưa bật thì bị chặn đỏ. Đậy kín hoàn toàn khi đang cháy thì áp suất tăng, bình có thể nổ.'
+        focusNote: 'Mở bình thì hiện cảnh báo khí 3 giây (khói P₂O₅ độc). Đậy kín hoàn toàn khi đang cháy thì áp suất tăng, bình có thể nổ.'
       },
       {
         stepNumber: 6,
         title: 'Gợi ý 6: Quan sát chớp sáng + khói trắng',
-        instruction: 'Quan sát trong bình: chớp sáng trắng-vàng chói lòa, khói trắng dày đặc (P₂O₅), cuối còn đốm tàn lửa cam rồi tắt, bột trắng bám thành bình. Đợi khói tan hẳn (bật tủ hút thì tan nhanh hơn) rồi mới mở bình.',
+        instruction: 'Quan sát trong bình: chớp sáng trắng-vàng chói lòa, khói trắng dày đặc (P₂O₅), cuối còn đốm tàn lửa cam rồi tắt, bột trắng bám thành bình. Đợi khói tan hẳn rồi mới mở bình.',
         activeDeviceIds: ['o2-flask'],
         activeSynapseIds: [],
         focusNote: 'Mở bình khi khói chưa tan thì bị chặn đỏ vì khói P₂O₅ độc. Bật kính bảo hộ vì ánh sáng rất chói.'

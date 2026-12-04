@@ -205,7 +205,7 @@ export type AlO2DangerId =
   | 'touch-hot-dish'
   | 'too-much-powder'
   | 'flammables-near'
-  | 'hood-off-burning'
+  | 'smoke-burning'
   | 'goggles-off-burning'
   | 'solid-block'
   | 'powder-no-fire'
@@ -262,13 +262,13 @@ export const AL_O2_DANGERS: Record<AlO2DangerId, AlO2DangerSpec> = {
       'Đốt bột nhôm gần dung môi / giấy / vật dễ cháy sẽ gây cháy lan ra cả bàn thí nghiệm.',
     fix: 'Dọn vật dễ cháy và dung môi ra xa khu vực làm việc trước khi đốt bột nhôm.',
   },
-  'hood-off-burning': {
-    id: 'hood-off-burning',
+  'smoke-burning': {
+    id: 'smoke-burning',
     level: 'amber',
-    title: '⚠️ Chưa bật tủ hút',
+    title: '⚠️ Khói/bụi Al₂O₃ thoát ra phòng',
     message:
-      'Đốt bột kim loại khi tủ hút chưa bật — khói/bụi Al₂O₃ thoát ra phòng, kích ứng đường hô hấp.',
-    fix: 'Bấm BẬT tủ hút trước khi đốt — cảnh báo tắt ngay khi bật tủ hút.',
+      'Đốt bột kim loại không có tủ hút — khói/bụi Al₂O₃ thoát ra phòng, kích ứng đường hô hấp.',
+    fix: 'Đeo kính bảo hộ + găng tay, mở cửa thông gió; cảnh báo tắt khi lửa tắt.',
   },
   'goggles-off-burning': {
     id: 'goggles-off-burning',
@@ -315,8 +315,8 @@ export const AL_O2_DANGERS: Record<AlO2DangerId, AlO2DangerSpec> = {
     level: 'amber',
     title: '⚠️ Hít phải khói/bụi Al₂O₃',
     message:
-      'Khói/bụi Al₂O₃ kích ứng đường hô hấp — đứng sát đĩa khi đang cháy mà tủ hút tắt thì hít phải bụi.',
-    fix: 'Bật tủ hút và đeo kính bảo hộ + găng tay trước khi quan sát; không ghé sát mặt vào đĩa đang cháy.',
+      'Khói/bụi Al₂O₃ kích ứng đường hô hấp — đứng sát đĩa khi đang cháy thì hít phải bụi.',
+    fix: 'Đeo kính bảo hộ + găng tay trước khi quan sát; không ghé sát mặt vào đĩa đang cháy, mở cửa thông gió.',
   },
 };
 
@@ -328,7 +328,7 @@ export const AL_O2_DANGER_PRIORITY: AlO2DangerId[] = [
   'too-much-powder',
   'flammables-near',
   'bare-hand-scoop',
-  'hood-off-burning',
+  'smoke-burning',
   'goggles-off-burning',
   'solid-block',
   'powder-no-fire',
@@ -342,8 +342,6 @@ export const AL_O2_DANGER_PRIORITY: AlO2DangerId[] = [
 
 export interface AlO2State {
   ppeOn: boolean;
-  /** Tủ hút (mặc định trong phòng hoặc thêm từ catalog) đang BẬT. */
-  hoodOn: boolean;
   /** Lọ bột nhôm đang mở nắp. */
   jarOpen: boolean;
   /** Số giây tích lũy lọ đã mở nắp (để báo vàng #10 khi > 30 s). */
@@ -432,7 +430,6 @@ export interface AlO2State {
 export function initialAlO2State(): AlO2State {
   return {
     ppeOn: false,
-    hoodOn: false,
     jarOpen: false,
     jarOpenSec: 0,
     amountInputG: AL_DEFAULT_AMOUNT_G,
@@ -489,9 +486,9 @@ export function resolveAlO2Dangers(s: AlO2State): AlO2DangerSpec[] {
   if (s.amountBlocked) active.add('too-much-powder');
   if (s.flammablesNear) active.add('flammables-near');
   if (s.bareHandScoop) active.add('bare-hand-scoop');
-  // #6 + #12: đang cháy mà tủ hút chưa bật (khói/bụi thoát ra phòng).
-  if ((s.burning || s.flaskBurning) && !s.hoodOn) {
-    active.add('hood-off-burning');
+  // #6 + #12: đang cháy (không còn tủ hút — khói/bụi thoát ra phòng).
+  if (s.burning || s.flaskBurning) {
+    active.add('smoke-burning');
     if (s.burning && s.burnProgress > 0.5) active.add('smoke-inhale');
   }
   // #7: đang cháy mà kính bảo hộ chưa bật.
@@ -565,15 +562,10 @@ export interface AlO2InstanceFields {
   alO2CleanedUp?: boolean;
 }
 
-/** Dựng AlO2State từ instanceState của đĩa kết tinh (+ trạng thái tủ hút
- *  hiệu dụng do viewport tính). */
-export function alO2StateFromInstance(
-  st: AlO2InstanceFields,
-  hoodOn: boolean,
-): AlO2State {
+/** Dựng AlO2State từ instanceState của đĩa kết tinh. */
+export function alO2StateFromInstance(st: AlO2InstanceFields): AlO2State {
   return {
     ppeOn: Boolean(st.alO2PpeOn),
-    hoodOn,
     jarOpen: Boolean(st.alO2JarOpen),
     jarOpenSec: st.alO2JarOpenSec ?? 0,
     amountInputG: st.alO2AmountInputG ?? AL_DEFAULT_AMOUNT_G,
@@ -673,7 +665,6 @@ export function alO2InstancePatchFromState(s: AlO2State): AlO2InstanceFields {
 export type AlO2Action =
   | { type: 'reset' }
   | { type: 'toggle-ppe' }
-  | { type: 'toggle-hood' }
   | { type: 'open-jar'; jarOnBench: boolean }
   | { type: 'close-jar' }
   | { type: 'set-amount'; amountG: number }
@@ -783,15 +774,6 @@ export function alO2Reduce(state: AlO2State, action: AlO2Action): AlO2ActionResu
         hint: s.ppeOn
           ? 'Đã bật kính bảo hộ + găng tay.'
           : 'Đã tắt đồ bảo hộ — ánh sáng khi nhôm cháy rất chói, nên bật kính bảo hộ.',
-      });
-    }
-
-    case 'toggle-hood': {
-      s.hoodOn = !s.hoodOn;
-      return result(s, {
-        hint: s.hoodOn
-          ? 'Đã BẬT tủ hút — quạt hút chạy, đèn trong tủ sáng.'
-          : 'Đã TẮT tủ hút — đốt bột kim loại lúc này sẽ làm khói/bụi thoát ra phòng.',
       });
     }
 

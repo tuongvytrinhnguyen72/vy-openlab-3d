@@ -301,23 +301,6 @@ export const StudentBottomPanelsRow: React.FC<StudentBottomPanelsRowProps> = ({
       });
     }
 
-    if (lowerName.includes('slb') || lowerName.includes('ban-tru')) {
-      list.push({
-        id: 'sug-optics-refraction',
-        title: 'Khảo sát khúc xạ ánh sáng & phản xạ toàn phần qua bản bán trụ',
-        category: 'Quang học hình học',
-        difficulty: 'Thực hành chuẩn',
-        summary:
-          'Quan sát đường truyền tia sáng qua tâm bản bán trụ thủy tinh trên bảng chia độ 360° để đo góc tới i, góc khúc xạ r và tìm góc giới hạn.',
-        steps: [
-          'Đặt bản bán trụ thủy tinh kèm thước đo góc 360° lên bàn.',
-          'Điều chỉnh góc tới i từ 0° đến 60° (mỗi lần tăng 15°).',
-          'Ghi cặp góc (i, r) và dùng Hỗ trợ máy tính kiểm tra tỉ số sin(i)/sin(r).',
-        ],
-        requiredAssetIds: ['OL3D-EQP-SLB-0001'],
-        actionType: 'place-assets',
-      });
-    }
 
     if (
       lowerName.includes('nhiet-ke') ||

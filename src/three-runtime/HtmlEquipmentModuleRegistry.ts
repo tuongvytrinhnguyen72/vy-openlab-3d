@@ -29,7 +29,6 @@ function inferProceduralArchetypeFromIdOrSlug(
   if (key.includes('OPT') || key.includes('THAU-KINH') || key.includes('LENS')) return 'optical-lens';
   if (key.includes('PRM') || key.includes('PRISM') || key.includes('LANG-KINH')) return 'optical-prism';
   if (key.includes('LSR') || key.includes('LASER')) return 'laser-source';
-  if (key.includes('SLB') || key.includes('BAN-TRU') || key.includes('SEMICIRCULAR')) return 'semicircular-slab';
   if (key.includes('GLV') || key.includes('GALVANOMETER') || key.includes('DIEN-KE')) return 'galvanometer';
   if (key.includes('IND') || key.includes('COIL') || key.includes('CUON-DAY') || key.includes('INDUCTION')) return 'induction-coil-led';
   if (key.includes('DSH') || key.includes('PORCELAIN') || key.includes('BAT-SU')) return 'porcelain-dish';
@@ -1435,17 +1434,6 @@ class HtmlEquipmentModuleRegistryImpl {
           max: 1,
           step: 0.05,
           defaultValue: 0,
-        };
-      }
-      if (arch === 'semicircular-slab') {
-        return {
-          stateKey: 'incidentAngleDeg',
-          label: 'Góc tới tia sáng i',
-          unit: '°',
-          min: 0,
-          max: 80,
-          step: 1,
-          defaultValue: 30,
         };
       }
       if (arch === 'optical-microscope' || arch === 'magnifying-glass') {

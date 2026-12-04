@@ -231,11 +231,12 @@ function testSafetyNotes(): void {
     /vật kính 100x/i.test(micNote) && /dầu soi/i.test(micNote),
     micNote,
   );
-  const slabNote = slab?.textbookRef?.safetyNote ?? '';
+  // Bản bán trụ ĐÃ XÓA khỏi catalog theo quyết của Tran (đợt phản hồi mới
+  // 04/12, mục 7) nên không còn safetyNote nào của nó để giữ nguyên.
   check(
-    'B8. Bản bán trụ giữ nguyên safetyNote khối thủy tinh quang học / tâm I',
-    /khối thuỷ tinh quang học/i.test(slabNote) && /tâm I/.test(slabNote),
-    slabNote,
+    'B8. Bản bán trụ đã xóa khỏi catalog (không còn món semicircular-glass-slab-protractor)',
+    slab === undefined,
+    slab ? `vẫn còn: ${slab.slug}` : '',
   );
 }
 

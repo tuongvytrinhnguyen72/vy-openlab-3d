@@ -425,6 +425,8 @@ function buildCompanionReactionBeaker3D(envMap: THREE.CubeTexture): THREE.Group 
     roughness: 0.05,
     clearcoat: 1.0,
     envMap,
+    envMapIntensity: 1.3,
+    specularIntensity: 1.0,
     side: THREE.DoubleSide,
     depthWrite: false,
   });

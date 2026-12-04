@@ -30,6 +30,7 @@ import {
   SCOPE_POWER_PLUG_FLOOR_Y_M,
   SCOPE_POWER_PLUG_HINT_RADIUS_M,
   SCOPE_POWER_PLUG_SNAP_RADIUS_M,
+  SCOPE_POWER_SOCKET_LOCAL,
 } from '../src/three-runtime/scopePower';
 
 let failures = 0;
@@ -47,8 +48,10 @@ function check(name: string, cond: boolean, detail = ''): void {
 
 const OUTLET_X = 0.3;
 const OUTLET_Z = 0.28;
-/** Ổ 3 chân tròn trong ổ âm sàn (hệ cục bộ của nhóm ổ). */
-const SOCKET_LOCAL = { x: 0.035, y: 0.006, z: -0.025 };
+/** Ổ 3 chấu phải trên mô-đun ổ âm sàn đã bật lên (hệ cục bộ của nhóm ổ).
+ * Đợt phản hồi mới 04/12 làm lại ổ âm sàn theo ảnh SINOAMIGO: mặt trên
+ * mô-đun là y = 0.034, ổ 3 chấu phải ở (x = 0.02, z = -0.022). */
+const SOCKET_LOCAL = SCOPE_POWER_SOCKET_LOCAL;
 const socketWorld = new THREE.Vector3(
   OUTLET_X + SOCKET_LOCAL.x,
   SOCKET_LOCAL.y,

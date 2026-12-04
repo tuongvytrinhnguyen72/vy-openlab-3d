@@ -7,12 +7,14 @@
  *  A. Test thuần logic: naClEngine — quy trình 8 bước bắt buộc đúng thứ
  *     tự (sai thứ tự thì không chạy + gợi ý đúng), ngưỡng khối lượng
  *     natri (chuẩn 0,5 g; > 1 g vàng; ≥ 2 g đỏ, bình nứt ở tiến trình 0,4).
- *  B. Test 12 trường hợp sai/nguy hiểm (mục 3/3b spec): đúng mức đỏ/vàng,
- *     đúng id cảnh báo, tắt khi sửa lại đúng, mức đỏ ưu tiên hơn vàng.
- *  C. Test tích hợp qua model thật: NaCl3D (lọ natri, bình clo, tủ hút,
- *     kẹp gắp, muỗng đốt, nút cao su có thìa sắt, nút bần, dao cắt) +
- *     catalog 120 mục + buildProceduralEquipmentGroup + mapping
- *     instanceState + danger store.
+ *  B. Test 11 trường hợp sai/nguy hiểm còn lại (mục 3/3b spec): đúng mức
+ *     đỏ/vàng, đúng id cảnh báo, tắt khi sửa lại đúng, mức đỏ ưu tiên
+ *     hơn vàng. (Trường hợp mở bình khi tủ hút tắt đã xóa cùng tủ hút —
+ *     mở bình giờ mở được luôn + cảnh báo khí 3 giây, xem A14–A16/C5–C6.)
+ *  C. Test tích hợp qua model thật: NaCl3D (lọ natri, bình clo, kẹp gắp,
+ *     muỗng đốt, nút cao su có thìa sắt, nút bần, dao cắt) + catalog 128
+ *     mục + buildProceduralEquipmentGroup + mapping instanceState +
+ *     danger store.
  */
 
 import * as THREE from 'three';
@@ -58,23 +60,25 @@ import {
   buildChlorineFlaskModel,
   buildCombustionSpoonModel,
   buildCorkStopperModel,
-  buildFumeHoodModel,
   buildMetalTongsModel,
   buildRubberStopperSpoonModel,
   buildSodiumBottleModel,
   buildSodiumKnifeModel,
-  stepFumeHoodAnimation,
   stepNaClFlaskAnimation,
   stepNaClSodiumBottleAnimation,
 } from '../src/three-runtime/NaCl3D';
 import {
   clearNaClAlerts,
   getNaClDangerSnapshot,
-  isNaClHoodOn,
   setNaClAlerts,
-  setNaClHoodOn,
 } from '../src/three-runtime/naCl/naClDangerStore';
 import {
+  GAS_WARNING_DURATION_MS,
+  getGasWarningSnapshot,
+} from '../src/three-runtime/gasWarning';
+import {
+  NA_CL_DANGER_PRIORITY,
+  NA_CL_DANGERS,
   NA_CL_MASS_OPTIONS_G,
   NA_CL_REACTION,
   NA_CL_STEPS,
@@ -126,7 +130,6 @@ function stateAtBurning(massG = 0.5): NaClState {
   s = run(s, { type: 'choose-mass', massG });
   s = run(s, { type: 'take-sodium', toolsReady: true });
   s = run(s, { type: 'heat-sodium', lampLit: true });
-  s = run(s, { type: 'toggle-hood' });
   s = run(s, { type: 'open-flask' });
   s = run(s, { type: 'insert-sodium' });
   return s;
@@ -146,7 +149,7 @@ function stateCooled(massG = 0.5): NaClState {
 function testHappyPath(): void {
   console.log('A. Quy trình 8 bước (naClEngine):');
   check(
-    'A1. Có đúng 8 bước theo spec (PPE → lấy natri → đun → tủ hút/mở bình → đưa nhanh → quan sát → nguội/lấy ra → dọn dẹp)',
+    'A1. Có đúng 8 bước theo spec (PPE → lấy natri → đun → mở bình → đưa nhanh → quan sát → nguội/lấy ra → dọn dẹp)',
     NA_CL_STEPS.length === 8 &&
       NA_CL_STEPS[0].id === 'ppe' &&
       NA_CL_STEPS[4].id === 'insert' &&
@@ -189,13 +192,12 @@ function testHappyPath(): void {
   s = run(s, { type: 'heat-sodium', lampLit: true });
   check('A13. Đun trên đèn cồn đang cháy → natri nóng chảy, sang bước 3', s.sodiumHeated && s.stepIndex === 3);
 
-  // Bước 3: bật tủ hút rồi mở bình clo.
-  const hoodOff = naClReduce(s, { type: 'open-flask' });
-  check('A14. Mở bình clo khi tủ hút chưa bật → KHÔNG chạy + mức đỏ rò khí độc (xem thêm B3)', !hoodOff.ok && hoodOff.danger?.id === 'cl2-open-hood-off');
-  s = run(s, { type: 'toggle-hood' });
-  check('A15. Bật tủ hút → tủ hút bật, cảnh báo rò khí độc tắt', s.hoodOn && activeRedDanger(s) === null);
-  s = run(s, { type: 'open-flask' });
-  check('A16. Mở bình clo khi tủ hút đang bật → mở được, sang bước 4', s.flaskOpen && s.stepIndex === 4);
+  // Bước 3: mở bình clo (không còn tủ hút — mở được luôn + cảnh báo khí 3 giây).
+  const opened = naClReduce(s, { type: 'open-flask' });
+  check('A14. Mở bình clo (không còn tủ hút) → mở được luôn, KHÔNG chặn, không mức đỏ', opened.ok && opened.state.flaskOpen && opened.danger == null && activeRedDanger(opened.state) === null);
+  check('A15. Mở bình clo → cảnh báo khí hiện (khí clo độc, tự tắt sau 3 giây)', (getGasWarningSnapshot().message ?? '').includes('Cl₂') && GAS_WARNING_DURATION_MS === 3000, getGasWarningSnapshot().message ?? '');
+  s = opened.state;
+  check('A16. Mở bình clo → sang bước 4, vẫn không có mức đỏ nào', s.flaskOpen && s.stepIndex === 4 && activeRedDanger(s) === null);
 
   // Bước 4: đưa NHANH vào bình.
   s = run(s, { type: 'insert-sodium' });
@@ -277,10 +279,10 @@ function testMassThresholds(): void {
 }
 
 // ---------------------------------------------------------------------------
-// C. 12 trường hợp sai/nguy hiểm (mục 3/3b spec) — đúng mức, tắt khi sửa đúng
+// C. 11 trường hợp sai/nguy hiểm còn lại (mục 3/3b spec) — đúng mức, tắt khi sửa đúng
 // ---------------------------------------------------------------------------
 function testDangers(): void {
-  console.log('C. 12 trường hợp sai/nguy hiểm (mức đỏ / mức vàng):');
+  console.log('C. 11 trường hợp sai/nguy hiểm (mức đỏ / mức vàng):');
 
   // #1 (đỏ) Cầm trực tiếp natri bằng con trỏ chuột (không dùng kẹp gắp).
   let s = initialNaClState();
@@ -299,14 +301,14 @@ function testDangers(): void {
   check('C3. Thả natri vào nước → MỨC ĐỎ na-in-water, natri NỔ (khóa tới khi làm lại)', !boom.ok && boom.danger?.id === 'na-in-water' && boom.state.exploded && boom.state.droppedInWater);
   check('C4. Nổ xong → mức đỏ na-in-water vẫn ở lại (ưu tiên cao nhất)', activeRedDanger(boom.state)?.id === 'na-in-water');
 
-  // #3 (đỏ) Mở bình clo khi tủ hút chưa bật — xem A14; tắt khi bật tủ (A15).
+  // (Trường hợp cũ #3 đỏ "mở bình khi tủ hút tắt" đã xóa cùng tủ hút —
+  // mở bình giờ mở được luôn + cảnh báo khí 3 giây, xem thêm A14–A16.)
   s = initialNaClState();
   s = run(s, { type: 'toggle-ppe' });
   s = run(s, { type: 'choose-mass', massG: 0.5 });
   const cl2 = naClReduce(s, { type: 'open-flask' });
-  check('C5. Mở bình clo khi tủ hút tắt → MỨC ĐỎ cl2-open-hood-off', cl2.danger?.id === 'cl2-open-hood-off' && cl2.danger.level === 'red');
-  s = run(cl2.state, { type: 'toggle-hood' });
-  check('C6. Bật tủ hút → cảnh báo rò khí độc tắt', activeRedDanger(s) === null);
+  check('C5. Mở bình clo (không còn tủ hút) → mở được luôn, KHÔNG chặn, không mức đỏ', cl2.ok && cl2.state.flaskOpen && cl2.danger == null && activeRedDanger(cl2.state) === null, cl2.hint);
+  check('C6. Mở bình clo → cảnh báo khí hiện (khí clo độc, tự tắt sau 3 giây)', (getGasWarningSnapshot().message ?? '').includes('Cl₂') && GAS_WARNING_DURATION_MS === 3000, getGasWarningSnapshot().message ?? '');
 
   // #7 (đỏ) Mở bình khi đang phản ứng.
   s = stateAtBurning();
@@ -318,11 +320,10 @@ function testDangers(): void {
   // #5/#6 (đỏ) Bình chứa sai: bình nhựa / bình kín không thoát khí.
   s = initialNaClState();
   s = run(s, { type: 'toggle-ppe' });
-  s = run(s, { type: 'toggle-hood' });
   const plastic = naClReduce(s, { type: 'choose-container', container: 'plastic' });
   check('C9. Chọn bình nhựa chứa clo → MỨC ĐỎ wrong-container', !plastic.ok && plastic.danger?.id === 'wrong-container' && plastic.state.flaskContainer === 'plastic');
   const openPlastic = naClReduce(plastic.state, { type: 'open-flask' });
-  check('C10. Mở bình nhựa (tủ hút đã bật) → vẫn chặn vì bình sai chuẩn', !openPlastic.ok && openPlastic.danger?.id === 'wrong-container');
+  check('C10. Mở bình nhựa (không còn tủ hút) → vẫn chặn vì bình sai chuẩn', !openPlastic.ok && openPlastic.danger?.id === 'wrong-container');
   s = run(openPlastic.state, { type: 'choose-container', container: 'erlenmeyer-glass' });
   check('C11. Đổi lại bình nón Erlenmeyer thủy tinh → cảnh báo bình sai tắt, mở được', activeRedDanger(s) === null && naClReduce(s, { type: 'open-flask' }).ok);
 
@@ -339,7 +340,6 @@ function testDangers(): void {
   s = run(s, { type: 'open-sodium-cap' });
   s = run(s, { type: 'choose-mass', massG: 0.5 });
   s = run(s, { type: 'take-sodium', toolsReady: true });
-  s = run(s, { type: 'toggle-hood' });
   s = run(s, { type: 'open-flask' });
   const coldInsert = naClReduce(s, { type: 'insert-sodium' });
   check('C14. Đưa natri chưa đốt nóng vào bình → MỨC VÀNG na-not-heated, chặn', !coldInsert.ok && coldInsert.warning?.id === 'na-not-heated' && coldInsert.warning.level === 'amber');
@@ -371,13 +371,12 @@ function testDangers(): void {
   s = run(incompat.state, { type: 'acknowledge-fix' });
   check('C22. Dời hóa chất không tương thích đi → cảnh báo tắt', activeAmberWarning(s) === null);
 
-  // #12 (vàng) Hít khói trắng — phản ứng đang chạy mà tủ hút không bật.
+  // #12 (vàng) Hít khói trắng — phản ứng đang chạy (không còn điều kiện tủ hút).
   s = stateAtBurning();
-  check('C23. Phản ứng chạy, tủ hút đang bật → chưa có cảnh báo hít khói', activeAmberWarning(s) === null);
-  s = run(s, { type: 'toggle-hood' });
-  check('C24. Tắt tủ hút giữa lúc phản ứng đang chạy → MỨC VÀNG smoke-inhale', activeAmberWarning(s)?.id === 'smoke-inhale' && activeAmberWarning(s)?.level === 'amber');
-  s = run(s, { type: 'toggle-hood' });
-  check('C25. Bật lại tủ hút → cảnh báo hít khói tắt', activeAmberWarning(s) === null);
+  check('C23. Phản ứng đang chạy → MỨC VÀNG smoke-inhale (khói trắng + clo dư)', activeAmberWarning(s)?.id === 'smoke-inhale' && activeAmberWarning(s)?.level === 'amber');
+  s = run(s, { type: 'tick', dtSec: NA_CL_REACTION.durationSec });
+  check('C24. Phản ứng xong → cảnh báo hít khói tắt', activeAmberWarning(s) === null);
+  check('C25. smoke-inhale vẫn là mức vàng trong NA_CL_DANGERS (khói báo theo phản ứng, không theo tủ hút)', NA_CL_DANGERS['smoke-inhale'].level === 'amber' && NA_CL_DANGER_PRIORITY.includes('smoke-inhale'));
 
   // Ưu tiên: đỏ + vàng cùng lúc → đỏ hiện trước, vàng vẫn tính riêng.
   s = initialNaClState();
@@ -399,7 +398,6 @@ function testDangers(): void {
 const NA_CL_CATALOG: { assetId: string; archetype: string; rootName: string }[] = [
   { assetId: 'OL3D-EQP-CHM-NA', archetype: 'chemical-bottle-na-metal', rootName: 'chemical-bottle-na-metal' },
   { assetId: 'OL3D-EQP-CHM-CL2', archetype: 'chlorine-flask-erlenmeyer', rootName: 'chlorine-flask-erlenmeyer' },
-  { assetId: 'OL3D-EQP-FHD-0001', archetype: 'fume-hood', rootName: 'fume-hood' },
   { assetId: 'OL3D-EQP-TON-0001', archetype: 'metal-tongs', rootName: 'metal-tongs' },
   { assetId: 'OL3D-EQP-CSP-0001', archetype: 'combustion-spoon', rootName: 'combustion-spoon' },
   { assetId: 'OL3D-EQP-RSS-0001', archetype: 'rubber-stopper-spoon', rootName: 'rubber-stopper-spoon' },
@@ -411,9 +409,9 @@ function testIntegration(): void {
   console.log('D. Model 3D + catalog + animation Natri + Clo:');
 
   check(
-    'D1. Catalog có đúng 130 mục (117 thiết bị + 13 mẫu vật) sau khi thêm quả lắc + xi-lanh thu khí + 8 món mới + 3 món Na + H₂O + 4 món Al + O₂',
-    MOCK_EQUIPMENT_ASSETS.length === 130 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 117 &&
+    'D1. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật) sau khi thêm quả lắc + xi-lanh thu khí + 8 món mới + 3 món Na + H₂O + 4 món Al + O₂',
+    MOCK_EQUIPMENT_ASSETS.length === 128 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );
@@ -625,58 +623,33 @@ function testIntegration(): void {
   stepNaClFlaskAnimation(flask, crackedInst, 0.016, 1);
   check('D15. Mẩu natri ≥ 2 g: vết nứt trên bình hiện rõ', flask.getObjectByName('cl2_cracks')?.visible === true);
 
-  // Tủ hút: quạt + đèn + đèn báo.
-  const hood = buildFumeHoodModel();
+  // (Tủ hút đã XÓA khỏi app — thay bằng cảnh báo khí 3 giây khi mở bình
+  // khí. Kiểm chứng tích hợp: mở bình qua engine gọi showGasWarning, và
+  // catalog không còn món tủ hút.)
+  let gasState = initialNaClState();
+  gasState = run(gasState, { type: 'toggle-ppe' });
+  gasState = run(gasState, { type: 'open-sodium-cap' });
+  gasState = run(gasState, { type: 'choose-mass', massG: 0.5 });
+  gasState = run(gasState, { type: 'take-sodium', toolsReady: true });
+  gasState = run(gasState, { type: 'heat-sodium', lampLit: true });
+  const gasOpened = naClReduce(gasState, { type: 'open-flask' });
   check(
-    'D16. Tủ hút: root + quạt (hood_fan) + đèn trong tủ (hood_light) + nút bấm (isFumeHoodToggle) + đèn báo',
-    hood.group.getObjectByName('fume-hood') !== undefined &&
-      hood.group.getObjectByName('hood_fan') !== undefined &&
-      hood.group.getObjectByName('hood_light') !== undefined &&
-      hood.switchButton.userData.isFumeHoodToggle === true &&
-      hood.group.getObjectByName('hood_indicator') !== undefined,
+    'D16. Mở bình clo qua engine → cảnh báo khí hiện (thay tủ hút): nội dung nhắc khí clo độc',
+    gasOpened.ok &&
+      gasOpened.state.flaskOpen &&
+      (getGasWarningSnapshot().message ?? '').includes('Cl₂'),
+    getGasWarningSnapshot().message ?? '',
   );
-  const fan = hood.group.getObjectByName('hood_fan');
-  const hoodLight = hood.group.getObjectByName('hood_light') as THREE.PointLight | undefined;
-
-  // Tủ hút kiểu ESCO Frontier: 2 cánh tủ dưới có tay nắm, bảng núm vặn
-  // bên hông, cửa kính lớn 0,84 × 0,64.
-  const sashMesh = hood.group.getObjectByName('hood_sash') as THREE.Mesh | undefined;
-  const sashH = (sashMesh?.geometry as THREE.PlaneGeometry | undefined)?.parameters.height;
   check(
-    'D16b. Tủ hút mới: 2 cánh tủ dưới + tay nắm, bảng núm vặn 3 núm bên hông, cửa kính 0,64 m',
-    hood.group.getObjectByName('hood_base_door_left') !== undefined &&
-      hood.group.getObjectByName('hood_base_door_right') !== undefined &&
-      hood.group.getObjectByName('hood_door_handle_left') !== undefined &&
-      hood.group.getObjectByName('hood_door_handle_right') !== undefined &&
-      hood.group.getObjectByName('hood_side_panel') !== undefined &&
-      hood.group.getObjectByName('hood_knob_1') !== undefined &&
-      hood.group.getObjectByName('hood_knob_2') !== undefined &&
-      hood.group.getObjectByName('hood_knob_3') !== undefined &&
-      sashH === 0.64,
-    `sashH=${sashH}`,
+    'D17. Cảnh báo khí tự tắt sau 3 giây (GAS_WARNING_DURATION_MS = 3000)',
+    GAS_WARNING_DURATION_MS === 3000,
   );
-  const rotBefore = fan?.rotation.y ?? 0;
-  for (let i = 0; i < 120; i++) {
-    stepFumeHoodAnimation(hood.group, true, 0.016);
-  }
   check(
-    'D17. Bật tủ hút: quạt quay, đèn trong tủ sáng dần tới ~1,4, đèn báo xanh',
-    fan !== undefined &&
-      (fan.rotation.y - rotBefore) > 0.1 &&
-      hoodLight !== undefined &&
-      hoodLight.intensity > 1.2 &&
-      ((hood.group.getObjectByName('hood_indicator') as THREE.Mesh).material as THREE.MeshStandardMaterial).emissive.getHex() === 0x22c55e,
-    `fanRot=${((fan?.rotation.y ?? 0) - rotBefore).toFixed(2)} light=${hoodLight?.intensity.toFixed(2)}`,
-  );
-  for (let i = 0; i < 120; i++) {
-    stepFumeHoodAnimation(hood.group, false, 0.016);
-  }
-  check(
-    'D18. Tắt tủ hút: đèn trong tủ tối dần về 0, đèn báo đỏ',
-    hoodLight !== undefined &&
-      hoodLight.intensity < 0.05 &&
-      ((hood.group.getObjectByName('hood_indicator') as THREE.Mesh).material as THREE.MeshStandardMaterial).emissive.getHex() === 0xef4444,
-    `light=${hoodLight?.intensity.toFixed(3)}`,
+    'D18. Catalog không còn tủ hút (OL3D-EQP-FHD-0001 đã xóa)',
+    !MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-FHD-0001') &&
+      !MOCK_EQUIPMENT_ASSETS.some(
+        (a) => (a.geometry.proceduralArchetype as string) === 'fume-hood',
+      ),
   );
 
   // Kẹp gắp / muỗng đốt: đồng bộ trạng thái cầm natri.
@@ -719,27 +692,24 @@ function testMappingAndStore(): void {
       patch.naClPpeOn === true,
     `patch=${JSON.stringify(patch)}`,
   );
-  const back = naClStateFromInstance(patch, true, 0);
+  const back = naClStateFromInstance(patch, 0);
   check(
-    'E2. naClStateFromInstance(patch): khôi phục đúng trạng thái (bước 6, đã xong, đã nguội, tủ hút bật)',
-    back.stepIndex === 6 && back.reactionDone && back.cooled && back.hoodOn && back.sodiumMassG === 0.5,
+    'E2. naClStateFromInstance(patch, 0): khôi phục đúng trạng thái (bước 6, đã xong, đã nguội, mẩu 0,5 g)',
+    back.stepIndex === 6 && back.reactionDone && back.cooled && back.sodiumMassG === 0.5,
   );
-  const fresh = naClStateFromInstance({}, false, 0);
+  const fresh = naClStateFromInstance({}, 0);
   check('E3. naClStateFromInstance({}): trạng thái ban đầu khi chưa có field nào', fresh.stepIndex === 0 && !fresh.ppeOn && fresh.sodiumMassG === null);
 
   clearNaClAlerts();
-  setNaClHoodOn(false);
-  check('E4. Danger store ban đầu: không cảnh báo, tủ hút tắt', getNaClDangerSnapshot().danger === null && getNaClDangerSnapshot().warning === null && !isNaClHoodOn());
+  check('E4. Danger store ban đầu: không cảnh báo (snapshot không còn field hoodOn)', getNaClDangerSnapshot().danger === null && getNaClDangerSnapshot().warning === null && !('hoodOn' in getNaClDangerSnapshot()));
   const s = initialNaClState();
   const red = activeRedDanger(run(s, { type: 'grab-sodium-bare-cursor' }));
   const amber = activeAmberWarning(run(s, { type: 'wet-tool-in-flask' }));
   setNaClAlerts(red, amber);
   check('E5. setNaClAlerts: store giữ đúng cảnh báo đỏ + vàng', getNaClDangerSnapshot().danger?.id === 'na-grab-bare-cursor' && getNaClDangerSnapshot().warning?.id === 'wet-tool-cl2');
-  setNaClHoodOn(true);
-  check('E6. setNaClHoodOn(true): tủ hút mặc định trong phòng BẬT', isNaClHoodOn() && getNaClDangerSnapshot().hoodOn === true);
+  check('E6. Snapshot cảnh báo chỉ còn 2 field danger/warning (không còn hoodOn)', Object.keys(getNaClDangerSnapshot()).sort().join(',') === 'danger,warning');
   clearNaClAlerts();
-  setNaClHoodOn(false);
-  check('E7. clearNaClAlerts + tắt tủ hút: store sạch', getNaClDangerSnapshot().danger === null && getNaClDangerSnapshot().warning === null && !isNaClHoodOn());
+  check('E7. clearNaClAlerts: store sạch', getNaClDangerSnapshot().danger === null && getNaClDangerSnapshot().warning === null);
 }
 
 testHappyPath();

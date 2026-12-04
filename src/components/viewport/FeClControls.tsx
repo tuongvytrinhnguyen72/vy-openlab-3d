@@ -7,7 +7,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   TriangleAlert,
-  Wind,
 } from 'lucide-react';
 import type { SceneInstance } from '../../domain/types';
 import {
@@ -36,7 +35,7 @@ import {
  *
  * Bám mẫu NaClControls.tsx. Các dạng:
  *  - Bình khí clo (chlorine-flask): toàn bộ quy trình 9 bước, bật/tắt
- *    đồ bảo hộ + tủ hút, thử các tình huống sai, thẻ kết quả (kèm các
+ *    đồ bảo hộ, thử các tình huống sai, thẻ kết quả (kèm các
  *    bước tính định lượng).
  *  - Dây sắt cuộn lò xo (iron-wire-coil): chuẩn bị dây (gắn mẩu than,
  *    lớp cát, kẹp giữ) + đốt nóng đỏ trên đèn cồn.
@@ -44,7 +43,7 @@ import {
  *    đỏ nâu + thử quỳ tím.
  *  - Dụng cụ (tool): giải thích nguyên lý hoạt động thật + bước nào dùng.
  *
- * Bình khí clo, đèn cồn, kẹp gắp, tủ hút DÙNG CHUNG với thí nghiệm
+ * Bình khí clo, đèn cồn, kẹp gắp DÙNG CHUNG với thí nghiệm
  * Natri + Clo — panel này chỉ thêm quy trình sắt + clo, không làm lại
  * các panel đã có.
  */
@@ -67,8 +66,6 @@ export interface FeClControlsProps {
   wireInstance: SceneInstance | null;
   /** Bình tia trên bàn (null = chưa đặt). */
   washBottleInstance: SceneInstance | null;
-  /** Tủ hút (mặc định trong phòng hoặc thêm từ catalog) đang BẬT. */
-  hoodOn: boolean;
   /** Có đèn cồn nào trên bàn đang cháy không. */
   litLampOnBench: boolean;
   /** Có kẹp gắp kim loại dài trên bàn để giữ dây sắt không. */
@@ -77,7 +74,6 @@ export interface FeClControlsProps {
   washBottleReady: boolean;
   /** Chạy một hành động của máy trạng thái trên bình clo. */
   onAction: (action: FeClAction) => void;
-  onToggleHood: () => void;
   /** Đặt các dụng cụ còn thiếu (dây sắt + bình tia + kẹp gắp) cạnh bình clo. */
   onEnsureTools: () => void;
   /** Đặt thêm 1 dụng cụ từ catalog cạnh bình clo (VD: bình clo, bình tia). */
@@ -100,18 +96,16 @@ export const FeClControls: React.FC<FeClControlsProps> = ({
   flaskInstance,
   wireInstance,
   washBottleInstance,
-  hoodOn,
   litLampOnBench,
   toolsReady,
   washBottleReady,
   onAction,
-  onToggleHood,
   onEnsureTools,
   onSpawnEquipment,
   onReset,
 }) => {
   const expState: FeClState = flaskInstance
-    ? feClStateFromInstance(flaskInstance.instanceState, hoodOn)
+    ? feClStateFromInstance(flaskInstance.instanceState)
     : initialFeClState();
   const step = expState.stepIndex;
   const hasFlask = flaskInstance !== null;
@@ -308,46 +302,29 @@ export const FeClControls: React.FC<FeClControlsProps> = ({
                 toolsReady={toolsReady}
                 washBottleReady={washBottleReady}
                 onAction={stepAction}
-                onToggleHood={onToggleHood}
                 onEnsureTools={onEnsureTools}
               />
 
-              {/* Đồ bảo hộ + tủ hút */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  className={`rounded-lg border px-2 py-2 text-xs font-semibold ${
-                    expState.ppeOn
-                      ? 'border-emerald-400/60 bg-emerald-500/10 text-emerald-200'
-                      : 'border-slate-500/40 bg-slate-500/10 text-slate-100 hover:bg-slate-500/20'
-                  }`}
-                  onClick={() => stepAction({ type: 'toggle-ppe' })}
-                >
-                  {expState.ppeOn ? (
-                    <span className="inline-flex items-center gap-1">
-                      <ShieldCheck className="h-3.5 w-3.5" /> Kính + găng: BẬT
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1">
-                      <ShieldAlert className="h-3.5 w-3.5" /> Kính + găng: TẮT
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className={`rounded-lg border px-2 py-2 text-xs font-semibold ${
-                    hoodOn
-                      ? 'border-emerald-400/60 bg-emerald-500/10 text-emerald-200'
-                      : 'border-slate-500/40 bg-slate-500/10 text-slate-100 hover:bg-slate-500/20'
-                  }`}
-                  onClick={onToggleHood}
-                >
+              {/* Đồ bảo hộ */}
+              <button
+                type="button"
+                className={`w-full rounded-lg border px-2 py-2 text-xs font-semibold ${
+                  expState.ppeOn
+                    ? 'border-emerald-400/60 bg-emerald-500/10 text-emerald-200'
+                    : 'border-slate-500/40 bg-slate-500/10 text-slate-100 hover:bg-slate-500/20'
+                }`}
+                onClick={() => stepAction({ type: 'toggle-ppe' })}
+              >
+                {expState.ppeOn ? (
                   <span className="inline-flex items-center gap-1">
-                    <Wind className="h-3.5 w-3.5" />
-                    {hoodOn ? 'Tủ hút: BẬT' : 'Tủ hút: TẮT'}
+                    <ShieldCheck className="h-3.5 w-3.5" /> Kính + găng: BẬT
                   </span>
-                </button>
-              </div>
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <ShieldAlert className="h-3.5 w-3.5" /> Kính + găng: TẮT
+                  </span>
+                )}
+              </button>
 
               {/* Thẻ kết quả khi phản ứng xong */}
               {expState.reactionDone && (
@@ -501,7 +478,6 @@ function StepActionArea({
   toolsReady,
   washBottleReady,
   onAction,
-  onToggleHood,
   onEnsureTools,
 }: {
   state: FeClState;
@@ -509,7 +485,6 @@ function StepActionArea({
   toolsReady: boolean;
   washBottleReady: boolean;
   onAction: (a: FeClAction) => void;
-  onToggleHood: () => void;
   onEnsureTools: () => void;
 }) {
   const step = state.stepIndex;
@@ -583,24 +558,14 @@ function StepActionArea({
           <button
             type="button"
             className={BTN_PRIMARY}
-            onClick={onToggleHood}
-            disabled={state.hoodOn}
-          >
-            {state.hoodOn ? '✅ Tủ hút đã bật' : '🌬️ Bật tủ hút'}
-          </button>
-          <button
-            type="button"
-            className={BTN_PRIMARY}
             onClick={() => onAction({ type: 'open-flask' })}
-            disabled={!state.hoodOn}
           >
             🔓 Mở nút bình clo
           </button>
-          {!state.hoodOn && (
-            <p className="text-xs text-amber-300">
-              Phải bật tủ hút trước — mở bình clo khi tủ hút tắt sẽ rò khí độc (mức đỏ).
-            </p>
-          )}
+          <p className="text-xs text-amber-300">
+            Mở bình thì hiện cảnh báo khí 3 giây — khí clo độc, tránh hít
+            phải, mở cửa thông gió.
+          </p>
         </div>
       );
     case 4:

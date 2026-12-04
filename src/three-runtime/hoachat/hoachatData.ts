@@ -272,7 +272,7 @@ export const HOACHAT_CHEMICALS: HoachatChemicalSpec[] = [
     ],
     storageNotes: [
       'Phải đậy cực kín bằng nút thủy tinh mài, bảo quản nơi thoáng mát.',
-      'Thao tác trong tủ hút khí độc hoặc phòng thông thoáng.',
+      'Thao tác ở nơi thông thoáng, tránh hít phải hơi độc.',
     ],
     safetyWarning:
       'CẢNH BÁO ĐỘC: Hơi Br₂ rất độc, mùi xốc mạnh, gây bỏng da và tổn thương niêm mạc hô hấp.',

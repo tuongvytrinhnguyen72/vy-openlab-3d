@@ -39,8 +39,9 @@ export const SCOPE_POWER_PLUG_REST_OFFSET_M = { x: 0.16, z: 0.12 };
  * (đáy ở y cục bộ = 0) ngồi sát sàn, chỉ nhích 2 mm để tránh z-fighting
  * với mặt sàn. */
 export const SCOPE_POWER_PLUG_FLOOR_Y_M = 0.002;
-/** Vị trí ổ 3 chân tròn trong ổ âm sàn (hệ cục bộ của nhóm ổ, mét). */
-export const SCOPE_POWER_SOCKET_LOCAL = { x: 0.035, y: 0.006, z: -0.025 };
+/** Vị trí ổ 3 chấu phải (hàng trên) trên mô-đun ổ âm sàn đã bật lên
+ * (hệ cục bộ của nhóm ổ, mét) — mặt trên mô-đun y = 0.034. */
+export const SCOPE_POWER_SOCKET_LOCAL = { x: 0.02, y: 0.034, z: -0.022 };
 
 /** Màn hình CRT chỉ sáng khi phích đã ghim VÀ nguồn đã bật. */
 export function isScopeScreenLit(

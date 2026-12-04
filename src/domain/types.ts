@@ -114,7 +114,6 @@ export type ProceduralArchetype =
   | 'alcohol-burner'
   | 'hollow-cylinder'
   | 'laser-source'
-  | 'semicircular-slab'
   | 'optical-prism'
   | 'magnifying-glass'
   | 'galvanometer'
@@ -206,7 +205,6 @@ export type ProceduralArchetype =
   // Thí nghiệm Natri + Clo (2Na + Cl₂ → 2NaCl).
   | 'chemical-bottle-na-metal'
   | 'chlorine-flask-erlenmeyer'
-  | 'fume-hood'
   | 'metal-tongs'
   | 'combustion-spoon'
   | 'rubber-stopper-spoon'
@@ -691,8 +689,6 @@ export interface SceneInstance {
     naClSodiumTaken?: boolean;
     /** Mẩu natri đã đun nóng chảy/cháy trên đèn cồn. */
     naClSodiumHeated?: boolean;
-    /** Tủ hút (instance catalog) đang BẬT. */
-    fumeHoodOn?: boolean;
     /** Nút bình clo đang mở. */
     naClFlaskOpen?: boolean;
     /** Loại bình chứa khí clo đã chọn. */
@@ -727,8 +723,6 @@ export interface SceneInstance {
     naClIncompatibleNear?: boolean;
     /** Đã thử đặt natri cháy gần vật dễ cháy (mức đỏ). */
     naClFlammablesNear?: boolean;
-    /** Đã thử mở bình clo khi tủ hút chưa bật (mức đỏ, tắt khi bật tủ hút). */
-    naClCl2OpenAttemptedHoodOff?: boolean;
     /** Đã thử mở bình khi phản ứng đang chạy (mức đỏ, tắt khi phản ứng xong). */
     naClOpenAttemptedWhileBurning?: boolean;
     /** Đã thử đưa natri chưa đốt nóng vào bình (mức vàng, tắt khi đun nóng xong). */
@@ -778,8 +772,6 @@ export interface SceneInstance {
     feClCoolStartSec?: number;
     /** Đã thử cầm trực tiếp dây sắt nóng bằng con trỏ chuột (mức đỏ, tắt khi kẹp đúng). */
     feClGrabbedBare?: boolean;
-    /** Đã thử mở bình clo khi tủ hút chưa bật (mức đỏ, tắt khi bật tủ hút). */
-    feClCl2OpenAttemptedHoodOff?: boolean;
     /** Đã thử mở bình khi phản ứng đang chạy (mức đỏ, tắt khi phản ứng xong). */
     feClOpenAttemptedWhileBurning?: boolean;
     /** Đã thử để bình mở miệng trong lúc phản ứng (mức đỏ). */

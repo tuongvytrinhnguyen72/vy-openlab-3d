@@ -650,11 +650,10 @@ function drawEquipment2DSymbol(
       ctx.stroke();
       break;
     }
-    case 'semicircular-slab':
     case 'optical-prism':
     case 'optical-lens':
     case 'magnifying-glass': {
-      // Thấu kính / Bản bán trụ quang học
+      // Thấu kính / Lăng kính quang học
       ctx.beginPath();
       ctx.arc(cx, cy, size * 0.38, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(125, 211, 252, 0.28)';
@@ -1275,7 +1274,7 @@ async function renderSlide3CanvasBase64(
     const sampleRows = [
       ['#1', 'Cân điện tử 500 g', 'GHĐ 500 g · ĐCNN 0.1 g', 'm = 156.0 g (Đã trừ bì)'],
       ['#2', 'Ống đong chia độ 250 ml', 'Thủy tinh Borosilicate', 'V₁ = 120 ml · V₂ = 140 ml'],
-      ['#3', 'Nguồn phát Laser & Bản bán trụ', 'Bước sóng λ = 650 nm', 'n₁ = 1.50 · n₂ = 1.00'],
+      ['#3', 'Nguồn phát Laser & Lăng kính', 'Bước sóng λ = 650 nm', 'n₁ = 1.50 · n₂ = 1.00'],
       ['#4', 'Thấu kính hội tụ tiêu cự f', 'Thủy tinh quang học', 'f = 10 cm · G = 2.5×'],
     ];
     sampleRows.forEach((r, idx) => {

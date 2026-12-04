@@ -38,10 +38,12 @@ import {
 import {
   LIQUID_REACTIONS,
   SAMPLE_EXPERIMENTS,
+  placeSampleEquipmentOnBench,
   resolveLiquidReaction,
   resolveTubeReaction,
 } from '../../three-runtime/hoachat/reactionSimulator';
 import { pourEquivalents } from '../../three-runtime/phPaper/phPaperEngine';
+import { showGasWarning } from '../../three-runtime/gasWarning';
 import {
   DISSOLVED_PRODUCT_INFO,
   REUSE_CHAIN_HINTS,
@@ -231,66 +233,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   // Thêm menu này vào cả trạng thái chưa chọn gì (panel phải mặc định):
   // bấm mẫu sẽ chạy ngay trên bình chứa đầu tiên đang có trên bàn; nếu chưa
   // có bình nào thì hiện hướng dẫn đặt bình lên bàn.
-  const SAMPLE_TARGET_ARCHETYPES = [
-    'beaker-250',
-    'beaker-bomex-100',
-    'graduated-cylinder',
-    'erlenmeyer-flask',
-    'thermal-heating-vessel',
-    'porcelain-dish',
-    'evaporating-porcelain-dish',
-    'overflow-can',
-    'distillation-flask',
-    'watch-glass-dish',
-  ];
-  const sampleTargetVessel =
-    instances.find(
-      (inst) =>
-        inst.visible &&
-        SAMPLE_TARGET_ARCHETYPES.includes(
-          assetsMap.get(inst.assetId)?.geometry.proceduralArchetype ?? '',
-        ),
-    ) ?? null;
+  // Bấm bài mẫu: CHỈ đặt đủ bộ dụng cụ của bài lên bàn (còn trống, dùng
+  // được thật) — KHÔNG đặt sẵn hóa chất, KHÔNG chạy sẵn phản ứng (quyết
+  // của Tran 13:00 +07 ngày 2026-12-04). Học sinh tự làm bài từ đầu.
   const runSampleOnBench = (sample: (typeof SAMPLE_EXPERIMENTS)[number]) => {
-    if (!sampleTargetVessel) return;
-    const rx = resolveTubeReaction(
-      sample.solid,
-      sample.secondSolid,
-      sample.liquid === 'none' ? 'water' : sample.liquid,
-      sample.liquidMl,
-      sample.heated,
-    ).reaction;
-    // Số mol đương lượng của mẫu (để đo pH): từ dung dịch + NaOH rắn
-    // (25 mmol OH⁻ / g) nếu mẫu có viên NaOH.
-    const sampleEq = pourEquivalents(
-      sample.liquid === 'none' ? 'water' : sample.liquid,
-      sample.liquidMl,
-    );
-    onUpdateInstanceState(sampleTargetVessel.instanceId, {
-      vesselSolidType: sample.solid,
-      vesselSolidMassG: sample.solidMassG,
-      vesselSecondSolidType: sample.secondSolid,
-      vesselSecondSolidMassG:
-        sample.secondSolid === 'none' ? 0 : sample.solidMassG,
-      liquidLevelMl: sample.liquidMl,
-      baseLiquidLevelMl: sample.liquidMl,
-      liquidSubstance: sample.liquid === 'none' ? 'water' : sample.liquid,
-      vesselGasReaction: sample.heated ? 'none' : rx,
-      reactionProgress: 0,
-      vesselPrecipitate: 'none',
-      liquidReaction: 'none',
-      vesselHeating: sample.heated,
-      phAcidMmol: Number(sampleEq.acid.toFixed(3)),
-      phBaseMmol: Number(
-        (
-          sampleEq.base + (sample.solid === 'naoh' ? 25 * sample.solidMassG : 0)
-        ).toFixed(3),
-      ),
-      phCuMmol: Number(sampleEq.cu.toFixed(3)),
-      phBr2Mmol: Number(sampleEq.br2.toFixed(3)),
-      // Không mẫu nào dùng AgNO₃ — reset về 0 để không dính số mol cũ.
-      phAgMmol: 0,
-    });
+    placeSampleEquipmentOnBench(sample, (assetId) => onAddAssetToScene(assetId));
   };
 
   if (!selectedAsset) {
@@ -306,36 +253,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           <div className="font-semibold text-slate-200">
             ⚡ Chạy nhanh thí nghiệm mẫu (9 phản ứng)
           </div>
-          {sampleTargetVessel ? (
-            <>
-              <div className="text-[10px] text-slate-400">
-                Sẽ chạy trên bình đang có trên bàn:{' '}
-                {sampleTargetVessel.customLabel ||
-                  assetsMap.get(sampleTargetVessel.assetId)?.name.vi ||
-                  'Bình chứa'}
-                . Băng-rôn “Đang có phản ứng hóa học!” sẽ hiện ngay trên khung 3D.
-              </div>
-              <div className="grid grid-cols-1 gap-1">
-                {SAMPLE_EXPERIMENTS.map((sample) => (
-                  <button
-                    key={sample.index}
-                    type="button"
-                    onClick={() => runSampleOnBench(sample)}
-                    className="w-full text-left px-2 py-1.5 rounded bg-emerald-900/50 hover:bg-emerald-800/60 border border-emerald-500/30 text-emerald-100 font-mono cursor-pointer"
-                  >
-                    {sample.index}. {sample.title}
-                    {sample.heated ? ' (cần đèn cồn đang cháy)' : ''}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="text-[10px] text-slate-400">
-              Chưa có bình chứa nào trên bàn. Hãy thêm một cốc thủy tinh hoặc
-              bình tam giác từ thư viện “Dụng cụ thí nghiệm” rồi bấm mẫu ở đây
-              (hoặc nhấp chọn bình rồi tìm mục này trong panel của bình).
-            </div>
-          )}
+          <div className="text-[10px] text-slate-400">
+            Bấm một bài để đặt đủ dụng cụ của bài đó lên bàn (cốc, lọ hóa
+            chất, muỗng, đèn cồn nếu cần đun) — dụng cụ còn trống, dùng được
+            thật. Tự làm bài từ đầu nhé.
+          </div>
+          <div className="grid grid-cols-1 gap-1">
+            {SAMPLE_EXPERIMENTS.map((sample) => (
+              <button
+                key={sample.index}
+                type="button"
+                onClick={() => runSampleOnBench(sample)}
+                className="w-full text-left px-2 py-1.5 rounded bg-emerald-900/50 hover:bg-emerald-800/60 border border-emerald-500/30 text-emerald-100 font-mono cursor-pointer"
+              >
+                {sample.index}. {sample.title}
+                {sample.heated ? ' (cần đun bằng đèn cồn)' : ''}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -1282,6 +1217,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       const fillFromBottle = (
                         key: 'hcl' | 'h2so4' | 'cuso4' | 'br2' | 'naoh' | 'agno3',
                       ) => {
+                        // Hút Br₂: hơi brom rất độc — cảnh báo khí 3 giây
+                        // (thay chặn đỏ "phải bật tủ hút" đã xóa theo quyết
+                        // của Tran 13:00 +07 ngày 2026-12-04).
+                        if (key === 'br2') {
+                          showGasWarning('Hơi Br₂ rất độc — tránh hít phải, mở cửa thông gió.');
+                        }
                         const eq = pourEquivalents(key, PIPETTE_MAX_ML);
                         onUpdateInstanceState(selectedInstance.instanceId, {
                           liquidSubstance: key,
@@ -1580,55 +1521,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         vesselLastReactionId: undefined,
                         vesselLastReactionInputs: undefined,
                       });
+                    // Bấm bài mẫu: CHỈ đặt đủ bộ dụng cụ của bài lên bàn
+                    // (còn trống, dùng được thật) — KHÔNG đặt sẵn hóa chất,
+                    // KHÔNG chạy sẵn phản ứng (quyết của Tran 13:00 +07
+                    // ngày 2026-12-04). Học sinh tự làm bài từ đầu.
                     const runSample = (sample: (typeof SAMPLE_EXPERIMENTS)[number]) => {
-                      const rx = resolveTubeReaction(
-                        sample.solid,
-                        sample.secondSolid,
-                        sample.liquid === 'none' ? 'water' : sample.liquid,
-                        sample.liquidMl,
-                        sample.heated,
-                      ).reaction;
-                      // Số mol đương lượng của mẫu (để đo pH): từ dung dịch
-                      // + NaOH rắn (25 mmol OH⁻ / g) nếu mẫu có viên NaOH.
-                      const sampleEq = pourEquivalents(
-                        sample.liquid === 'none' ? 'water' : sample.liquid,
-                        sample.liquidMl,
-                      );
-                      onUpdateInstanceState(selectedInstance.instanceId, {
-                        vesselSolidType: sample.solid,
-                        vesselSolidMassG: sample.solidMassG,
-                        vesselSecondSolidType: sample.secondSolid,
-                        vesselSecondSolidMassG:
-                          sample.secondSolid === 'none' ? 0 : sample.solidMassG,
-                        liquidLevelMl: sample.liquidMl,
-                        baseLiquidLevelMl: sample.liquidMl,
-                        liquidSubstance:
-                          sample.liquid === 'none' ? 'water' : sample.liquid,
-                        vesselGasReaction: sample.heated ? 'none' : rx,
-                        reactionProgress: 0,
-                        vesselPrecipitate: 'none',
-                        liquidReaction: 'none',
-                        vesselHeating: sample.heated,
-                        phAcidMmol: Number(sampleEq.acid.toFixed(3)),
-                        phBaseMmol: Number(
-                          (
-                            sampleEq.base +
-                            (sample.solid === 'naoh' ? 25 * sample.solidMassG : 0)
-                          ).toFixed(3),
-                        ),
-                        phCuMmol: Number(sampleEq.cu.toFixed(3)),
-                        phBr2Mmol: Number(sampleEq.br2.toFixed(3)),
-                        // Không mẫu nào dùng AgNO₃ — reset về 0 để không dính số mol cũ.
-                        phAgMmol: 0,
-                        // TÁI SỬ DỤNG: mẫu mới thì xóa sổ chất tan, kết
-                        // tủa, nhãn nguồn, cờ/lượng gốc đã công bố.
-                        vesselDissolvedMmol: {},
-                        vesselPrecipitateMassG: 0,
-                        naohSourceLabelVi: undefined,
-                        reactionProductsPublished: false,
-                        vesselLastReactionId: undefined,
-                        vesselLastReactionInputs: undefined,
-                      });
+                      placeSampleEquipmentOnBench(sample, (assetId) => onAddAssetToScene(assetId));
                     };
                     const dropFromPipette = () => {
                       if (!filledPipette || !pipetteSub) return;
@@ -1847,8 +1745,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             ))}
                           </div>
                           <div className="text-[10px] text-slate-400">
-                            Chạy mẫu sẽ đặt sẵn chất rắn + dung dịch vào bình đang chọn.
-                            Mẫu Zn + S cần đèn cồn đang cháy mới phản ứng.
+                            Chỉ đặt dụng cụ — không đặt sẵn hóa chất, không chạy sẵn
+                            phản ứng. Mẫu Zn + S cần đun bằng đèn cồn.
                           </div>
                         </div>
                       </div>

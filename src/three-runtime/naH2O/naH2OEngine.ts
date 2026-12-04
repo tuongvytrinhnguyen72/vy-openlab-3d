@@ -252,7 +252,7 @@ export const NA_H2O_DANGERS: Record<NaH2ODangerId, NaH2ODangerSpec> = {
     title: '⚠️ Cảnh báo: Khói trắng chứa sol khí NaOH',
     message:
       'Khói trắng (hơi nước + sol khí NaOH) kích ứng đường hô hấp.',
-    fix: 'Đứng lùi ra / bật tủ hút khi chạy mẩu to.',
+    fix: 'Đứng lùi ra xa khi chạy mẩu to, mở cửa thông gió.',
   },
 };
 
@@ -413,8 +413,6 @@ export interface NaH2OState {
   solutionDisposed: boolean;
   /** Đã dọn dẹp xong — thí nghiệm hoàn thành. */
   cleanedUp: boolean;
-  /** Tủ hút đang BẬT (dùng chung với thí nghiệm Natri + Clo). */
-  hoodOn: boolean;
   /** Mô phỏng đang TẠM DỪNG vì tắt đồ bảo hộ giữa chừng. */
   paused: boolean;
   /* --- Cờ các trường hợp sai / nguy hiểm (mục 3) --- */
@@ -504,7 +502,6 @@ export function initialNaH2OState(): NaH2OState {
     phTested: false,
     solutionDisposed: false,
     cleanedUp: false,
-    hoodOn: false,
     paused: false,
     grabbedBare: false,
     sodiumFellOut: false,
@@ -566,8 +563,8 @@ export function resolveNaH2ODangers(s: NaH2OState): NaH2ODangerSpec[] {
   if (wm !== null && massDangerLevel(wm) === 'amber' && !s.reactionDone) {
     active.add('na-too-much-amber');
   }
-  // Hít khói trắng: mẩu to đang phản ứng mà tủ hút tắt.
-  if (s.reactionRunning && wm !== null && wm >= 1 && !s.hoodOn) {
+  // Hít khói trắng: mẩu to đang phản ứng (không còn tủ hút — khói thoát ra phòng).
+  if (s.reactionRunning && wm !== null && wm >= 1) {
     active.add('smoke-inhale');
   }
   return NA_H2O_DANGER_PRIORITY.filter((id) => active.has(id)).map(
@@ -639,16 +636,15 @@ export interface NaH2OInstanceFields {
 }
 
 /**
- * Dựng NaH2OState từ instanceState của đĩa Petri (+ trạng thái tủ hút hiệu
- * dụng + số giây nắp lọ natri đã mở, do viewport tính từ mốc giờ).
+ * Dựng NaH2OState từ instanceState của đĩa Petri (+ số giây nắp lọ natri
+ * đã mở, do viewport tính từ mốc giờ).
  */
 export function naH2OStateFromInstance(
   st: NaH2OInstanceFields,
-  hoodOn: boolean,
   sodiumCapOpenSec: number,
 ): NaH2OState {
   return {
-    stepIndex: st.naH2OStepIndex ?? computeNaH2OStepIndexFromFlags(st, hoodOn),
+    stepIndex: st.naH2OStepIndex ?? computeNaH2OStepIndexFromFlags(st),
     gogglesOn: Boolean(st.naH2OGogglesOn),
     glovesOn: Boolean(st.naH2OGlovesOn),
     mode: st.naH2OMode ?? 'basin',
@@ -682,7 +678,6 @@ export function naH2OStateFromInstance(
     phTested: Boolean(st.naH2OPhTested),
     solutionDisposed: Boolean(st.naH2OSolutionDisposed),
     cleanedUp: Boolean(st.naH2OCleanedUp),
-    hoodOn,
     paused: Boolean(st.naH2OPaused),
     grabbedBare: Boolean(st.naH2OGrabbedBare),
     sodiumFellOut: Boolean(st.naH2OSodiumFellOut),
@@ -696,10 +691,7 @@ export function naH2OStateFromInstance(
   };
 }
 
-function computeNaH2OStepIndexFromFlags(
-  st: NaH2OInstanceFields,
-  hoodOn: boolean,
-): number {
+function computeNaH2OStepIndexFromFlags(st: NaH2OInstanceFields): number {
   const probe: NaH2OState = {
     ...initialNaH2OState(),
     gogglesOn: Boolean(st.naH2OGogglesOn),
@@ -708,7 +700,6 @@ function computeNaH2OStepIndexFromFlags(
     basinWaterMl: st.naH2OBasinWaterMl ?? 0,
     dishWaterMl: st.naH2ODishWaterMl ?? 0,
     ppDrops: st.naH2OPpDrops ?? 0,
-    hoodOn,
     sodiumWeighed: Boolean(st.naH2OSodiumWeighed),
     sodiumDropped: Boolean(st.naH2OSodiumDropped),
     reactionDone: Boolean(st.naH2OReactionDone),
@@ -1515,7 +1506,6 @@ export function naH2OReduce(
       fresh.oxideRemoved = s.oxideRemoved;
       fresh.sodiumCapOpen = s.sodiumCapOpen;
       fresh.sodiumCapOpenSec = s.sodiumCapOpenSec;
-      fresh.hoodOn = s.hoodOn;
       fresh.eventLog = [...s.eventLog, '— Thay nước mới, làm mẩu tiếp theo (so sánh cỡ mẩu) —'];
       if (keepMode === 'basin') fresh.basinWaterMl = NA_H2O_BASIN_WATER_ML;
       else {

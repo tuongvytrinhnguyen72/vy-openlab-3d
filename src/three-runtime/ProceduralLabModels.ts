@@ -82,7 +82,6 @@ import {
   buildChlorineFlaskModel,
   buildCombustionSpoonModel,
   buildCorkStopperModel,
-  buildFumeHoodModel,
   buildMetalTongsModel,
   buildRubberStopperSpoonModel,
   buildSodiumBottleModel,
@@ -602,33 +601,40 @@ function createGlassMaterial(_isSoftwareGl: boolean): THREE.MeshPhysicalMaterial
     reflectivity: 0.92,
     clearcoat: 1.0,
     clearcoatRoughness: 0.04,
+    // Thủy tinh phản chiếu môi trường rõ hơn (sáng, trong, có chiều sâu);
+    // giữ transmission = 0 để không tốn thêm một lượt render (giữ 60 FPS).
+    envMapIntensity: 1.4,
+    specularIntensity: 1.0,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
 }
 
-function createWaterMaterial(colorHex = 0x0ea5e9, opacity = 0.78): THREE.MeshPhysicalMaterial {
+// Nước trong, xanh nhạt, nhìn rõ là nước (quyết của Tran 13:00 +07 ngày
+// 2026-12-04): màu xanh nhạt 0x7dd3fc, trong suốt hơn (opacity 0.6),
+// phát sáng nhẹ thôi (0.08) để không đục/mờ như trước.
+function createWaterMaterial(colorHex = 0x7dd3fc, opacity = 0.6): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
     color: colorHex,
-    emissive: 0x0284c7,
-    emissiveIntensity: 0.22,
-    roughness: 0.04,
-    metalness: 0.04,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.08,
+    roughness: 0.02,
+    metalness: 0.0,
     ior: 1.333,
     reflectivity: 0.96,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
+    clearcoatRoughness: 0.02,
     transparent: true,
     opacity,
     depthWrite: false,
   });
 }
 
-function createStreamMaterial(colorHex = 0x38bdf8, opacity = 0.90): THREE.MeshPhysicalMaterial {
+function createStreamMaterial(colorHex = 0x7dd3fc, opacity = 0.95): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
     color: colorHex,
-    emissive: 0x0284c7,
-    emissiveIntensity: 0.28,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.15,
     roughness: 0.03,
     metalness: 0.05,
     ior: 1.333,
@@ -1133,7 +1139,7 @@ export function buildProceduralEquipmentGroup(
       // 5. Internal water column & 3D concave capillary meniscus (`liquid_surface`)
       const liquidGroup = new THREE.Group();
       liquidGroup.name = 'liquid_surface';
-      const waterMat = createWaterMaterial(0x0ea5e9, 0.78);
+      const waterMat = createWaterMaterial(0x7dd3fc, 0.6);
       const waterHeight = 0.105; // ~50 ml default
       const waterGeo = new THREE.CylinderGeometry(0.0156, 0.0156, waterHeight, 32);
       waterGeo.translate(0, waterHeight / 2, 0);
@@ -1206,7 +1212,7 @@ export function buildProceduralEquipmentGroup(
       liquidGroup.name = 'liquid_surface';
       const liquidGeo = new THREE.CylinderGeometry(0.0338, 0.0335, 0.038, 32);
       liquidGeo.translate(0, 0.019, 0);
-      const liquidMat = createWaterMaterial(0x0ea5e9, 0.78);
+      const liquidMat = createWaterMaterial(0x7dd3fc, 0.6);
       const liquidMesh = new THREE.Mesh(liquidGeo, liquidMat);
       liquidMesh.renderOrder = 2;
       liquidGroup.add(liquidMesh);
@@ -1359,7 +1365,7 @@ export function buildProceduralEquipmentGroup(
       const waterHeight = 0.045;
       const waterGeo = new THREE.CylinderGeometry(0.0384, 0.0384, waterHeight, 36);
       waterGeo.translate(0, waterHeight / 2, 0);
-      const waterMat = createWaterMaterial(0x0ea5e9, 0.78);
+      const waterMat = createWaterMaterial(0x7dd3fc, 0.6);
       const waterMesh = new THREE.Mesh(waterGeo, waterMat);
       waterMesh.renderOrder = 2;
       liquidGroup.add(waterMesh);
@@ -1894,7 +1900,7 @@ export function buildProceduralEquipmentGroup(
       liquidGroup.name = 'liquid_surface';
       const solGeo = new THREE.CylinderGeometry(0.031, 0.040, 0.036, 28);
       solGeo.translate(0, 0.018, 0);
-      const solMat = createWaterMaterial(0x0ea5e9, 0.76);
+      const solMat = createWaterMaterial(0x7dd3fc, 0.6);
       const solMesh = new THREE.Mesh(solGeo, solMat);
       solMesh.renderOrder = 2;
       liquidGroup.add(solMesh);
@@ -2063,122 +2069,6 @@ export function buildProceduralEquipmentGroup(
       break;
     }
 
-    case 'semicircular-slab': {
-      addContactShadow(root, 0.105, 0.105);
-      const bodyGroup = new THREE.Group();
-      bodyGroup.name = 'body';
-
-      // 1. Circular 360-degree Protractor Base (Hình 1.2 & Hình 5.1, 6.1 SGK KHTN 9)
-      const pCanvas = document.createElement('canvas');
-      pCanvas.width = 512;
-      pCanvas.height = 512;
-      const pCtx = pCanvas.getContext('2d')!;
-      pCtx.fillStyle = '#F8FAFC';
-      pCtx.fillRect(0, 0, 512, 512);
-      pCtx.strokeStyle = '#0B3A7D';
-      pCtx.lineWidth = 4;
-      pCtx.beginPath();
-      pCtx.arc(256, 256, 240, 0, Math.PI * 2);
-      pCtx.stroke();
-
-      // Normal N-N' and interface line
-      pCtx.strokeStyle = '#64748B';
-      pCtx.lineWidth = 2;
-      pCtx.beginPath();
-      pCtx.moveTo(256, 16);
-      pCtx.lineTo(256, 496);
-      pCtx.moveTo(16, 256);
-      pCtx.lineTo(496, 256);
-      pCtx.stroke();
-
-      // Degree ticks every 10 deg
-      pCtx.fillStyle = '#0F172A';
-      pCtx.font = 'bold 16px "JetBrains Mono", monospace';
-      pCtx.textAlign = 'center';
-      pCtx.textBaseline = 'middle';
-      for (let deg = 0; deg < 360; deg += 10) {
-        const rad = THREE.MathUtils.degToRad(deg);
-        const x1 = 256 + Math.cos(rad) * 218;
-        const y1 = 256 + Math.sin(rad) * 218;
-        const x2 = 256 + Math.cos(rad) * 238;
-        const y2 = 256 + Math.sin(rad) * 238;
-        pCtx.beginPath();
-        pCtx.moveTo(x1, y1);
-        pCtx.lineTo(x2, y2);
-        pCtx.stroke();
-      }
-      const pTex = new THREE.CanvasTexture(pCanvas);
-      pTex.colorSpace = THREE.SRGBColorSpace;
-
-      const discGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.006, 48);
-      const discMat = new THREE.MeshStandardMaterial({
-        map: pTex,
-        roughness: 0.35,
-        metalness: 0.05,
-      });
-      const discMesh = new THREE.Mesh(discGeo, discMat);
-      discMesh.position.y = 0.003;
-      discMesh.receiveShadow = true;
-      bodyGroup.add(discMesh);
-
-      // 2. Semicircular Optical Glass Block (Bản bán trụ thuỷ tinh n = 1.50)
-      const slabGeo = new THREE.CylinderGeometry(
-        0.056,
-        0.056,
-        0.022,
-        36,
-        1,
-        false,
-        0,
-        Math.PI,
-      );
-      const glassMat = createGlassMaterial(isSoftwareGl);
-      const slabMesh = new THREE.Mesh(slabGeo, glassMat);
-      slabMesh.position.y = 0.017;
-      slabMesh.renderOrder = 4;
-      bodyGroup.add(slabMesh);
-
-      // 3. Interactive Refracted & Reflected Laser Rays (`ray_paths`)
-      const rayGroup = new THREE.Group();
-      rayGroup.name = 'ray_paths';
-      rayGroup.position.y = 0.012;
-
-      const rayGeo = new THREE.CylinderGeometry(0.0018, 0.0018, 0.09, 10);
-      rayGeo.rotateX(Math.PI / 2);
-      rayGeo.translate(0, 0, 0.045);
-
-      const incRay = new THREE.Mesh(
-        rayGeo,
-        new THREE.MeshBasicMaterial({ color: 0xff1e42 }),
-      );
-      incRay.name = 'incident_ray';
-      incRay.rotation.y = THREE.MathUtils.degToRad(-140);
-      rayGroup.add(incRay);
-
-      const refRay = new THREE.Mesh(
-        rayGeo,
-        new THREE.MeshBasicMaterial({ color: 0x22c55e }),
-      );
-      refRay.name = 'refracted_ray';
-      refRay.rotation.y = THREE.MathUtils.degToRad(25);
-      rayGroup.add(refRay);
-
-      const rflRay = new THREE.Mesh(
-        rayGeo,
-        new THREE.MeshBasicMaterial({
-          color: 0xf59e0b,
-          transparent: true,
-          opacity: 0.75,
-        }),
-      );
-      rflRay.name = 'reflected_ray';
-      rflRay.rotation.y = THREE.MathUtils.degToRad(140);
-      rayGroup.add(rflRay);
-
-      root.add(rayGroup);
-      root.add(bodyGroup);
-      break;
-    }
 
     case 'optical-prism': {
       addContactShadow(root, 0.06, 0.06);
@@ -2650,6 +2540,8 @@ export function buildProceduralEquipmentGroup(
           color: 0x38bdf8,
           transparent: true,
           opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
         }),
       );
       outerFlame.position.y = 0.052;
@@ -2661,6 +2553,8 @@ export function buildProceduralEquipmentGroup(
           color: 0xfbbf24,
           transparent: true,
           opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
         }),
       );
       innerFlame.position.y = 0.045;
@@ -2876,7 +2770,7 @@ export function buildProceduralEquipmentGroup(
           Math.PI * 0.45,
           Math.PI * 0.55,
         ),
-        createWaterMaterial(0x0ea5e9, 0.76),
+        createWaterMaterial(0x7dd3fc, 0.6),
       );
       liqSphere.position.y = 0.042;
       liqGroup.add(liqSphere);
@@ -3297,7 +3191,7 @@ export function buildProceduralEquipmentGroup(
       liquidGroup.name = 'liquid_surface';
       const liquidGeo = new THREE.CylinderGeometry(0.0368, 0.0365, 0.042, 32);
       liquidGeo.translate(0, 0.021, 0);
-      const liquidMesh = new THREE.Mesh(liquidGeo, createWaterMaterial(0x0ea5e9, 0.78));
+      const liquidMesh = new THREE.Mesh(liquidGeo, createWaterMaterial(0x7dd3fc, 0.6));
       liquidMesh.renderOrder = 2;
       liquidGroup.add(liquidMesh);
       addConcaveMeniscusAndRipples(liquidGroup, 0.0368, 0.042);
@@ -3818,7 +3712,7 @@ export function buildProceduralEquipmentGroup(
       const waterHeight = 0.062;
       const waterGeo = new THREE.CylinderGeometry(0.050, 0.050, waterHeight, 36);
       waterGeo.translate(0, waterHeight / 2, 0);
-      const waterMat = createWaterMaterial(0x0ea5e9, 0.78);
+      const waterMat = createWaterMaterial(0x7dd3fc, 0.6);
       const waterMesh = new THREE.Mesh(waterGeo, waterMat);
       waterMesh.renderOrder = 2;
       liquidGroup.add(waterMesh);
@@ -4198,11 +4092,6 @@ export function buildProceduralEquipmentGroup(
     case 'chlorine-flask-erlenmeyer': {
       addContactShadow(root, 0.05, 0.05);
       root.add(buildChlorineFlaskModel());
-      break;
-    }
-
-    case 'fume-hood': {
-      root.add(buildFumeHoodModel().group);
       break;
     }
 
@@ -4965,29 +4854,6 @@ export function applyInstanceStateToObject3D(
   }
 
   // 6. Semicircular glass slab Snell's Law refraction & Total Internal Reflection (Bài 5 & Bài 6)
-  if (arch === 'semicircular-slab') {
-    const incDeg = instance.instanceState.incidentAngleDeg ?? 40;
-    const incRay = instanceRoot.getObjectByName('incident_ray');
-    const refRay = instanceRoot.getObjectByName('refracted_ray');
-    const rflRay = instanceRoot.getObjectByName('reflected_ray');
-    const sinR = Math.sin(THREE.MathUtils.degToRad(incDeg)) * 1.5; // Glass n=1.5 -> Air n=1.0
-    if (incRay) {
-      incRay.rotation.y = THREE.MathUtils.degToRad(-180 + incDeg);
-    }
-    if (refRay) {
-      if (sinR >= 1.0) {
-        // Phản xạ toàn phần khi i >= 41.8°
-        refRay.visible = false;
-      } else {
-        refRay.visible = true;
-        const rDeg = THREE.MathUtils.radToDeg(Math.asin(sinR));
-        refRay.rotation.y = THREE.MathUtils.degToRad(rDeg);
-      }
-    }
-    if (rflRay) {
-      rflRay.rotation.y = THREE.MathUtils.degToRad(180 - incDeg);
-    }
-  }
 
   // 7. Galvanometer center-zero needle deflection (both front & rear needles) & Electromagnetic induction coil
   if (arch === 'galvanometer') {

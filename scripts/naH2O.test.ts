@@ -772,20 +772,21 @@ function testDangers(): void {
     !resolveNaH2ODangers(cutFixed).some((d) => d.id === 'oxide-not-removed'),
   );
 
-  // #12 — hít khói trắng, tủ hút tắt (vàng).
+  // #12 — hít khói trắng khi mẩu to đang phản ứng (vàng, không còn tủ hút).
   const smoky = stateReacting(16);
   check(
-    'D12. #12 mẩu to đang phản ứng, tủ hút tắt → nhắc "Đứng lùi ra / bật tủ hút" (vàng)',
-    activeAmberWarning({ ...smoky, hoodOn: false })?.id === 'smoke-inhale',
+    'D12. #12 mẩu to (≥ 1 g) đang phản ứng → nhắc "Đứng lùi ra" (vàng, khói thoát ra phòng)',
+    activeAmberWarning(smoky)?.id === 'smoke-inhale',
   );
+  const smokyDone = tickToDone(smoky);
   check(
-    'D12a. #12 bật tủ hút → cảnh báo khói tắt',
-    activeAmberWarning({ ...smoky, hoodOn: true })?.id !== 'smoke-inhale',
+    'D12a. #12 phản ứng xong → cảnh báo khói tắt',
+    activeAmberWarning(smokyDone)?.id !== 'smoke-inhale',
   );
   const smallSmoke = stateReacting(8);
   check(
     'D12b. #12 mẩu vừa 0,5 g → không có cảnh báo khói (chỉ nhắc khi chạy mẩu to)',
-    activeAmberWarning({ ...smallSmoke, hoodOn: false })?.id !== 'smoke-inhale',
+    activeAmberWarning(smallSmoke)?.id !== 'smoke-inhale',
   );
 
   // Đỏ ưu tiên hơn vàng khi cả hai cùng kích hoạt.
@@ -1019,7 +1020,7 @@ function testModesAndReset(): void {
   // Mapping instanceState đi-về (đĩa Petri lưu/tải dự án).
   const st = stateWeighed(8);
   const patch = naH2OInstancePatchFromState(st);
-  const back = naH2OStateFromInstance(patch, false, 0);
+  const back = naH2OStateFromInstance(patch, 0);
   check(
     'F7. instanceState đi-về: bước, chế độ, mẩu đã cân, thỏi còn lại đều khớp',
     back.stepIndex === st.stepIndex &&
@@ -1038,9 +1039,9 @@ function testIntegration(): void {
   console.log('G. Model 3D + catalog + animation + danger store:');
 
   check(
-    'G1. Catalog có đúng 130 mục (117 thiết bị + 13 mẫu vật) sau khi thêm quả lắc + xi-lanh thu khí + 3 món mới + 4 món Al + O₂',
-    MOCK_EQUIPMENT_ASSETS.length === 130 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 117 &&
+    'G1. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật) sau khi xóa tủ hút',
+    MOCK_EQUIPMENT_ASSETS.length === 128 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );
@@ -1209,7 +1210,7 @@ function testIntegration(): void {
     naH2ODroppedMassG: 1.0,
     naH2OSodiumInVessel: 'basin',
   });
-  const fromInst = naH2OStateFromInstance(inst.instanceState, false, 0);
+  const fromInst = naH2OStateFromInstance(inst.instanceState, 0);
   check(
     'G19. naH2OStateFromInstance đọc đúng trạng thái từ instanceState của đĩa Petri',
     fromInst.basinWaterMl === 500 &&
