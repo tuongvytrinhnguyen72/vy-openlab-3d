@@ -55,6 +55,11 @@ import {
   resolveSpawnPosition,
 } from './three-runtime/benchDropUtils';
 import { computeCopperReactionInfo } from './three-runtime/ChemicalLabModels3D';
+import {
+  SKELETON_POSITION_Y_M,
+  clampSkeletonFloorPosition,
+  computeSkeletonDefaultPosition,
+} from './three-runtime/skeleton/skeletonData';
 import { resolveCompletedReactionVessel } from './three-runtime/completedReactionVessel';
 import { MIC_YOKE_LOCAL_Y_M } from './three-runtime/AcousticLab3D';
 import {
@@ -1454,9 +1459,21 @@ export default function App() {
             rawPosX = Number((0.02 + existingOpticsCount * 0.16).toFixed(3));
             rawPosZ = 0;
           }
+        } else if (!customPosM && archSpawn === 'skeleton') {
+          // Bộ xương người: mặc định bên phải phòng, sát góc tường
+          // sau-phải, cách vách phải ~35 cm, mặt hướng về phía trước.
+          const def = computeSkeletonDefaultPosition();
+          rawPosX = def.x;
+          rawPosZ = def.z;
         }
-        const posX = Math.max(-1.65, Math.min(1.65, rawPosX));
-        const posZ = Math.max(-0.675, Math.min(0.675, rawPosZ));
+        const posX =
+          archSpawn === 'skeleton'
+            ? rawPosX
+            : Math.max(-1.65, Math.min(1.65, rawPosX));
+        const posZ =
+          archSpawn === 'skeleton'
+            ? rawPosZ
+            : Math.max(-0.675, Math.min(0.675, rawPosZ));
 
         // Kéo-thả món đã có trên bàn: nếu vị trí thả trùng đúng chỗ
         // instance cùng loại đang đứng (đặc biệt khi raycast trượt → rơi
@@ -1466,7 +1483,13 @@ export default function App() {
         // (customPosM); đặt bằng nút vẫn dùng vị trí xoắn ốc tự động.
         let finalPosX = posX;
         let finalPosZ = posZ;
-        if (customPosM) {
+        if (customPosM && archSpawn === 'skeleton') {
+          // Kéo-thả bộ xương: kẹp vị trí trên sàn (không lên bàn/kệ,
+          // không xuyên tường, không đè ổ điện âm sàn).
+          const clamped = clampSkeletonFloorPosition(posX, posZ);
+          finalPosX = clamped.x;
+          finalPosZ = clamped.z;
+        } else if (customPosM) {
           const occupiedSameAsset = prev.instances
             .filter((i) => i.visible && i.assetId === asset.assetId)
             .map(
@@ -1495,9 +1518,14 @@ export default function App() {
             existingCount === 0
               ? asset.name.vi
               : `${asset.name.vi} (#${existingCount + 1})`,
-          parentZone: 'bench-main',
+          parentZone:
+            archSpawn === 'skeleton' ? 'room-floor' : 'bench-main',
           transform: {
-            positionM: [finalPosX, 0, finalPosZ],
+            positionM: [
+              finalPosX,
+              archSpawn === 'skeleton' ? SKELETON_POSITION_Y_M : 0,
+              finalPosZ,
+            ],
             rotationRad: [0, 0, 0],
             displayScale: [1, 1, 1],
           },
@@ -1693,6 +1721,9 @@ export default function App() {
                     litmusSourceBookletId: null,
                   }
                 : {}),
+              // Bộ xương người: góc xoay ban đầu của xương quanh trục đứng
+              // (mặt hướng về phía trước, yaw = 0).
+              ...(arch === 'skeleton' ? { skeletonYawRad: 0 } : {}),
               // Thí nghiệm Natri + Clo: bình khí clo ban đầu đậy nút bần,
               // chưa làm bước nào; lọ natri đậy kín nắp, chưa chọn mẩu.
               ...(arch === 'chlorine-flask-erlenmeyer'
@@ -7677,7 +7708,7 @@ export default function App() {
 
   // Reset Scene: bàn TRỐNG HOÀN TOÀN (quyết định của người dùng:
   // "khi đặt lại bàn thí nghiệm mọi thứ phải trống" — không khôi phục
-  // 7 món demo của INITIAL_DEMO_SCENE). Cảnh lần đầu mở app vẫn giữ
+  // 8 món demo của INITIAL_DEMO_SCENE). Cảnh lần đầu mở app vẫn giữ
   // demo scene như cũ — chỉ đổi hành vi nút Đặt lại. Các vật mặc định
   // của phòng (ổ điện âm sàn) dựng riêng trong LabViewport3D,
   // không phải instance nên vẫn giữ nguyên.
@@ -8562,7 +8593,7 @@ export default function App() {
                       onToggleGuide={handleToggleStudentGuide}
                       isLibraryOpen={!isExplorerCollapsed}
                       onToggleLibrary={handleToggleLibrarySidebar}
-                      equipmentCount={filteredAssets.length}
+                      equipmentCount={allAssets.length}
                       onSelectInstance={handleSelectSceneInstance}
                       onReactionCompletedChange={setCompletedReactionVesselId}
                       onRequestExpandInspector={() =>
@@ -8735,7 +8766,7 @@ export default function App() {
               isDarkMode={true}
               isLibraryOpen={!isExplorerCollapsed}
               onToggleLibrary={handleToggleLibrarySidebar}
-              equipmentCount={filteredAssets.length}
+              equipmentCount={allAssets.length}
               onSelectInstance={handleSelectSceneInstance}
               onReactionCompletedChange={setCompletedReactionVesselId}
               onRequestExpandInspector={() => setIsRightPanelCollapsed(false)}

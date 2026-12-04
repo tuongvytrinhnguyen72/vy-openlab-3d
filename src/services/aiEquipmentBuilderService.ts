@@ -3,6 +3,14 @@ import {
   ProceduralArchetype,
   ScienceSubject,
 } from '../domain/types';
+import {
+  applyPrincipleToModuleControls,
+  buildShapeIllustrationSvg,
+  getQaSuggestions,
+  isCylindricalTemplateId,
+  normalizeSketchParts,
+} from '../domain/aiEquipmentDesignerUtils';
+import type { AiOperatingPrincipleId } from '../domain/aiEquipmentDesignerUtils';
 
 export type AiEquipmentShapeFamily =
   | 'custom-apparatus'
@@ -750,6 +758,19 @@ export function classifyEquipmentShapeByKeywords(
     };
   }
 
+  // FIX 2 — Template người dùng chọn thắng từ khóa trong mô tả: chọn mẫu
+  // ống đong / ống nghiệm / bình nón / đèn cồn thì luôn là hình trụ tròn,
+  // kể cả khi mô tả có chữ gợi hình hộp (VD: "hộp đựng"). Dùng chung danh
+  // sách mẫu hình trụ trong aiEquipmentDesignerUtils.
+  if (templateId && isCylindricalTemplateId(templateId)) {
+    return {
+      shapeType: 'Cylinder',
+      matchedKeywords: [templateId],
+      labelVi: 'Cylinder (Hình trụ tròn)',
+      hideDepthInput: true,
+    };
+  }
+
   // Nam châm thẳng / Thanh nam châm / Nam châm chữ U / Nam châm vĩnh cửu -> Box (Khối hộp / Chữ U 3 chiều)
   if (
     combined.includes('nam châm') ||
@@ -847,10 +868,6 @@ export function classifyEquipmentShapeByKeywords(
   }
 
   const cylinderTemplates = [
-    'alcohol-burner',
-    'graduated-glassware',
-    'test-tube',
-    'conical-flask',
     'optical-lens',
     'thermometer',
     'magnetic-compass',
@@ -978,6 +995,8 @@ export interface AiEquipmentBlueprint {
   physicsFormulaUnicode: string;
   housingStyle?: 'stepped-benchtop' | 'sloped-console' | 'upright-classic';
   terminalCount?: number;
+  /** Nguyên lý hoạt động người dùng đã chọn (FIX 5) — lưu cùng dụng cụ. */
+  operatingPrinciple?: AiOperatingPrincipleId;
   bevelRadiusMm?: number;
   customParts?: AiGeneratedPartSpec[];
   baseShapeType?: DetectedBaseShapeType;
@@ -1036,6 +1055,7 @@ export function evaluateEquipmentClarificationNeed(input: {
   }
 
   // Chỉ hỏi làm rõ khi người dùng chưa nhập bất kỳ thông tin hay hình ảnh nào
+  // FIX 4 — gợi ý theo đúng loại dụng cụ đang thiết kế (theo mẫu đã chọn).
   return {
     needsClarification: true,
     missingDetails: [
@@ -1043,12 +1063,7 @@ export function evaluateEquipmentClarificationNeed(input: {
     ],
     aiQuestionMessage:
       'Bạn chưa nhập tên dụng cụ hoặc tải ảnh lên. Vui lòng cho AI biết tên hoặc đặc điểm hình dáng thiết bị bạn muốn thiết kế (Ví dụ: Thanh nam châm vĩnh cửu N-S, Nam châm chữ U, La bàn, Ampe kế...):',
-    suggestedQuickReplies: [
-      'Thanh nam châm vĩnh cửu hình hộp chữ nhật có 2 cực Bắc (N - màu đỏ) và Nam (S - màu xanh), dài 16 cm, cao 4 cm',
-      'Nam châm chữ U (hình móng ngựa) có 2 nhánh phân cực Bắc (N - đỏ) và Nam (S - xanh), cao 14 cm, rộng 11 cm',
-      'La bàn thí nghiệm có kim nam châm N-S quay trên mũi nhọn và mặt chia độ phương hướng, đường kính 10 cm',
-      'Ampe kế vỏ hộp chữ nhật bo góc, mặt chia độ kim chỉ và 3 chốt cắm (+/-), cao 15 cm, rộng 12 cm',
-    ],
+    suggestedQuickReplies: getQaSuggestions(input.templateId, input.nameVi),
   };
 }
 
@@ -2705,6 +2720,13 @@ export function synthesizeSmartBlueprint(
   const resolvedBaseShapeType: DetectedBaseShapeType =
     spec.baseShapeType || shapeClassResult.shapeType;
 
+  // FIX 1 — Chuẩn hóa khối phác thảo ngay từ bộ tổng hợp: tổng chiều cao
+  // các khối = chiều cao đã nhập, Ø khối chính = Ø đã nhập (hình trụ).
+  const normalizedCustomParts = normalizeSketchParts(
+    resolvedCustomParts,
+    resolvedBaseShapeType === 'Cylinder',
+  );
+
   const appliedParametersSummaryVi: string[] =
     resolvedBaseShapeType === 'Cylinder'
       ? [
@@ -2772,7 +2794,7 @@ export function synthesizeSmartBlueprint(
         ))
         ? aiOverrides.structuralComponents
         : structuralComponents,
-    customParts: resolvedCustomParts,
+    customParts: normalizedCustomParts,
     baseShapeType: resolvedBaseShapeType,
     matchedShapeKeywords: shapeClassResult.matchedKeywords,
     appliedParametersSummaryVi,
@@ -2796,6 +2818,28 @@ export function buildHtmlModuleFromBlueprint(
   const widthM = Math.max(0.005, Number((spec.widthCm / 100).toFixed(4)));
   const depthM = Math.max(0.005, Number((spec.depthCm / 100).toFixed(4)));
 
+  // FIX 5 — Áp nguyên lý hoạt động đã chọn vào điều khiển của module.
+  // Chưa chọn nguyên lý thì giữ nguyên hành vi cũ của bộ tổng hợp.
+  const resolvedModuleControls = applyPrincipleToModuleControls(
+    {
+      stateKey: blueprint.controlStateKey,
+      label: blueprint.controlLabel,
+      unit: blueprint.controlUnit,
+      min: blueprint.controlMin,
+      max: blueprint.controlMax,
+      step: blueprint.controlStep,
+      defaultValue: blueprint.controlDefault,
+      canHoldLiquid:
+        blueprint.shapeFamily === 'graduated-glassware' ||
+        blueprint.shapeFamily === 'test-tube',
+      canConnectCircuit: false,
+      isStaticModel: false,
+    },
+    blueprint.operatingPrinciple ?? null,
+    blueprint.shapeFamily,
+    spec.capacityMl ?? null,
+  );
+
   const manifestJson = {
     moduleSpecVersion: 'OL3D-HTML-MODULE-v2.4',
     canonicalContractVersion: 'v2.3',
@@ -2807,6 +2851,9 @@ export function buildHtmlModuleFromBlueprint(
         en: blueprint.nameEn,
       },
       kind: 'equipment',
+      ...(blueprint.operatingPrinciple
+        ? { operatingPrinciple: blueprint.operatingPrinciple }
+        : {}),
       subject: spec.subject || 'physics',
       category: spec.category || 'measuring-instrument',
       categoryIds: [spec.category || 'measuring-instrument'],
@@ -2965,30 +3012,32 @@ export function buildHtmlModuleFromBlueprint(
       },
     },
     moduleControls: {
-      stateKey: blueprint.controlStateKey,
-      label: blueprint.controlLabel,
-      unit: blueprint.controlUnit,
-      min: blueprint.controlMin,
-      max: blueprint.controlMax,
-      step: blueprint.controlStep,
-      defaultValue: blueprint.controlDefault,
+      stateKey: resolvedModuleControls.stateKey,
+      label: resolvedModuleControls.label,
+      unit: resolvedModuleControls.unit,
+      min: resolvedModuleControls.min,
+      max: resolvedModuleControls.max,
+      step: resolvedModuleControls.step,
+      defaultValue: resolvedModuleControls.defaultValue,
       canBeWeighedOnBalance: true,
-      canHoldLiquid:
-        blueprint.shapeFamily === 'graduated-glassware' ||
-        blueprint.shapeFamily === 'test-tube',
+      canHoldLiquid: resolvedModuleControls.canHoldLiquid,
+      canConnectCircuit: resolvedModuleControls.canConnectCircuit ?? false,
+      isStaticModel: resolvedModuleControls.isStaticModel ?? false,
       canSubmergeInVessel: true,
       presets: [
         {
-          label: `0 ${blueprint.controlUnit}`,
-          statePatch: { [blueprint.controlStateKey]: blueprint.controlMin },
+          label: `0 ${resolvedModuleControls.unit}`,
+          statePatch: { [resolvedModuleControls.stateKey]: resolvedModuleControls.min },
         },
         {
-          label: `${blueprint.controlDefault} ${blueprint.controlUnit}`,
-          statePatch: { [blueprint.controlStateKey]: blueprint.controlDefault },
+          label: `${resolvedModuleControls.defaultValue} ${resolvedModuleControls.unit}`,
+          statePatch: {
+            [resolvedModuleControls.stateKey]: resolvedModuleControls.defaultValue,
+          },
         },
         {
-          label: `${blueprint.controlMax} ${blueprint.controlUnit}`,
-          statePatch: { [blueprint.controlStateKey]: blueprint.controlMax },
+          label: `${resolvedModuleControls.max} ${resolvedModuleControls.unit}`,
+          statePatch: { [resolvedModuleControls.stateKey]: resolvedModuleControls.max },
         },
       ],
     },
@@ -3019,6 +3068,14 @@ export function buildHtmlModuleFromBlueprint(
     },
   };
 
+  // FIX 3 — Ảnh minh họa cấu tạo (Fallback SVG) vẽ đúng theo họ hình dáng
+  // (ống đong vẽ ống đong, đồng hồ vẽ đồng hồ) thay vì icon đồng hồ chung.
+  const shapeIllustrationSvg = buildShapeIllustrationSvg(
+    blueprint.shapeFamily,
+    blueprint.primaryColorHex,
+    blueprint.secondaryColorHex,
+  );
+
   const iconSvg = `<svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
     <rect x="10" y="10" width="60" height="60" rx="10" fill="${blueprint.primaryColorHex}" stroke="#475569" stroke-width="2"/>
     <rect x="16" y="16" width="48" height="30" rx="5" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
@@ -3031,7 +3088,8 @@ export function buildHtmlModuleFromBlueprint(
   const blueprintConfigJson = JSON.stringify({
     shapeFamily: blueprint.shapeFamily,
     housingStyle: blueprint.housingStyle || 'stepped-benchtop',
-    terminalCount: blueprint.terminalCount || 3,
+    terminalCount:
+      resolvedModuleControls.terminalCount ?? blueprint.terminalCount ?? 3,
     bevelRadiusMm: blueprint.bevelRadiusMm || 6,
     meterSymbol: blueprint.meterSymbol || 'A',
     heightM,
@@ -3074,7 +3132,7 @@ ${JSON.stringify(manifestJson, null, 2)}
   </template>
 
   <template id="ol3d-module-real-photo">
-    ${iconSvg}
+    ${shapeIllustrationSvg}
   </template>
 
   <script id="ol3d-module-3d-script">

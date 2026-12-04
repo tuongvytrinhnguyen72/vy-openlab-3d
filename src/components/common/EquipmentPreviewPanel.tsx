@@ -9,6 +9,11 @@ import {
 } from '../../three-runtime/EquipmentImagePreviewController';
 import { htmlEquipmentModuleRegistry } from '../../three-runtime/HtmlEquipmentModuleRegistry';
 import { getLibraryFolderName } from '../../three-runtime/LocalDiskLibraryEngine';
+// FIX 5 — Hiển thị nguyên lý hoạt động + nhãn cảnh báo mô hình tĩnh.
+import {
+  getOperatingPrincipleLabelVi,
+  STATIC_MODEL_WARNING_VI,
+} from '../../domain/aiEquipmentDesignerUtils';
 import {
   X,
   Camera,
@@ -217,6 +222,32 @@ export const EquipmentPreviewPanel: React.FC<EquipmentPreviewPanelProps> = ({
             >
               {activeEntry.moduleId}
             </div>
+
+            {/* FIX 5 — Nguyên lý hoạt động của dụng cụ AI (nếu có). */}
+            {asset?.operatingPrinciple && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-[6px] border text-[10.5px] font-extrabold ${
+                    isDarkMode
+                      ? 'bg-violet-500/25 border-violet-300/70 text-violet-100'
+                      : 'bg-violet-100 border-violet-400 text-violet-900'
+                  }`}
+                >
+                  Nguyên lý: {getOperatingPrincipleLabelVi(asset.operatingPrinciple)}
+                </span>
+                {asset.operatingPrinciple === 'static-model' && (
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-[6px] border text-[10.5px] font-extrabold ${
+                      isDarkMode
+                        ? 'bg-amber-500/25 border-amber-300/70 text-amber-100'
+                        : 'bg-amber-100 border-amber-500 text-amber-900'
+                    }`}
+                  >
+                    ⚠️ {STATIC_MODEL_WARNING_VI}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <button
@@ -313,7 +344,7 @@ export const EquipmentPreviewPanel: React.FC<EquipmentPreviewPanelProps> = ({
         </span>
       </div>
 
-      {/* 3. Bảng Thông số kỹ thuật (Dung tích / GHĐ, Độ chia nhỏ nhất, Khối lượng chuẩn, Kích thước) */}
+      {/* 3. Bảng Thông số kỹ thuật (Dung tích / GHĐ, Độ chia nhỏ nhất, Khối lượng, Kích thước) */}
       {asset && (
         <div
           className={`mt-2.5 rounded-[10px] p-2 border backdrop-blur-sm grid grid-cols-2 gap-1.5 ${
@@ -385,7 +416,7 @@ export const EquipmentPreviewPanel: React.FC<EquipmentPreviewPanelProps> = ({
                   isDarkMode ? 'text-slate-200' : 'text-[#0B2D5C]'
                 }`}
               >
-                Khối lượng chuẩn
+                Khối lượng
               </div>
               <div
                 className={`font-mono text-[12px] font-extrabold tabular-nums ${
@@ -462,7 +493,7 @@ export const EquipmentPreviewPanel: React.FC<EquipmentPreviewPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenPhotoUpdaterForAsset(asset)}
-                className={`px-1 py-1.5 rounded-[8px] border-[1.5px] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs whitespace-nowrap ${
+                className={`px-2.5 py-1.5 rounded-[8px] border-[1.5px] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs whitespace-nowrap ${
                   isDarkMode
                     ? 'bg-amber-500/22 hover:bg-amber-500/40 border-amber-300/85 text-amber-100'
                     : 'bg-amber-100 hover:bg-amber-200 border-amber-600/80 text-[#5C2804]'
@@ -494,7 +525,7 @@ export const EquipmentPreviewPanel: React.FC<EquipmentPreviewPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenHtmlUpdaterForAsset(asset)}
-                className={`px-1 py-1.5 rounded-[8px] border-[1.5px] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs whitespace-nowrap ${
+                className={`px-2.5 py-1.5 rounded-[8px] border-[1.5px] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs whitespace-nowrap ${
                   isDarkMode
                     ? 'bg-teal-500/22 hover:bg-teal-500/40 border-teal-300/85 text-teal-100'
                     : 'bg-emerald-100 hover:bg-emerald-200 border-emerald-600/80 text-[#043F2E]'

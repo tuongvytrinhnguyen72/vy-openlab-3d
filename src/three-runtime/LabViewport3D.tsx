@@ -225,6 +225,26 @@ import {
   type PendulumWorldEntry,
 } from './Pendulum3D';
 import { PendulumControls } from '../components/viewport/PendulumControls';
+// Bộ xương người (Erler-Zimmer "Oscar" 178 cm) — chế độ Quan sát & Tra cứu 360°.
+import {
+  SKELETON_FLOOR_LIMIT_X_M,
+  SKELETON_FLOOR_LIMIT_Z_M,
+  SKELETON_POSITION_Y_M,
+  clampSkeletonFloorPosition,
+  getSkeletonRegion,
+  type SkeletonFilter,
+} from './skeleton/skeletonData';
+import {
+  findSkeletonRegionId,
+  getSkeletonRegionFocusWorld,
+  getSkeletonRuntime,
+  rollSkeletonWheels,
+  setSkeletonRegionHighlight,
+  setSkeletonYaw,
+  stepSkeletonWorld,
+  type SkeletonWorldEntry,
+} from './Skeleton3D';
+import { SkeletonControls } from '../components/viewport/SkeletonControls';
 import {
   PH_PAPER_STRIP_COUNT,
   computePhStripDipPose,
@@ -664,6 +684,11 @@ function isRotateRingEligible(
   if (!archetype) return false;
   if (!inst.visible || inst.locked) return false;
   if (inst.instanceState.attachedToInstanceId) return false;
+  // Bộ xương người đứng trên sàn (y = 0), không nằm trên mặt bàn — vòng
+  // xoay vẫn được phép, chỉ khác mặt phẳng kéo (sàn thay vì mặt bàn).
+  if (archetype === 'skeleton') {
+    return Math.abs(objectY) <= 0.05;
+  }
   if (Math.abs(objectY - benchSurfaceY) > 0.05) return false;
   // Laser/quang học đã có vòng xoay + chế độ xoay riêng (interactionMode).
   if (isLaserOrOpticArchetype(archetype)) return false;
@@ -1399,6 +1424,16 @@ export function computeLiveEquipmentReadout(
       isDigitalScale: true,
       interactionHint:
         'Đặt quả cầu lúc đứng yên vào trong khe cổng quang • Xoay quả lắc 90° so với cổng để quả cầu đu vuông góc với tia • Chọn chế độ T trên đồng hồ để đo chu kỳ',
+    };
+  }
+  // Bộ xương người (Erler-Zimmer "Oscar" 178 cm) — 206 xương.
+  if (arch === 'skeleton') {
+    const yawDeg = rotYToDeg360(inst.instanceState.skeletonYawRad ?? 0);
+    return {
+      readoutBadge: `Bộ xương người · 206 xương · Xoay ${yawDeg}°`,
+      isDigitalScale: true,
+      interactionHint:
+        'Bấm vào bộ xương để vào chế độ xem 360° • Kéo thân để lăn chân đế trên sàn • Kéo vòng xanh để xoay xương quanh trục đứng • Rê chuột lên từng xương để xem tên',
     };
   }
   if (isOpticArchetype(arch)) {
@@ -3486,6 +3521,9 @@ const TILT_POUR_THRESHOLD_RAD = (TILT_POUR_THRESHOLD_DEG * Math.PI) / 180;
 const _projVec = new THREE.Vector3();
 // Mặt phẳng raycast trên mặt bàn thực hành ở đúng y = BENCH_SURFACE_Y = 0.82 m (Mục 3.2 & 5)
 const _rayPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_SURFACE_Y);
+// Mặt phẳng kéo trên sàn (y = 0) — dùng cho bộ xương người (đặt trên sàn,
+// không lên bàn): tia chuột giao với mặt sàn thay vì mặt bàn.
+const _floorRayPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _elevatedRayPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_SURFACE_Y);
 const _elevatedIntersect = new THREE.Vector3();
 const _dropPoint = new THREE.Vector3();
@@ -5207,6 +5245,25 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   const [microscopeEyepieceState, setMicroscopeEyepieceState] = useState<{
     instanceId: string;
     phase: 'zooming-in' | 'observing' | 'zooming-out';
+  } | null>(null);
+
+  // Bộ xương người — chế độ Quan sát & Tra cứu 360° (bấm vào bộ xương để
+  // vào; camera focus mượt, xoay tự do, hover hiện tên xương, bấm mở thẻ
+  // thông tin). State sống ở React; bản ref đồng bộ để vòng lặp render +
+  // handler con trỏ (đóng trong useEffect mount-once) đọc được.
+  const [skeletonObserve, setSkeletonObserve] = useState<{
+    instanceId: string;
+    selectedRegionId: string | null;
+    autoRotate: boolean;
+    labelsVisible: boolean;
+    filter: SkeletonFilter;
+  } | null>(null);
+  const skeletonObserveRef = useRef<typeof skeletonObserve>(null);
+  const skeletonHoverRef = useRef<string | null>(null);
+  const [skeletonHoverLabel, setSkeletonHoverLabel] = useState<{
+    x: number;
+    y: number;
+    text: string;
   } | null>(null);
   const microscopeEyepieceStateRef = useRef<{
     instanceId: string;
@@ -11173,17 +11230,39 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               activeRotateRingDrag.instanceId,
             );
             if (rotObj) {
-              rotObj.rotation.y = THREE.MathUtils.damp(
-                rotObj.rotation.y,
-                activeRotateRingDrag.targetRotY,
-                30,
-                dtRaw,
-              );
-              if (
-                Math.abs(rotObj.rotation.y - activeRotateRingDrag.targetRotY) >
-                0.0005
-              ) {
-                needsMoreFrames = true;
+              if (activeRotateRingDrag.spinBonesOnly) {
+                // Bộ xương người: chỉ xoay XƯƠNG quanh trục đứng (chân đế
+                // đứng yên) — góc sống trên spinGroup, không chạm rotation.y.
+                const skelRt = getSkeletonRuntime(rotObj);
+                if (skelRt) {
+                  skelRt.yawRad = THREE.MathUtils.damp(
+                    skelRt.yawRad,
+                    activeRotateRingDrag.targetRotY,
+                    30,
+                    dtRaw,
+                  );
+                  skelRt.spinGroup.rotation.y = skelRt.yawRad;
+                  if (
+                    Math.abs(
+                      skelRt.yawRad - activeRotateRingDrag.targetRotY,
+                    ) > 0.0005
+                  ) {
+                    needsMoreFrames = true;
+                  }
+                }
+              } else {
+                rotObj.rotation.y = THREE.MathUtils.damp(
+                  rotObj.rotation.y,
+                  activeRotateRingDrag.targetRotY,
+                  30,
+                  dtRaw,
+                );
+                if (
+                  Math.abs(rotObj.rotation.y - activeRotateRingDrag.targetRotY) >
+                  0.0005
+                ) {
+                  needsMoreFrames = true;
+                }
               }
             }
           }
@@ -11195,9 +11274,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               ? instanceObjectsRef.current.get(selId)
               : undefined;
             if (selObj) {
+              const selInst2 = instancesRef.current.find(
+                (i) => i.instanceId === selId,
+              );
+              const selArch2 = selInst2
+                ? assetsMapRef.current.get(selInst2.assetId)?.geometry
+                    .proceduralArchetype
+                : undefined;
               rotateRing.position.set(
                 selObj.position.x,
-                BENCH_SURFACE_Y + 0.004,
+                selArch2 === 'skeleton' ? 0.004 : BENCH_SURFACE_Y + 0.004,
                 selObj.position.z,
               );
             }
@@ -12617,6 +12703,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           const photogateEntries: PhotogateWorldEntry[] = [];
           // Quả lắc con lắc đơn — dao động qua khe cổng quang (chế độ T).
           const pendulumEntries: PendulumWorldEntry[] = [];
+          // Bộ xương người — xoay tự động 360° khi đang ở chế độ quan sát.
+          const skeletonEntries: SkeletonWorldEntry[] = [];
           const opticalLampEntries: Array<{
             instance: SceneInstance;
             object: THREE.Object3D;
@@ -12682,6 +12770,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             } else if (arch === 'pendulum') {
               // Quả lắc con lắc đơn.
               pendulumEntries.push({
+                instanceId: inst.instanceId,
+                group: obj,
+                instance: inst,
+              });
+            } else if (arch === 'skeleton') {
+              // Bộ xương người.
+              skeletonEntries.push({
                 instanceId: inst.instanceId,
                 group: obj,
                 instance: inst,
@@ -12877,6 +12972,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 pendulumSimTimeRef.current,
               )
             ) {
+              needsMoreFrames = true;
+            }
+          }
+
+          // Bộ xương người: nhận góc xoay đã commit + xoay tự động 360°
+          // khi đang ở chế độ quan sát.
+          if (skeletonEntries.length > 0) {
+            const autoIds = new Set<string>();
+            const obs = skeletonObserveRef.current;
+            if (obs?.autoRotate) autoIds.add(obs.instanceId);
+            if (stepSkeletonWorld(skeletonEntries, dt, autoIds)) {
               needsMoreFrames = true;
             }
           }
@@ -16351,6 +16457,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       startPointerAngle: number;
       startObjRotY: number;
       targetRotY: number;
+      // Bộ xương người: kéo vòng chỉ xoay XƯƠNG quanh trục đứng (chân đế
+      // đứng yên) — góc sống trên spinGroup + skeletonYawRad, không chạm
+      // rotation.y của instance.
+      spinBonesOnly: boolean;
       // Đợt sửa 3.4, LỖI 3: vị trí chuột lúc bắt đầu bấm vòng — chạm nhẹ
       // (< 6 px, không kéo) lên vành vòng được tính là bấm vào bàn trống
       // nên bỏ chọn thiết bị, thay vì im lặng như trước (vành vô hình rộng
@@ -16526,14 +16636,29 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           (i) => i.instanceId === cancelledRotate.instanceId,
         );
         if (rotObj && rotInst) {
-          const curRotY = rotObj.rotation.y;
-          const prevRotY = rotInst.transform.rotationRad[1] ?? 0;
-          if (Math.abs(curRotY - prevRotY) > 0.001) {
-            onUpdateTransformRef.current(cancelledRotate.instanceId, rotInst.transform.positionM, [
-              rotInst.transform.rotationRad[0] ?? 0,
-              curRotY,
-              rotInst.transform.rotationRad[2] ?? 0,
-            ]);
+          if (cancelledRotate.spinBonesOnly) {
+            // Bộ xương người: commit góc xoay hiện tại của XƯƠNG vào
+            // instanceState (skeletonYawRad).
+            const skelRt = getSkeletonRuntime(rotObj);
+            if (skelRt) {
+              skelRt.committedYaw = skelRt.yawRad;
+              const prevYaw = rotInst.instanceState.skeletonYawRad ?? 0;
+              if (Math.abs(skelRt.yawRad - prevYaw) > 0.001) {
+                onUpdateInstanceStateRef.current?.(cancelledRotate.instanceId, {
+                  skeletonYawRad: skelRt.yawRad,
+                });
+              }
+            }
+          } else {
+            const curRotY = rotObj.rotation.y;
+            const prevRotY = rotInst.transform.rotationRad[1] ?? 0;
+            if (Math.abs(curRotY - prevRotY) > 0.001) {
+              onUpdateTransformRef.current(cancelledRotate.instanceId, rotInst.transform.positionM, [
+                rotInst.transform.rotationRad[0] ?? 0,
+                curRotY,
+                rotInst.transform.rotationRad[2] ?? 0,
+              ]);
+            }
           }
         }
         orbit.enabled = true;
@@ -17124,9 +17249,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 BENCH_SURFACE_Y,
               )
             ) {
+              // Bộ xương người: vòng xoay nằm trên sàn (y = 0), góc bắt
+              // đầu là góc xoay của XƯƠNG quanh trục đứng (spinGroup).
+              const isSkeletonRing =
+                selAsset?.geometry.proceduralArchetype === 'skeleton';
+              const skeletonRt = isSkeletonRing
+                ? getSkeletonRuntime(selObj)
+                : null;
               const rotatePlane = new THREE.Plane(
                 new THREE.Vector3(0, 1, 0),
-                -BENCH_SURFACE_Y,
+                isSkeletonRing ? 0 : -BENCH_SURFACE_Y,
               );
               if (raycaster.ray.intersectPlane(rotatePlane, _dragIntersect)) {
                 orbit.enabled = false;
@@ -17134,19 +17266,23 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   _dragIntersect.z - selObj.position.z,
                   _dragIntersect.x - selObj.position.x,
                 );
+                const startYaw = isSkeletonRing
+                  ? (skeletonRt?.yawRad ?? 0)
+                  : selObj.rotation.y;
                 activeRotateRingDrag = {
                   instanceId: selId,
                   pointerId: e.pointerId,
                   dragPlane: rotatePlane,
                   startPointerAngle,
-                  startObjRotY: selObj.rotation.y,
-                  targetRotY: selObj.rotation.y,
+                  startObjRotY: startYaw,
+                  targetRotY: startYaw,
+                  spinBonesOnly: isSkeletonRing,
                   startClientX: e.clientX,
                   startClientY: e.clientY,
                 };
                 renderer.domElement.style.cursor = 'grabbing';
                 setActiveDockHint(
-                  `🔄 Đang xoay ${selAsset.name.vi}: ${rotYToDeg360(selObj.rotation.y)}° — kéo vòng xanh để xoay 360°`,
+                  `🔄 Đang xoay ${selAsset.name.vi}: ${rotYToDeg360(startYaw)}° — kéo vòng xanh để xoay 360°`,
                 );
                 requestRender();
                 return;
@@ -18639,6 +18775,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             onSelectInstanceRef.current(hitInstId);
           }
 
+          // Bộ xương người: bấm vào xương → vào chế độ Quan sát & Tra cứu
+          // 360° (camera focus mượt + mở thẻ thông tin vùng xương vừa bấm).
+          if (hitAsset?.geometry.proceduralArchetype === 'skeleton') {
+            const regionId = findSkeletonRegionId(hits[0]?.object);
+            enterSkeletonObserve(hitInstId, regionId);
+          }
+
           const hitSupportArch = hitAsset?.geometry.proceduralArchetype;
           if (
             (e.pointerType === 'touch' || toolModeRef.current !== 'rotate') &&
@@ -18680,7 +18823,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // hành vi cũ (kéo = di chuyển) vì không có phím Shift.
           if (hitInst && !hitInst.locked) {
             const obj = instanceObjectsRef.current.get(hitInstId);
-            if (obj && raycaster.ray.intersectPlane(_rayPlane, _dragIntersect)) {
+            // Bộ xương người: mặt phẳng kéo là mặt sàn (y = 0), không phải
+            // mặt bàn — grabOffset tính từ giao điểm với mặt sàn.
+            const grabPlane =
+              hitAsset?.geometry.proceduralArchetype === 'skeleton'
+                ? _floorRayPlane
+                : _rayPlane;
+            if (obj && raycaster.ray.intersectPlane(grabPlane, _dragIntersect)) {
               // Shift + kéo thân vật = xoay 360° (nhất quán với quang học:
               // Shift+kéo đèn/thấu kính cũng xoay thay vì di chuyển).
               // Ở chế độ Xoay, kéo thân bằng chuột cũng xoay (không cần Shift).
@@ -18696,27 +18845,38 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 )
               ) {
                 orbit.enabled = false;
+                // Bộ xương người: vòng xoay nằm trên sàn (y = 0), góc bắt
+                // đầu là góc xoay của XƯƠNG quanh trục đứng (spinGroup).
+                const isSkeletonRing =
+                  hitAsset?.geometry.proceduralArchetype === 'skeleton';
+                const skeletonRt = isSkeletonRing
+                  ? getSkeletonRuntime(obj)
+                  : null;
                 const rotatePlane = new THREE.Plane(
                   new THREE.Vector3(0, 1, 0),
-                  -BENCH_SURFACE_Y,
+                  isSkeletonRing ? 0 : -BENCH_SURFACE_Y,
                 );
                 const startPointerAngle = Math.atan2(
                   _dragIntersect.z - obj.position.z,
                   _dragIntersect.x - obj.position.x,
                 );
+                const startYaw = isSkeletonRing
+                  ? (skeletonRt?.yawRad ?? 0)
+                  : obj.rotation.y;
                 activeRotateRingDrag = {
                   instanceId: hitInstId,
                   pointerId: e.pointerId,
                   dragPlane: rotatePlane,
                   startPointerAngle,
-                  startObjRotY: obj.rotation.y,
-                  targetRotY: obj.rotation.y,
+                  startObjRotY: startYaw,
+                  targetRotY: startYaw,
+                  spinBonesOnly: isSkeletonRing,
                   startClientX: e.clientX,
                   startClientY: e.clientY,
                 };
                 renderer.domElement.style.cursor = 'grabbing';
                 setActiveDockHint(
-                  `🔄 Đang xoay ${hitAsset?.name.vi ?? 'dụng cụ'}: ${rotYToDeg360(obj.rotation.y)}° — kéo vòng xanh để xoay 360°`,
+                  `🔄 Đang xoay ${hitAsset?.name.vi ?? 'dụng cụ'}: ${rotYToDeg360(startYaw)}° — kéo vòng xanh để xoay 360°`,
                 );
                 requestRender();
                 return;
@@ -20324,7 +20484,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
       if (ds.isDragging && ds.instanceId) {
         raycaster.setFromCamera(mouseNdc, camera);
-        if (raycaster.ray.intersectPlane(_rayPlane, _dragIntersect)) {
+        // Bộ xương người: kéo trên mặt sàn (y = 0), không phải mặt bàn.
+        const dragInstForPlane = instancesRef.current.find(
+          (i) => i.instanceId === ds.instanceId,
+        );
+        const dragAssetForPlane = dragInstForPlane
+          ? assetsMapRef.current.get(dragInstForPlane.assetId)
+          : undefined;
+        const isSkeletonDragMove =
+          dragAssetForPlane?.geometry.proceduralArchetype === 'skeleton';
+        const dragPlaneForMove = isSkeletonDragMove
+          ? _floorRayPlane
+          : _rayPlane;
+        if (raycaster.ray.intersectPlane(dragPlaneForMove, _dragIntersect)) {
           const rawX = _dragIntersect.x + ds.grabOffsetX;
           const rawZ = _dragIntersect.z + ds.grabOffsetZ;
           ds.velX = ds.velX * 0.45 + (rawX - ds.lastX) * 0.55;
@@ -20348,6 +20520,33 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               raycaster.ray,
             );
 
+            // Bộ xương người: không dock vào bàn/kệ/bình — chỉ lăn trên sàn
+            // (kẹp vị trí, tránh bàn/kệ/tường/ổ điện), bánh xe lăn theo
+            // quãng đường vừa kéo.
+            if (isSkeletonDragMove) {
+              const clamped = clampSkeletonFloorPosition(rawX, rawZ);
+              const skelObj = instanceObjectsRef.current.get(ds.instanceId);
+              if (skelObj) {
+                // Quãng đường lăn = từ vị trí vật đang đứng tới vị trí mới
+                // đã kẹp (ds.lastX lúc này đã là raw của khung hình này).
+                const movedM = Math.hypot(
+                  clamped.x - skelObj.position.x,
+                  clamped.z - skelObj.position.z,
+                );
+                if (movedM > 0.0005) {
+                  const skelRt = getSkeletonRuntime(skelObj);
+                  if (skelRt) rollSkeletonWheels(skelRt, movedM);
+                }
+              }
+              dock = {
+                pos: [clamped.x, SKELETON_POSITION_Y_M + 0.018, clamped.z],
+                targetInstanceId: null,
+                slot: 'bench',
+                hint: '🦴 Đang lăn bộ xương trên sàn — thả ra để dừng lại tại chỗ.',
+                snapRingPos: null,
+              };
+            }
+
             // Kiểm tra xem tia chuột có đang trỏ trực tiếp vào Cánh Cửa Tủ (Trái/Phải), Kệ Gỗ 2 tầng (Trái/Phải) hoặc Kệ Kính 2 tầng phía sau không.
             // Lưu ý: Phải kéo thả NGAY CÁNH CỬA TỦ (`isUnderShelfCabinetDoor === true`) thì mới cất vào tủ trái hoặc phải!
             // Đợt sửa 3, việc 2: raycast đệ quy vào 3 nhóm đồ nội thất rất đắt
@@ -20356,6 +20555,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             hideUnderCabinetHighlights();
             const nowFurnitureMs = performance.now();
             const canCheckFurnitureRay =
+              !isSkeletonDragMove &&
               (dock.slot === 'bench' || dock.slot === 'side-shelf') &&
               nowFurnitureMs - lastFurnitureRayMs >= 100;
             if (canCheckFurnitureRay) lastFurnitureRayMs = nowFurnitureMs;
@@ -20692,6 +20892,50 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       }
 
       raycaster.setFromCamera(mouseNdc, camera);
+
+      // Bộ xương người — hover trong chế độ Quan sát 360°: highlight vùng
+      // xương + nhãn tên tiếng Việt trôi theo con trỏ.
+      const obsHover = skeletonObserveRef.current;
+      if (obsHover) {
+        const skelObj = instanceObjectsRef.current.get(obsHover.instanceId);
+        if (skelObj) {
+          const skelHits = raycaster.intersectObject(skelObj, true);
+          const regionId =
+            skelHits.length > 0
+              ? findSkeletonRegionId(skelHits[0].object)
+              : null;
+          if (regionId !== skeletonHoverRef.current) {
+            skeletonHoverRef.current = regionId;
+            const skelRt = getSkeletonRuntime(skelObj);
+            if (skelRt) {
+              setSkeletonRegionHighlight(
+                skelRt,
+                regionId,
+                obsHover.selectedRegionId,
+              );
+            }
+            requestRender();
+          }
+          if (regionId) {
+            const region = getSkeletonRegion(regionId);
+            if (region && obsHover.labelsVisible) {
+              setSkeletonHoverLabel({
+                x: e.clientX,
+                y: e.clientY,
+                text: region.nameVi,
+              });
+            } else {
+              setSkeletonHoverLabel((prev) =>
+                prev === null ? null : null,
+              );
+            }
+            renderer.domElement.style.cursor = 'pointer';
+            setHoveredEquipment((prev) => (prev === null ? null : null));
+            return;
+          }
+          setSkeletonHoverLabel((prev) => (prev === null ? null : null));
+        }
+      }
 
       // Hover trên gizmo 2 trục
       if (dualAxisGizmoRef.current && dualAxisGizmoRef.current.visible) {
@@ -22203,17 +22447,33 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           (i) => i.instanceId === finishedRotate.instanceId,
         );
         if (rotObj && rotInst) {
-          // Chốt góc về đúng góc đích (damp đã gần hội tụ; chốt phần còn
-          // lại < 1° để số độ hiển thị khớp với vị trí con trỏ lúc thả).
-          rotObj.rotation.y = finishedRotate.targetRotY;
-          const finalRotY = rotObj.rotation.y;
-          const prevRotY = rotInst.transform.rotationRad[1] ?? 0;
-          if (Math.abs(finalRotY - prevRotY) > 0.001) {
-            onUpdateTransformRef.current(finishedRotate.instanceId, rotInst.transform.positionM, [
-              rotInst.transform.rotationRad[0] ?? 0,
-              finalRotY,
-              rotInst.transform.rotationRad[2] ?? 0,
-            ]);
+          if (finishedRotate.spinBonesOnly) {
+            // Bộ xương người: chốt góc xoay của XƯƠNG vào instanceState
+            // (skeletonYawRad); chân đế và rotation.y của instance không đổi.
+            const skelRt = getSkeletonRuntime(rotObj);
+            if (skelRt) {
+              setSkeletonYaw(skelRt, finishedRotate.targetRotY);
+              skelRt.committedYaw = skelRt.yawRad;
+              const prevYaw = rotInst.instanceState.skeletonYawRad ?? 0;
+              if (Math.abs(skelRt.yawRad - prevYaw) > 0.001) {
+                onUpdateInstanceStateRef.current?.(finishedRotate.instanceId, {
+                  skeletonYawRad: skelRt.yawRad,
+                });
+              }
+            }
+          } else {
+            // Chốt góc về đúng góc đích (damp đã gần hội tụ; chốt phần còn
+            // lại < 1° để số độ hiển thị khớp với vị trí con trỏ lúc thả).
+            rotObj.rotation.y = finishedRotate.targetRotY;
+            const finalRotY = rotObj.rotation.y;
+            const prevRotY = rotInst.transform.rotationRad[1] ?? 0;
+            if (Math.abs(finalRotY - prevRotY) > 0.001) {
+              onUpdateTransformRef.current(finishedRotate.instanceId, rotInst.transform.positionM, [
+                rotInst.transform.rotationRad[0] ?? 0,
+                finalRotY,
+                rotInst.transform.rotationRad[2] ?? 0,
+              ]);
+            }
           }
         }
         updateProjectedOverlays();
@@ -23298,15 +23558,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         // nhanh chỉ đạt ~54%). Tia mới đã tính ở trên; chỉ cần giao với
         // mặt phẳng kéo rồi cộng grabOffset như lúc di chuột. Nếu tia song
         // song mặt phẳng thì giữ nguyên tọa độ cũ.
+        // Bộ xương người: chốt vị trí thả bằng tia giao với MẶT SÀN
+        // (y = 0), kẹp trong giới hạn sàn (kẹp chi tiết do dock override
+        // ngay sau lo tiếp).
+        const isSkeletonDrop =
+          draggedAsset.geometry.proceduralArchetype === 'skeleton';
         if (
           computePointerupDropXZ(
             raycaster.ray,
-            _rayPlane,
+            isSkeletonDrop ? _floorRayPlane : _rayPlane,
             null,
             ds.grabOffsetX,
             ds.grabOffsetZ,
-            BENCH_LIMIT_X,
-            BENCH_LIMIT_Z,
+            isSkeletonDrop ? SKELETON_FLOOR_LIMIT_X_M : BENCH_LIMIT_X,
+            isSkeletonDrop ? SKELETON_FLOOR_LIMIT_Z_M : BENCH_LIMIT_Z,
             _dragIntersect,
           )
         ) {
@@ -23322,6 +23587,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           ds.lastZ,
           raycaster.ray,
         );
+        // Bộ xương người: không dock vào bàn/kệ/bình — chỉ lăn trên sàn
+        // (kẹp vị trí, tránh bàn/kệ/tường/ổ điện), dừng đúng chỗ thả.
+        if (isSkeletonDrop) {
+          const clamped = clampSkeletonFloorPosition(ds.lastX, ds.lastZ);
+          dock = {
+            pos: [clamped.x, SKELETON_POSITION_Y_M, clamped.z],
+            targetInstanceId: null,
+            slot: 'bench',
+            hint: null,
+            snapRingPos: null,
+          };
+        }
         if (
           dock.slot === 'bench' &&
           lastHoverSlot === 'pour-liquid' &&
@@ -23454,7 +23731,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         }
 
         // Hỗ trợ thao tác "Quăng đồ" (flick/toss): đặt lên Kệ kính 2 tầng phía sau với nguyên kích thước 1:1 và có thể kéo lấy ra!
-        if (dock.slot === 'bench' && ds.velZ < -0.008) {
+        if (dock.slot === 'bench' && ds.velZ < -0.008 && !isSkeletonDrop) {
           const projectedThrowX = ds.targetPos.x + ds.velX * 14;
           const projectedThrowZ = ds.targetPos.z + ds.velZ * 14;
           if (
@@ -23991,10 +24268,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
         }
         const finalY =
-          dock.slot === 'balance-pan'
-            ? 0.068
-            : dock.slot === 'tripod-top'
-              ? dock.pos[1] || 0.118
+          draggedAsset.geometry.proceduralArchetype === 'skeleton'
+            ? SKELETON_POSITION_Y_M
+            : dock.slot === 'balance-pan'
+              ? 0.068
+              : dock.slot === 'tripod-top'
+                ? dock.pos[1] || 0.118
               : dock.slot === 'mic-stand-yoke'
                 ? dock.pos[1] || MIC_YOKE_LOCAL_Y_M
                 : dock.slot === 'dyn-stand-slot-0' ||
@@ -24885,7 +25164,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           const ringRadius = THREE.MathUtils.clamp(halfSpan + 0.04, 0.08, 0.45);
           rotateRing.position.set(
             selectedObj.position.x,
-            BENCH_SURFACE_Y + 0.004,
+            selArch === 'skeleton' ? 0.004 : BENCH_SURFACE_Y + 0.004,
             selectedObj.position.z,
           );
           rotateRing.scale.setScalar(ringRadius);
@@ -25029,6 +25308,83 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     },
     [onNotify],
   );
+
+  // Bộ xương người — đưa camera lại gần bộ xương / vùng xương (dùng chung
+  // cơ chế cameraGoal damp λ=10 như các chế độ xem gần khác; người dùng
+  // xoay/quay bằng OrbitControls sẽ hủy đích camera).
+  const focusSkeletonCamera = useCallback(
+    (instanceId: string, regionId: string | null) => {
+      const camera = cameraRef.current;
+      const orbit = orbitRef.current;
+      const obj = instanceObjectsRef.current.get(instanceId);
+      if (!camera || !orbit || !obj) return;
+      const rt = getSkeletonRuntime(obj);
+      if (!rt) return;
+      const focus = new THREE.Vector3();
+      const dist = getSkeletonRegionFocusWorld(rt, regionId, focus);
+      const viewDir = new THREE.Vector3().subVectors(
+        camera.position,
+        orbit.target,
+      );
+      if (viewDir.lengthSq() < 1e-6) viewDir.set(-0.45, 0.35, 0.82);
+      viewDir.normalize();
+      if (viewDir.y < 0.15) {
+        viewDir.y = 0.15;
+        viewDir.normalize();
+      }
+      const goalPos = focus.clone().addScaledVector(viewDir, dist);
+      goalPos.y = THREE.MathUtils.clamp(goalPos.y, 0.3, 3.0);
+      goalPos.x = THREE.MathUtils.clamp(goalPos.x, -6.6, 6.6);
+      goalPos.z = THREE.MathUtils.clamp(goalPos.z, -3.5, 5.8);
+      cameraGoalPosRef.current = goalPos;
+      cameraGoalTargetRef.current = focus.clone();
+      requestRenderRef.current();
+    },
+    [],
+  );
+
+  const applySkeletonObserve = useCallback(
+    (next: typeof skeletonObserve) => {
+      skeletonObserveRef.current = next;
+      setSkeletonObserve(next);
+    },
+    [],
+  );
+
+  // Vào chế độ Quan sát & Tra cứu 360° của bộ xương (giữ lại các gạt
+  // xoay/nhãn/bộ lọc nếu đang xem đúng bộ xương đó).
+  const enterSkeletonObserve = useCallback(
+    (instanceId: string, regionId: string | null) => {
+      const prev = skeletonObserveRef.current;
+      const same = prev?.instanceId === instanceId;
+      applySkeletonObserve({
+        instanceId,
+        selectedRegionId: regionId,
+        autoRotate: same ? prev.autoRotate : false,
+        labelsVisible: same ? prev.labelsVisible : true,
+        filter: same ? prev.filter : 'all',
+      });
+      const obj = instanceObjectsRef.current.get(instanceId);
+      const rt = getSkeletonRuntime(obj);
+      if (rt) setSkeletonRegionHighlight(rt, null, regionId);
+      focusSkeletonCamera(instanceId, regionId);
+    },
+    [applySkeletonObserve, focusSkeletonCamera],
+  );
+
+  // Thoát chế độ xem xương: tắt highlight, bỏ chọn, về góc nhìn chuẩn.
+  const exitSkeletonObserve = useCallback(() => {
+    const prev = skeletonObserveRef.current;
+    if (prev) {
+      const obj = instanceObjectsRef.current.get(prev.instanceId);
+      const rt = getSkeletonRuntime(obj);
+      if (rt) setSkeletonRegionHighlight(rt, null, null);
+    }
+    skeletonHoverRef.current = null;
+    setSkeletonHoverLabel(null);
+    applySkeletonObserve(null);
+    handleFocusCameraPreset('bench-close');
+  }, [applySkeletonObserve, handleFocusCameraPreset]);
 
   // Chế độ Xem gần phản ứng hóa học: đưa camera lại sát bình chứa đang chọn để
   // nhìn rõ bọt khí, đổi màu, kết tủa. Dùng chung cơ chế cameraGoal (nội suy
@@ -25467,6 +25823,23 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           htmlEquipmentModuleRegistry.getModule(activeInstance.assetId)?.asset ??
           null
         : null;
+
+  // Bộ xương người: chọn bộ xương bằng bất kỳ đường nào (bấm trực tiếp,
+  // chip bàn, tìm kiếm...) cũng vào chế độ Quan sát 360°; bỏ chọn hoặc
+  // chọn món khác thì thoát chế độ xem (trả camera về góc nhìn chuẩn).
+  // Các guard bên trong khiến effect là no-op khi instance đổi mà chế độ
+  // xem vẫn đúng (vd: commit vị trí sau khi kéo tạo object mới).
+  useEffect(() => {
+    const arch = activeAsset?.geometry.proceduralArchetype;
+    const obs = skeletonObserveRef.current;
+    if (activeInstance && arch === 'skeleton') {
+      if (!obs || obs.instanceId !== activeInstance.instanceId) {
+        enterSkeletonObserve(activeInstance.instanceId, null);
+      }
+    } else if (obs) {
+      exitSkeletonObserve();
+    }
+  }, [activeInstance, activeAsset, enterSkeletonObserve, exitSkeletonObserve]);
 
   // ===========================================================================
   // MENU "CHẠY NHANH THÍ NGHIỆM MẪU" LUÔN THẤY ĐƯỢC (đợt sửa 3.3, LỖI 2a)
@@ -30861,6 +31234,82 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       );
                     })()}
 
+                  {/* Bộ xương người — bảng điều khiển chế độ Quan sát & Tra cứu 360° + thẻ thông tin. */}
+                  {activeAsset.geometry.proceduralArchetype === 'skeleton' &&
+                    skeletonObserve?.instanceId ===
+                      activeInstance.instanceId && (
+                      <SkeletonControls
+                        instance={activeInstance}
+                        selectedRegionId={skeletonObserve.selectedRegionId}
+                        autoRotate={skeletonObserve.autoRotate}
+                        labelsVisible={skeletonObserve.labelsVisible}
+                        filter={skeletonObserve.filter}
+                        onSelectRegion={(regionId) => {
+                          const obs = skeletonObserveRef.current;
+                          if (!obs) return;
+                          applySkeletonObserve({
+                            ...obs,
+                            selectedRegionId: regionId,
+                          });
+                          const obj = instanceObjectsRef.current.get(
+                            activeInstance.instanceId,
+                          );
+                          const rt = getSkeletonRuntime(obj);
+                          if (rt) {
+                            setSkeletonRegionHighlight(
+                              rt,
+                              skeletonHoverRef.current,
+                              regionId,
+                            );
+                          }
+                          focusSkeletonCamera(
+                            activeInstance.instanceId,
+                            regionId,
+                          );
+                          requestRenderRef.current();
+                        }}
+                        onToggleAutoRotate={() => {
+                          const obs = skeletonObserveRef.current;
+                          if (obs) {
+                            applySkeletonObserve({
+                              ...obs,
+                              autoRotate: !obs.autoRotate,
+                            });
+                          }
+                        }}
+                        onToggleLabels={() => {
+                          const obs = skeletonObserveRef.current;
+                          if (!obs) return;
+                          const next = !obs.labelsVisible;
+                          applySkeletonObserve({
+                            ...obs,
+                            labelsVisible: next,
+                          });
+                          if (!next) setSkeletonHoverLabel(null);
+                        }}
+                        onFilterChange={(f) => {
+                          const obs = skeletonObserveRef.current;
+                          if (obs) {
+                            applySkeletonObserve({ ...obs, filter: f });
+                          }
+                        }}
+                        onResetView={() => {
+                          const obs = skeletonObserveRef.current;
+                          focusSkeletonCamera(
+                            activeInstance.instanceId,
+                            obs?.selectedRegionId ?? null,
+                          );
+                        }}
+                        onExit={() => {
+                          exitSkeletonObserve();
+                          if (selectedInstanceIdRef.current) {
+                            selectedInstanceIdRef.current = null;
+                            onSelectInstanceRef.current(null);
+                          }
+                        }}
+                      />
+                    )}
+
                   {/* Giấy chỉ thị pH vạn năng — bảng điều khiển tập giấy / mẩu giấy. */}
                   {(activeAsset.geometry.proceduralArchetype ===
                     'ph-paper-booklet' ||
@@ -35726,6 +36175,23 @@ function buildEquipmentMesh(THREE, ctx) {
             </div>
           );
         })()}
+
+      {/* Bộ xương người — nhãn tên xương trôi theo con trỏ trong chế độ xem 360° */}
+      {skeletonHoverLabel && (
+        <div
+          className="pointer-events-none fixed z-40 rounded-lg bg-amber-500/95 border border-amber-400/60 text-slate-900 px-2.5 py-1 text-xs font-medium shadow-xl"
+          style={{
+            left: 0,
+            top: 0,
+            transform: `translate3d(${Math.min(
+              typeof window !== 'undefined' ? window.innerWidth - 180 : 800,
+              skeletonHoverLabel.x + 16,
+            )}px, ${Math.max(12, skeletonHoverLabel.y - 40)}px, 0)`,
+          }}
+        >
+          🦴 {skeletonHoverLabel.text}
+        </div>
+      )}
 
       {viewMode !== 'single-asset' && (
         <>

@@ -12,7 +12,7 @@
  *     hơn vàng. (Trường hợp mở bình khi tủ hút tắt đã xóa cùng tủ hút —
  *     mở bình giờ mở được luôn + cảnh báo khí 3 giây, xem A14–A16/C5–C6.)
  *  C. Test tích hợp qua model thật: NaCl3D (lọ natri, bình clo, kẹp gắp,
- *     muỗng đốt, nút cao su có thìa sắt, nút bần, dao cắt) + catalog 128
+ *     muỗng đốt, nút cao su có thìa sắt, nút bần, dao cắt) + catalog 129
  *     mục + buildProceduralEquipmentGroup + mapping instanceState +
  *     danger store.
  */
@@ -409,9 +409,9 @@ function testIntegration(): void {
   console.log('D. Model 3D + catalog + animation Natri + Clo:');
 
   check(
-    'D1. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật) sau khi thêm quả lắc + xi-lanh thu khí + 8 món mới + 3 món Na + H₂O + 4 món Al + O₂ + dây điện',
-    MOCK_EQUIPMENT_ASSETS.length === 128 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115 &&
+    'D1. Catalog có đúng 129 mục (116 thiết bị + 13 mẫu vật) sau khi thêm quả lắc + xi-lanh thu khí + 8 món mới + 3 món Na + H₂O + 4 món Al + O₂ + dây điện',
+    MOCK_EQUIPMENT_ASSETS.length === 129 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 116 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );

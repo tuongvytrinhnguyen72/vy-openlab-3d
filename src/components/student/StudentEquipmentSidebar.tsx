@@ -9,6 +9,8 @@ import {
 } from '../../three-runtime/EquipmentImagePreviewController';
 import { labSoundEngine } from '../../three-runtime/LabSoundEngine';
 import { isListableCatalogAsset } from '../../three-runtime/benchDropUtils';
+// FIX 5 — Nhãn cảnh báo mô hình tĩnh trong thư viện.
+import { STATIC_MODEL_WARNING_VI } from '../../domain/aiEquipmentDesignerUtils';
 import {
   Search,
   Plus,
@@ -592,7 +594,7 @@ export const StudentEquipmentSidebar: React.FC<StudentEquipmentSidebarProps> = (
           type="button"
           onClick={onOpenGlobalEquipmentLibrary}
           className="w-full mb-2 py-2 px-2.5 rounded-[8px] bg-[#059669] hover:bg-[#047857] border border-[#34D399] text-white text-[12px] font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs shrink-0"
-          title="Mở Kho Thiết Bị Dùng Chung (openlab_global_equipment) để chọn và đưa dụng cụ tự thiết kế kèm Bảng điều khiển vào dự án hiện tại"
+          title="Mở Kho Thiết Bị Dùng Chung để chọn và đưa dụng cụ tự thiết kế kèm Bảng điều khiển vào dự án hiện tại"
         >
           <Plus className="w-3.5 h-3.5 stroke-[3] shrink-0" />
           <span>+ Thêm thiết bị từ Kho chung</span>
@@ -1213,6 +1215,16 @@ export const StudentEquipmentSidebar: React.FC<StudentEquipmentSidebarProps> = (
                     >
                       {displayName}
                     </span>
+
+                    {/* FIX 5 — Dụng cụ "mô hình tĩnh" hiện rõ nhãn cảnh báo trong thư viện. */}
+                    {asset.operatingPrinciple === 'static-model' && (
+                      <span
+                        className="mt-1 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 text-amber-300 text-[10px] font-black leading-tight"
+                        title={STATIC_MODEL_WARNING_VI}
+                      >
+                        {STATIC_MODEL_WARNING_VI}
+                      </span>
+                    )}
                   </div>
                 );
               })}

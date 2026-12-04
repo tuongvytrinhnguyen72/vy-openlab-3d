@@ -17,7 +17,7 @@
  *  M. Môi trường tự do: dây điện là món trong catalog (lấy từ danh mục,
  *     cắm bằng kéo thả), không còn chế độ/challenge, không còn panel.
  *  O. Test model 3D (cầu chì, dây võng, đầu giắc kéo được, model dây
- *     catalog mới, catalog 128 mục) + mạng nơ-ron (node/cạnh của dây).
+ *     catalog mới, catalog 129 mục) + mạng nơ-ron (node/cạnh của dây).
  */
 
 import * as THREE from 'three';
@@ -754,7 +754,7 @@ function testDiagramAndModels(): void {
     check('O2. Model cầu chì có 2 cọc FUSE_IN / FUSE_OUT', fuseGroup.getObjectByName('terminal_FUSE_IN') !== undefined && fuseGroup.getObjectByName('terminal_FUSE_OUT') !== undefined);
     const fuseAsset = MOCK_EQUIPMENT_ASSETS.find((a) => a.assetId === 'OL3D-EQP-DC-FUSE-0001');
     check('O3. Catalog có cầu chì 1A (OL3D-EQP-DC-FUSE-0001, archetype dc-fuse-1a)', fuseAsset?.geometry.proceduralArchetype === 'dc-fuse-1a', `arch=${fuseAsset?.geometry.proceduralArchetype}`);
-    check('O4. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật) và có cầu chì mới', MOCK_EQUIPMENT_ASSETS.length === 128 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115 && !!fuseAsset, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
+    check('O4. Catalog có đúng 129 mục (116 thiết bị + 13 mẫu vật) và có cầu chì mới', MOCK_EQUIPMENT_ASSETS.length === 129 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 116 && !!fuseAsset, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
     if (fuseAsset) {
       const group = buildProceduralEquipmentGroup(fuseAsset, false);
       check('O5. Catalog → buildProceduralEquipmentGroup dựng đúng model cầu chì', group.getObjectByName('dc_fuse_1a') !== undefined);

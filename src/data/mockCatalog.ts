@@ -1512,6 +1512,100 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     },
   },
   {
+    assetId: 'OL3D-EQP-SKL-0001',
+    slug: 'bo-xuong-nguoi',
+    name: {
+      vi: 'Bộ xương người (mô hình Erler-Zimmer "Oscar" 178 cm) — SGK Sinh học 8',
+      en: 'Human Skeleton Model (Erler-Zimmer "Oscar" 178 cm)',
+    },
+    kind: 'equipment',
+    subject: 'biology',
+    category: 'biology-microscopy',
+    categoryIds: ['biology-microscopy'],
+    tags: [
+      'bo-xuong',
+      'xuong-nguoi',
+      'he-xuong',
+      'giai-phau',
+      'skeleton',
+      'sinh-hoc-8',
+      'khtn-8',
+      'oscar',
+    ],
+    summary:
+      'Mô hình giải phẫu đầy đủ 206 xương người lớn trên chân đế kim loại 5 bánh xe: bấm từng vùng xương để xem tên tiếng Việt + tên khoa học, loại xương, chức năng và khớp nối; xương xoay quanh trục đứng, kéo chân đế lăn trên sàn.',
+    textbookRef: {
+      bookTitle: 'SGK Sinh học 8 (Chương trình cũ) — Hệ vận động',
+      chapter: 'Chương I: Khái quát về cơ thể người — Hệ vận động',
+      lesson: 'Bài 7: Bộ xương',
+      figureRef: 'Poster THE SKELETAL SYSTEM + mô hình Erler-Zimmer "Oscar" 178 cm',
+      standardFunction:
+        'Trực quan hoá toàn bộ hệ xương người (206 xương: 80 trục + 126 chi), 3 phần (đầu, thân, chi) và 5 chức năng chung (nâng đỡ, bảo vệ, vận động, tạo máu, dự trữ khoáng).',
+      usageGuidelines:
+        'Bấm vào bộ xương để vào chế độ Quan sát & Tra cứu 360°: rê chuột lên từng xương để xem tên, bấm để mở thẻ thông tin; gõ tên xương vào ô tìm kiếm; kéo vòng xanh để xoay xương quanh trục đứng; kéo thân để lăn chân đế trên sàn.',
+      safetyNote:
+        'Mô hình nhựa — không để rơi vỡ; di chuyển bằng bánh xe, không kéo lê xương trên sàn.',
+    },
+    assetVersion: '1.0.0',
+    manifestSchemaVersion: '1.0.0',
+    moduleApiVersion: '1.0.0',
+    geometry: {
+      modelFormat: 'PROCEDURAL_PBR',
+      modelUri: 'procedural://openlab3d/human-skeleton@1.0.0',
+      modelFileVersion: '1.0.0',
+      proceduralArchetype: 'skeleton',
+      upAxis: 'Y',
+      anchor: 'base-center',
+      boundingBoxM: { width: 0.62, height: 1.77, depth: 0.59 },
+      dimensions: {
+        height: { value: 1780, unit: 'mm', status: 'verified' },
+        widthOrDiameter: { value: 620, unit: 'mm', status: 'measured' },
+        depth: { value: 590, unit: 'mm', status: 'measured' },
+      },
+      triangleCount: 32720,
+      materialCount: 22,
+      namedNodes: [
+        { nodeName: 'root', role: 'root', description: 'Tâm chân đế bộ xương' },
+        { nodeName: 'skeleton_spin_group', role: 'body', description: 'Nhóm xương xoay quanh trục đứng' },
+        { nodeName: 'skeleton_stand_group', role: 'body', description: 'Trục đứng + đế 5 chân + 5 bánh xe' },
+        { nodeName: 'skeleton_region_skull-cranium', role: 'body', description: 'Hộp sọ (sọ não) — 8 xương' },
+        { nodeName: 'skeleton_region_femur', role: 'body', description: 'Xương đùi — xương dài và chắc nhất cơ thể' },
+      ],
+      scaleValidation: 'verified',
+    },
+    scientificProperties: {
+      material: { value: 'Nhựa mô phỏng xương màu ngà + chân đế kim loại 5 bánh xe', status: 'verified' },
+      referenceMass: { value: 9000, unit: 'g', status: 'reported' },
+    },
+    measurementMetadata: {
+      isMeasuringInstrument: false,
+      measuredQuantity: 'none',
+    },
+    capabilities: [
+      { id: 'selectable', state: 'implemented' },
+      { id: 'translatable', state: 'implemented' },
+      { id: 'rotatable', state: 'implemented' },
+    ],
+    behaviorIds: ['bhv-core-spatial'],
+    validation: {
+      assetReviewStatus: 'published',
+      geometryStatus: 'verified',
+      metrologyStatus: 'verified',
+      behaviorStatus: 'implemented',
+      safetyStatus: 'reviewed',
+    },
+    provenance: {
+      createdBy: 'Tổ Sinh học KHTN',
+      authorRole: 'Giáo viên KHTN 8',
+      organization: 'OpenLab Vietnam',
+      sourceType: 'manufacturer-spec',
+      createdAt: '2026-12-04',
+      updatedAt: '2026-12-04',
+      license: 'CC BY-NC-SA 4.0',
+      redistributionAllowed: true,
+    },
+  },
+  {
     assetId: 'OL3D-EQP-DNA-0001',
     slug: 'dna-double-helix-model',
     name: {
@@ -12876,6 +12970,25 @@ export const INITIAL_DEMO_SCENE: LabScene = {
         baseLiquidLevelMl: 0,
         liquidLevelMl: 0,
       },
+    },
+    {
+      // Bộ xương người (Erler-Zimmer "Oscar" 178 cm) — mặc định bên phải
+      // phòng, sát góc tường sau-phải, cách vách phải ~35 cm, mặt hướng về
+      // phía trước (+Z). Đặt trên sàn (parentZone 'room-floor', y = -0,82).
+      instanceId: 'inst-skeleton-01',
+      assetId: 'OL3D-EQP-SKL-0001',
+      assetVersion: '1.0.0',
+      customLabel: 'Bộ xương người',
+      parentZone: 'room-floor',
+      transform: {
+        positionM: [6.6, -0.82, -3.3],
+        rotationRad: [0, 0, 0],
+        displayScale: [1, 1, 1],
+      },
+      visible: true,
+      locked: false,
+      labelVisible: true,
+      instanceState: { skeletonYawRad: 0 },
     },
   ],
 };

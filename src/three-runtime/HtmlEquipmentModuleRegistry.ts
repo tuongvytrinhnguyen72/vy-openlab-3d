@@ -116,6 +116,10 @@ export interface HtmlModuleInteractiveControlSpec {
   canBeWeighedOnBalance?: boolean;
   canHoldLiquid?: boolean;
   canSubmergeInVessel?: boolean;
+  /** FIX 5 — dụng cụ có đầu nối để cắm dây mạch điện (nguyên lý "Nối mạch được"). */
+  canConnectCircuit?: boolean;
+  /** FIX 5 — mô hình tĩnh: chỉ để xem hình dáng, chưa dùng được như thật. */
+  isStaticModel?: boolean;
   soundPhenomenon?: LabSoundPhenomenonType;
 }
 
@@ -1347,6 +1351,8 @@ class HtmlEquipmentModuleRegistryImpl {
       },
       equipmentGroupG: rawAsset.equipmentGroupG,
       physicsFidelityLevel: rawAsset.physicsFidelityLevel ?? 'L2',
+      // FIX 5 — nguyên lý hoạt động người dùng đã chọn (lưu cùng dụng cụ).
+      operatingPrinciple: rawAsset.operatingPrinciple,
     };
 
     const arch = normalizedAsset.geometry.proceduralArchetype;
@@ -1487,6 +1493,9 @@ class HtmlEquipmentModuleRegistryImpl {
       canHoldLiquid:
         parsedManifest.moduleControls?.canHoldLiquid ??
         (defaultStateKey === 'liquidLevelMl' || Boolean(capVal && capVal > 0)),
+      canConnectCircuit:
+        parsedManifest.moduleControls?.canConnectCircuit ?? false,
+      isStaticModel: parsedManifest.moduleControls?.isStaticModel ?? false,
       canSubmergeInVessel:
         parsedManifest.moduleControls?.canSubmergeInVessel ?? true,
       soundPhenomenon:

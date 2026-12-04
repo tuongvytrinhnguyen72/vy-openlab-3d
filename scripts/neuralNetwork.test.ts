@@ -186,13 +186,13 @@ function connectedComponent(start: string): Set<string> {
 function testAudit(): void {
   console.log('A. Kiểm toán phủ catalog');
   check(
-    `A1. Tổng số node = 128 (61 cũ + 67 mới)`,
-    NEURAL_DEVICE_NODES.length === 128,
+    `A1. Tổng số node = 129 (61 cũ + 68 mới)`,
+    NEURAL_DEVICE_NODES.length === 129,
     `got ${NEURAL_DEVICE_NODES.length}`,
   );
   check(
     `A2. Catalog có ${MOCK_EQUIPMENT_ASSETS.length} mục`,
-    MOCK_EQUIPMENT_ASSETS.length === 128,
+    MOCK_EQUIPMENT_ASSETS.length === 129,
     `got ${MOCK_EQUIPMENT_ASSETS.length}`,
   );
   const nodeByAsset = new Map(NEURAL_DEVICE_NODES.map((n) => [n.assetId, n]));
@@ -257,8 +257,8 @@ function testAudit(): void {
 function testEdges(): void {
   console.log('B. Cạnh synapse');
   check(
-    `B1. Tổng số cạnh = 177`,
-    NEURAL_SYNAPSE_EDGES.length === 177,
+    `B1. Tổng số cạnh = 181`,
+    NEURAL_SYNAPSE_EDGES.length === 181,
     `got ${NEURAL_SYNAPSE_EDGES.length}`,
   );
   const badSource = NEURAL_SYNAPSE_EDGES.filter((e) => !nodeIds.has(e.source));
@@ -381,8 +381,8 @@ function testConnectivity(): void {
 function testClusters(): void {
   console.log('D. Cụm bài');
   check(
-    `D1. Tổng số cụm = 13 (8 cũ + 5 mới)`,
-    EXPERIMENT_MACRO_CLUSTERS.length === 13,
+    `D1. Tổng số cụm = 14 (8 cũ + 6 mới)`,
+    EXPERIMENT_MACRO_CLUSTERS.length === 14,
     `got ${EXPERIMENT_MACRO_CLUSTERS.length}`,
   );
   const clusterIds = EXPERIMENT_MACRO_CLUSTERS.map((c) => c.id);
@@ -467,6 +467,7 @@ function testClusters(): void {
     'EXP-NA-H2O': 'Natri tác dụng với nước — KHTN 9, Bài 18 (thí nghiệm 4)',
     'EXP-AL-O2': 'Đốt bột nhôm trong không khí — KHTN 9, Bài 18',
     'EXP-P-O2': 'Đốt phosphor đỏ trong khí oxi — Bài 21 (KHTN 9)',
+    'EXP-SKELETON': 'Hệ xương người — Sinh học 8, Bài 7 (Bộ xương)',
   };
   const badTitle = Object.entries(EXPECTED_SGK_TITLES)
     .map(([id, title]) => {
@@ -475,7 +476,7 @@ function testClusters(): void {
     })
     .filter((x): x is string => x !== null);
   check(
-    'D10. Mọi cụm mang đúng nhãn bài SGK đã duyệt (13/13)',
+    'D10. Mọi cụm mang đúng nhãn bài SGK đã duyệt (14/14)',
     badTitle.length === 0,
     badTitle.join('; '),
   );

@@ -5,8 +5,8 @@
  *
  * Lỗi 1 — số đếm mâu thuẫn: trang chủ 115, nút thư viện 114, chân modal
  *   nơ-ron "128 thiết bị, 177 khớp nối" + số khớp nối đổi theo lựa chọn.
- *   Sự thật: catalog 128 mục = 115 thiết bị + 13 mẫu vật; mạng nơ-ron
- *   128 node / 177 cạnh; chỉ 1 món ẩn khỏi danh sách (mẩu giấy pH).
+ *   Sự thật: catalog 129 mục = 116 thiết bị + 13 mẫu vật; mạng nơ-ron
+ *   129 node / 181 cạnh; chỉ 1 món ẩn khỏi danh sách (mẩu giấy pH).
  * Lỗi 2 — nhãn món mới chép sai "66.3 g · 24.5 cm³" (số mặc định của Vật
  *   rắn kim loại) — khóa bằng massVolumeBadge: chỉ hiện số liệu thật.
  * Lỗi 4 — phương trình trong bảng chi tiết nơ-ron hiện mã LaTeX thô
@@ -46,14 +46,14 @@ console.log('A. Số đếm đồng nhất (lỗi 1)');
   const total = MOCK_EQUIPMENT_ASSETS.length;
   const equipment = MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length;
   const specimen = MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length;
-  check('A1a Catalog 128 mục', total === 128, `got ${total}`);
-  check('A1b 115 thiết bị', equipment === 115, `got ${equipment}`);
+  check('A1a Catalog 129 mục', total === 129, `got ${total}`);
+  check('A1b 116 thiết bị', equipment === 116, `got ${equipment}`);
   check('A1c 13 mẫu vật', specimen === 13, `got ${specimen}`);
-  check('A1d 115 + 13 = 128', equipment + specimen === total);
+  check('A1d 116 + 13 = 129', equipment + specimen === total);
   const listable = MOCK_EQUIPMENT_ASSETS.filter(isListableCatalogAsset);
   check(
-    'A1e Chỉ 1 món ẩn khỏi danh sách (mẩu giấy pH) → liệt kê 127',
-    listable.length === 127,
+    'A1e Chỉ 1 món ẩn khỏi danh sách (mẩu giấy pH) → liệt kê 128',
+    listable.length === 128,
     `got ${listable.length}`,
   );
   check(
@@ -61,8 +61,8 @@ console.log('A. Số đếm đồng nhất (lỗi 1)');
     MOCK_EQUIPMENT_ASSETS.filter((a) => a.hiddenFromCatalog).length === 1 &&
       byId('OL3D-EQP-PHP-0002')?.hiddenFromCatalog === true,
   );
-  check('A1g Mạng nơ-ron 128 node', NEURAL_DEVICE_NODES.length === 128, `got ${NEURAL_DEVICE_NODES.length}`);
-  check('A1h Mạng nơ-ron 177 cạnh', NEURAL_SYNAPSE_EDGES.length === 177, `got ${NEURAL_SYNAPSE_EDGES.length}`);
+  check('A1g Mạng nơ-ron 129 node', NEURAL_DEVICE_NODES.length === 129, `got ${NEURAL_DEVICE_NODES.length}`);
+  check('A1h Mạng nơ-ron 181 cạnh', NEURAL_SYNAPSE_EDGES.length === 181, `got ${NEURAL_SYNAPSE_EDGES.length}`);
   check(
     'A1i Mọi node nơ-ron khớp 1 mục catalog',
     NEURAL_DEVICE_NODES.every((n) => byId(n.assetId) !== undefined),

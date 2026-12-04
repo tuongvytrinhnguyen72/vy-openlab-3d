@@ -168,6 +168,7 @@ export type ProceduralArchetype =
   | 'photogate'
   | 'photogate-flag-card'
   | 'pendulum'
+  | 'skeleton'
   | 'optical-beam-lamp'
   | 'spring-dynamometer-stb-1n'
   | 'spring-dynamometer-stb-2-5n'
@@ -450,7 +451,12 @@ export interface SceneInstance {
   assetId: string;
   assetVersion: string;
   customLabel?: string;
-  parentZone: 'bench-main' | 'bench-scale' | 'bench-glassware' | 'retort-holder';
+  parentZone:
+    | 'bench-main'
+    | 'bench-scale'
+    | 'bench-glassware'
+    | 'retort-holder'
+    | 'room-floor';
   transform: {
     positionM: [number, number, number];
     rotationRad: [number, number, number];
@@ -1081,6 +1087,9 @@ export interface SceneInstance {
     }>;
     attachedToInstanceId?: string | null;
     attachedLocalOffset?: [number, number, number] | null;
+    // Bộ xương người (Erler-Zimmer "Oscar" 178 cm) — góc xoay của xương
+    // quanh trục đứng chân đế (rad), chân đế đứng yên khi xương xoay.
+    skeletonYawRad?: number;
     attachmentSlot?:
       | 'bench'
       | 'shelf'

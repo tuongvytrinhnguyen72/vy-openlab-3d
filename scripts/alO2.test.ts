@@ -22,7 +22,7 @@
  *  E. Test đốt trong bình O₂ + kẹp Keck (tháo/lắp, mở nút phải tháo kẹp
  *     trước) + nạp lại khí O₂.
  *  F. Test tích hợp qua model thật: AlO2-3D (lọ bột nhôm, đĩa kết tinh,
- *     giấy trắng, bình O₂ + kẹp Keck) + catalog 128 mục (sau khi xóa tủ hút) + buildProceduralEquipmentGroup
+ *     giấy trắng, bình O₂ + kẹp Keck) + catalog 129 mục (sau khi xóa tủ hút) + buildProceduralEquipmentGroup
  *     + mapping instanceState + danger store + mạng nơ-ron (4 node mới,
  *     cụm EXP-AL-O2, mọi node có ≥ 1 cạnh).
  */
@@ -621,8 +621,8 @@ console.log('F. Tích hợp qua model thật + catalog + mạng nơ-ron');
   updateAlO2FlaskVisuals(flask, stOpen, false);
   check('F3f Mở nút bình O₂: nút nhấc lên + nghiêng', (flask.getObjectByName('o2_stopper')?.position.y ?? 0) > 0.11);
 
-  // F4: catalog 128 mục (sau khi xóa tủ hút), 4 assetId mới đúng archetype.
-  check('F4a Catalog có 128 mục', MOCK_EQUIPMENT_ASSETS.length === 128, `got ${MOCK_EQUIPMENT_ASSETS.length}`);
+  // F4: catalog 129 mục (sau khi xóa tủ hút), 4 assetId mới đúng archetype.
+  check('F4a Catalog có 129 mục', MOCK_EQUIPMENT_ASSETS.length === 129, `got ${MOCK_EQUIPMENT_ASSETS.length}`);
   const byId = new Map(MOCK_EQUIPMENT_ASSETS.map((a) => [a.assetId, a]));
   const newItems: Array<[string, string]> = [
     ['OL3D-EQP-ALP-0001', 'al-powder-bottle'],
@@ -657,7 +657,7 @@ console.log('F. Tích hợp qua model thật + catalog + mạng nơ-ron');
   for (const id of ['al-powder-bottle', 'crystallizing-dish', 'white-paper', 'o2-flask']) {
     check(`F7a Mạng nơ-ron có node ${id}`, nodeIds.has(id));
   }
-  check('F7b Mạng nơ-ron có 128 node', NEURAL_DEVICE_NODES.length === 128, `got ${NEURAL_DEVICE_NODES.length}`);
+  check('F7b Mạng nơ-ron có 129 node', NEURAL_DEVICE_NODES.length === 129, `got ${NEURAL_DEVICE_NODES.length}`);
   const cluster = EXPERIMENT_MACRO_CLUSTERS.find((c) => c.id === 'EXP-AL-O2');
   check('F7c Mạng nơ-ron có cụm EXP-AL-O2 (KHTN 9 Bài 18)', cluster?.title.includes('KHTN 9, Bài 18') === true);
   check('F7d Cụm EXP-AL-O2 có đủ 4 món mới + kẹp gắp + muỗng đốt + đèn cồn', ['al-powder-bottle', 'crystallizing-dish', 'white-paper', 'o2-flask', 'metal-tongs', 'combustion-spoon', 'alcohol-lamp'].every((d) => cluster?.deviceIds.includes(d)));
@@ -683,8 +683,8 @@ console.log('F. Tích hợp qua model thật + catalog + mạng nơ-ron');
   ];
   const newEdges = NEURAL_SYNAPSE_EDGES.filter((e) => NEW_EDGE_IDS.includes(e.id));
   check('F7f Có 8 cạnh mới cho bài Al+O₂', newEdges.length === 8, `got ${newEdges.length}`);
-  check('F7g Tổng số cạnh = 177', NEURAL_SYNAPSE_EDGES.length === 177, `got ${NEURAL_SYNAPSE_EDGES.length}`);
-  check('F7h Tổng số cụm = 13', EXPERIMENT_MACRO_CLUSTERS.length === 13, `got ${EXPERIMENT_MACRO_CLUSTERS.length}`);
+  check('F7g Tổng số cạnh = 181', NEURAL_SYNAPSE_EDGES.length === 181, `got ${NEURAL_SYNAPSE_EDGES.length}`);
+  check('F7h Tổng số cụm = 14', EXPERIMENT_MACRO_CLUSTERS.length === 14, `got ${EXPERIMENT_MACRO_CLUSTERS.length}`);
 
   // F8: danger store subscribe/set/clear.
   clearAlO2Alerts();

@@ -760,6 +760,24 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     glyphIcon: '🔬'
   },
   {
+    id: 'human-skeleton',
+    assetId: 'OL3D-EQP-SKL-0001',
+    nameVi: 'Bộ xương người (mô hình Erler-Zimmer "Oscar" 178 cm)',
+    nameStudent: 'Bộ xương người',
+    shortKeyword: 'Bộ xương',
+    nameEn: 'Human Skeleton Model',
+    category: 'G09_BIOLOGY',
+    subject: 'biology',
+    grades: ['grade8'],
+    ports: [],
+    studentPorts: ['Hộp sọ', 'Cột sống', 'Lồng ngực', 'Xương đùi'],
+    description: 'Mô hình giải phẫu đầy đủ 206 xương trên chân đế 5 bánh xe: bấm từng vùng xương để xem tên, loại xương, chức năng và khớp nối theo SGK Sinh học 8.',
+    studentTip: 'Bấm vào bộ xương để vào chế độ xem 360° — rê chuột xem tên từng xương, bấm để đọc thẻ thông tin!',
+    mathFormula: '206 = 80\\,\\text{(trục)} + 126\\,\\text{(chi)}',
+    sgkFormula: 'Bộ xương người: 206 xương — Sinh học 8, Bài 7',
+    glyphIcon: '🦴'
+  },
+  {
     id: 'dna-model',
     assetId: 'OL3D-EQP-DNA-0001',
     nameVi: 'Mô hình cấu trúc phân tử DNA xoắn kép',
@@ -4448,6 +4466,50 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
     causalRule: 'Kẹp của giá đỡ giữ cổ bình cầu chưng cất cố định khi đun nóng để chưng cất rượu',
     studentCausal: 'Kẹp giá đỡ giữ cổ bình cầu → Bình đứng vững khi đun chưng cất!',
     experimentContext: 'Giữ bình cầu chưng cất bằng giá đỡ'
+  },
+  {
+    id: 'SYN-SKL-MIC',
+    source: 'human-skeleton',
+    target: 'microscope',
+    type: 'microscopy_dock',
+    weight: 0.9,
+    signalSpeed: 1.1,
+    causalRule: 'Đặt tiêu bản mô xương dưới kính hiển vi để quan sát tế bào xương và cấu trúc xương xốp chứa tủy đỏ tạo máu',
+    studentCausal: 'Soi mô xương dưới kính hiển vi → Nhìn thấy tế bào xương và tủy đỏ tạo máu!',
+    experimentContext: 'Quan sát mô xương dưới kính hiển vi'
+  },
+  {
+    id: 'SYN-SKL-CAL',
+    source: 'human-skeleton',
+    target: 'vernier-caliper',
+    type: 'mechanical_clamp',
+    weight: 0.85,
+    signalSpeed: 1.2,
+    causalRule: 'Dùng thước cặp đo đường kính và chiều dài xương (xương đùi, xương cánh tay) để so sánh kích thước và theo dõi sự lớn lên của xương',
+    studentCausal: 'Kẹp thước cặp vào xương đùi → Đo được xương dài bao nhiêu!',
+    experimentContext: 'Đo kích thước xương bằng thước cặp'
+  },
+  {
+    id: 'SYN-SKL-DYN',
+    source: 'human-skeleton',
+    target: 'spring-dynamometer-stb-5n',
+    type: 'mechanical_hook',
+    weight: 0.85,
+    signalSpeed: 1.2,
+    causalRule: 'Cơ bám vào xương như đòn bẩy: lực kế lò xo đo lực kéo của cơ truyền qua xương khi co cơ',
+    studentCausal: 'Cơ kéo xương như đòn bẩy → Lực kế đo được lực kéo của cơ!',
+    experimentContext: 'Đo lực cơ qua đòn bẩy xương'
+  },
+  {
+    id: 'SYN-SKL-DNA',
+    source: 'human-skeleton',
+    target: 'dna-model',
+    type: 'mechanical_support',
+    weight: 0.8,
+    signalSpeed: 1.1,
+    causalRule: 'Thông tin di truyền trong DNA quy định sự phát triển, hình dạng và độ dài của xương (ví dụ gen quy định chiều cao)',
+    studentCausal: 'DNA chứa "bản thiết kế" của xương → Gen quy định xương dài hay ngắn!',
+    experimentContext: 'Gen di truyền quy định sự phát triển của xương'
   }
 ];
 
@@ -5154,6 +5216,52 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
         activeDeviceIds: ['o2-flask', 'litmus-paper-booklet-blue'],
         activeSynapseIds: ['SYN-O2F-LTM'],
         focusNote: 'Dung dịch H₃PO₄ trong bình có thể lấy ra dùng lại làm chất phản ứng (tái sử dụng sản phẩm). Dọn dẹp khi bình còn nóng thì bị chặn đỏ.'
+      }
+    ]
+  },
+  {
+    id: 'EXP-SKELETON',
+    title: 'Hệ xương người — Sinh học 8, Bài 7 (Bộ xương)',
+    subject: 'Sinh học',
+    grade: 'KHTN 8',
+    gradeCode: 'grade8',
+    deviceIds: ['human-skeleton', 'microscope', 'vernier-caliper'],
+    description: 'Mô hình giải phẫu đầy đủ 206 xương người lớn (Erler-Zimmer "Oscar" 178 cm) trên chân đế 5 bánh xe, đặt bên phải phòng thí nghiệm sát góc tường. Bấm vào bộ xương để vào chế độ Quan sát & Tra cứu 360°: rê chuột xem tên từng vùng xương, bấm để đọc thẻ thông tin (tên Việt + tên khoa học, loại xương, chức năng, khớp nối). Bài này KHÔNG có danh sách bước khóa: học sinh tự do quan sát, xoay xương quanh trục đứng và lăn chân đế trên sàn.',
+    studentGoal: 'Bộ xương người có bao nhiêu xương, chia làm mấy phần, và mỗi loại xương làm nhiệm vụ gì?',
+    coreEquation: '206 = 80\\,\\text{(trục)} + 126\\,\\text{(chi)}',
+    sgkFormula: 'Bộ xương người: 206 xương (80 trục + 126 chi) — Sinh học 8, Bài 7',
+    steps: [
+      {
+        stepNumber: 1,
+        title: 'Gợi ý 1: Xem toàn thân (tự do quan sát)',
+        instruction: 'Bấm vào bộ xương để vào chế độ xem 360°: đọc thẻ tổng quan (206 xương, 3 phần, 5 chức năng chung), kéo vòng xanh để xoay xương quanh trục đứng, kéo thân để lăn chân đế trên sàn.',
+        activeDeviceIds: ['human-skeleton'],
+        activeSynapseIds: [],
+        focusNote: 'Bộ xương đứng bên phải phòng, sát góc tường, cách vách phải ~35 cm, mặt hướng về phía trước.'
+      },
+      {
+        stepNumber: 2,
+        title: 'Gợi ý 2: Tra cứu từng vùng xương',
+        instruction: 'Rê chuột lên từng xương để xem tên, bấm vào xương để mở thẻ thông tin (tên Việt + tên khoa học, loại xương, chức năng, khớp nối). Gõ "xương đùi", "cột sống" hay "hộp sọ" vào ô tìm kiếm để camera tự xoay tới vùng đó.',
+        activeDeviceIds: ['human-skeleton'],
+        activeSynapseIds: [],
+        focusNote: 'Xương đùi là xương dài và chắc nhất cơ thể; xương bàn đạp trong tai là xương nhỏ nhất (~3 mm).'
+      },
+      {
+        stepNumber: 3,
+        title: 'Gợi ý 3: So sánh các loại xương',
+        instruction: 'Dùng bộ lọc Toàn thân / Xương đầu / Xương thân / Chi trên / Chi dưới để xem từng nhóm: xương dài (đùi, cánh tay), xương ngắn (cổ tay), xương dẹt (sọ, sườn), xương không đều (đốt sống), xương vừng (bánh chè).',
+        activeDeviceIds: ['human-skeleton'],
+        activeSynapseIds: [],
+        focusNote: 'Cột sống cong 4 chỗ thành 2 chữ S giúp đứng thẳng và giảm chấn động; đĩa đệm xanh/vàng giữa các đốt làm giảm xóc.'
+      },
+      {
+        stepNumber: 4,
+        title: 'Gợi ý 4: Nối với kính hiển vi + thước cặp',
+        instruction: 'Đặt tiêu bản mô xương dưới kính hiển vi để quan sát tế bào xương và tủy đỏ tạo máu; dùng thước cặp đo chiều dài xương đùi, xương cánh tay để so sánh kích thước.',
+        activeDeviceIds: ['human-skeleton', 'microscope', 'vernier-caliper'],
+        activeSynapseIds: ['SYN-SKL-MIC', 'SYN-SKL-CAL'],
+        focusNote: 'Tủy đỏ trong xương xốp sản xuất hồng cầu, bạch cầu, tiểu cầu; xương còn dự trữ canxi + phospho.'
       }
     ]
   }

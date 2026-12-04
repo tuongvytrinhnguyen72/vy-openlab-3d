@@ -67,6 +67,7 @@ import {
   buildPhotogateModel,
 } from './Photogate3D';
 import { buildPendulumModel } from './Pendulum3D';
+import { buildSkeletonModel } from './Skeleton3D';
 import {
   applyPhPaperBookletState,
   buildPhPaperBookletModel,
@@ -4184,6 +4185,15 @@ export function buildProceduralEquipmentGroup(
     case 'pendulum': {
       addContactShadow(root, 0.08, 0.07);
       root.add(buildPendulumModel(isSoftwareGl));
+      break;
+    }
+
+    // Bộ xương người Erler-Zimmer "Oscar" 178 cm: 16 vùng xương bấm chọn
+    // riêng, chân đế kim loại 5 bánh xe chạm sàn. Bóng tiếp xúc rộng theo
+    // chân đế (0,36 m) để không bị lơ lửng trên sàn.
+    case 'skeleton': {
+      addContactShadow(root, 0.36, 0.33);
+      root.add(buildSkeletonModel());
       break;
     }
 

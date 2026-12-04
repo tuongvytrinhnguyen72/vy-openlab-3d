@@ -28,6 +28,30 @@ import {
   getParametricTemplateById,
   generateAiEquipmentDesign,
 } from '../../services/aiEquipmentBuilderService';
+// FIX 1–5: logic thuần cho studio AI (làm tròn, chuẩn hóa phác thảo,
+// tự điền mẫu, kiểm tra dữ liệu, gợi ý hỏi đáp, nguyên lý hoạt động).
+import {
+  findDuplicateEquipmentName,
+  formatCm1,
+  getCompatiblePrinciples,
+  getOperatingPrincipleLabelVi,
+  getQaSuggestions,
+  getTemplateDefaults,
+  isCylindricalTemplateId,
+  normalizeSketchParts,
+  OPERATING_PRINCIPLES,
+  QA_SKIPPED_STATUS_VI,
+  redistributeBlockHeight,
+  resolveOperatingPrinciple,
+  round1,
+  setBlockWidthCm,
+  sketchHeightMismatchCm,
+  sketchTotalHeightCm,
+  STATIC_MODEL_WARNING_VI,
+  validateBeforeSave,
+  validateDesignerInput,
+} from '../../domain/aiEquipmentDesignerUtils';
+import type { AiOperatingPrincipleId } from '../../domain/aiEquipmentDesignerUtils';
 import { EquipmentThumbnailSvg } from '../common/EquipmentThumbnailSvg';
 import {
   Home,
@@ -156,6 +180,16 @@ export const StudentAiEquipmentDesignerView: React.FC<
   const [isRefiningModel, setIsRefiningModel] = useState<boolean>(false);
   const [refinementHistory, setRefinementHistory] = useState<string[]>([]);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  // FIX 5 — Nguyên lý hoạt động đã chọn (bắt buộc chọn trước khi lưu).
+  const [selectedOperatingPrinciple, setSelectedOperatingPrinciple] =
+    useState<AiOperatingPrincipleId | null>(null);
+  // FIX 4 — Người dùng đã bỏ qua bước hỏi đáp thì hiện rõ dòng trạng thái.
+  const [qaSkipped, setQaSkipped] = useState<boolean>(false);
+  // FIX 1 — Nhãn kích thước trên khối đang sửa trực tiếp tại chỗ (h: cao, w: rộng/Ø).
+  const [editingCallout, setEditingCallout] = useState<{
+    partIndex: number;
+    field: 'h' | 'w';
+  } | null>(null);
   const refinementInputRef = useRef<HTMLInputElement | null>(null);
   const clarificationInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -410,6 +444,8 @@ export const StudentAiEquipmentDesignerView: React.FC<
     setClarificationMemory(nextMemory);
     setClarificationInput('');
     setClarificationCheck(null);
+    // Người dùng đã trả lời hỏi đáp → không còn trạng thái "bỏ qua".
+    setQaSkipped(false);
 
     // Tự động trích xuất kích thước nếu người dùng nhập trong câu trả lời làm rõ (VD: "Cao 16 cm, rộng 10 cm")
     const hFound = answerText.match(
@@ -477,6 +513,8 @@ export const StudentAiEquipmentDesignerView: React.FC<
         }, 40);
         return;
       }
+      // FIX 4 — Hệ thống tự bỏ qua bước hỏi đáp (đủ dữ kiện) thì ghi rõ.
+      setQaSkipped(true);
     }
 
     const fallbackNameFromImage = uploadedImageName
@@ -739,7 +777,19 @@ export const StudentAiEquipmentDesignerView: React.FC<
         result.rawHtmlModule,
       );
 
-      setGeneratedBlueprint({ ...result.blueprint });
+      // FIX 1 — Chuẩn hóa khối phác thảo AI trả về ngay khi nhận: tổng chiều
+      // cao các khối = chiều cao đã nhập, Ø khối chính = Ø đã nhập.
+      const normalizedBlueprint: AiEquipmentBlueprint = {
+        ...result.blueprint,
+        customParts: result.blueprint.customParts
+          ? normalizeSketchParts(
+              result.blueprint.customParts,
+              result.blueprint.baseShapeType === 'Cylinder',
+            )
+          : result.blueprint.customParts,
+      };
+      setGeneratedBlueprint(normalizedBlueprint);
+      setSelectedOperatingPrinciple(null);
       setGeneratedHtmlSource(result.rawHtmlModule);
       setGeneratedPackage({ ...pkg });
       livePkgRef.current = pkg;
@@ -925,6 +975,10 @@ export const StudentAiEquipmentDesignerView: React.FC<
               10,
           );
 
+    // FIX 1 — Chuẩn hóa mọi thay đổi phác thảo (kéo, sửa ô nhập, thêm/xóa):
+    // tổng chiều cao các khối luôn = chiều cao đã nhập, Ø khối chính = Ø đã nhập.
+    const normalizedParts = normalizeSketchParts(nextParts, isCylinderShape);
+
     // 1. Đồng bộ ngược lên các ô thông số kích thước (cm) & chất liệu ở Bước 1
     setHeightCm(String(currentH));
     setWidthCm(String(currentW));
@@ -956,7 +1010,7 @@ export const StudentAiEquipmentDesignerView: React.FC<
       ? [
           `Chiều cao (H): ${currentH} cm (Đã đồng bộ từ Phác thảo 2D)`,
           `Đường kính trụ tròn (Ø): ${currentW} cm (Đối xứng trụ tròn Ø = ${currentW} cm)`,
-          `Số khối cấu tạo: ${nextParts.length} bộ phận · Độ mờ kính α = ${effectiveGlassOpacity}`,
+          `Số khối cấu tạo: ${normalizedParts.length} bộ phận · Độ mờ kính α = ${effectiveGlassOpacity}`,
           `Khối lượng (m): ${parsedMass} g`,
           ...(parsedCap ? [`Dung tích định mức (V): ${parsedCap} ml`] : []),
           ...(parsedFocal ? [`Tiêu cự quang học (f): ${parsedFocal} cm`] : []),
@@ -966,7 +1020,7 @@ export const StudentAiEquipmentDesignerView: React.FC<
           `Chiều cao (H): ${currentH} cm (Đã đồng bộ từ Phác thảo 2D)`,
           `Chiều rộng ngang (W): ${currentW} cm (Đã đồng bộ từ Phác thảo 2D)`,
           `Chiều sâu / Bề dày (D): ${currentD} cm`,
-          `Số khối cấu tạo: ${nextParts.length} bộ phận · Độ mờ kính α = ${effectiveGlassOpacity}`,
+          `Số khối cấu tạo: ${normalizedParts.length} bộ phận · Độ mờ kính α = ${effectiveGlassOpacity}`,
           `Khối lượng (m): ${parsedMass} g`,
           `Chất liệu: ${matText}`,
         ];
@@ -981,9 +1035,9 @@ export const StudentAiEquipmentDesignerView: React.FC<
       secondaryColorHex: effectiveSecondaryHex,
       accentColorHex: effectiveAccentHex,
       glassOpacity: effectiveGlassOpacity,
-      customParts: nextParts,
+      customParts: normalizedParts,
       appliedParametersSummaryVi: updatedAppliedParams,
-      structuralComponents: nextParts.map(
+      structuralComponents: normalizedParts.map(
         (p, idx) =>
           `${idx + 1}. ${p.partName} (Cao ${(p.relativeScale[1] * currentH).toFixed(1)} cm × ${isCylinderShape ? 'Ø' : 'Rộng'} ${(p.relativeScale[0] * currentW).toFixed(1)} cm · Vị trí Y ${Math.round((p.relativePos[1] || 0.3) * 100)}%)`,
       ),
@@ -1063,6 +1117,122 @@ export const StudentAiEquipmentDesignerView: React.FC<
     setStatusBanner(
       `🗑️ Đã xóa khối "${partIndex + 1}. ${removedPart.partName}" khỏi phác thảo 2D và tự động căn chỉnh lại vị trí Y cho ${realignedParts.length} khối còn lại.`,
     );
+  };
+
+  /**
+   * FIX 2 — Chọn mẫu (Template) thì tự điền kích thước chuẩn, khối lượng,
+   * dung tích và nhóm dụng cụ vào các ô nhập (không để 0.0). Bỏ chọn thì
+   * giữ nguyên các giá trị hiện tại.
+   */
+  const applyTemplateDefaults = (
+    templateId: AiEquipmentShapeFamily | '',
+  ) => {
+    setSelectedTemplateId(templateId);
+    if (!templateId) return;
+    const defaults = getTemplateDefaults(templateId);
+    if (defaults) {
+      setHeightCm(String(defaults.heightCm));
+      setWidthCm(String(defaults.widthCm));
+      setDepthCm(String(defaults.depthCm));
+      setMassG(String(defaults.massG));
+      setCapacityMl(
+        defaults.capacityMl === null ? '' : String(defaults.capacityMl),
+      );
+    }
+    const templateDef = PARAMETRIC_3D_TEMPLATES.find(
+      (tpl) => tpl.templateId === templateId,
+    );
+    if (templateDef) {
+      setCategory(templateDef.defaultCategory);
+    }
+  };
+
+  /**
+   * FIX 1 (sửa trực tiếp) — Sửa chiều cao 1 khối bằng ô nhập: giữ nguyên
+   * tổng chiều cao đã nhập, các khối khác tự co/giãn cho vừa tổng.
+   */
+  const handlePartHeightInput = (partIndex: number, newHeightCm: number) => {
+    if (!generatedBlueprint) return;
+    const currentParts = getActive2DParts(generatedBlueprint);
+    const totalH = Math.max(
+      2,
+      Number(heightCm) ||
+        generatedPackage?.asset.geometry.dimensions.height.value ||
+        20,
+    );
+    const redistributed = redistributeBlockHeight(
+      currentParts,
+      partIndex,
+      round1(newHeightCm),
+      round1(totalH),
+    );
+    sync2DBlueprintAndRecompile3D(redistributed);
+  };
+
+  /**
+   * FIX 1 (sửa trực tiếp) — Sửa chiều rộng/Ø 1 khối bằng ô nhập. Với khối
+   * chính của hình trụ, Ø luôn bằng Ø đã nhập ở Bước 1 nên sửa ở đây sẽ
+   * đổi luôn Ø chung (đồng bộ ngược lên ô nhập).
+   */
+  const handlePartWidthInput = (partIndex: number, newWidthCm: number) => {
+    if (!generatedBlueprint) return;
+    const currentParts = getActive2DParts(generatedBlueprint);
+    const totalW = Math.max(
+      1.5,
+      Number(widthCm) ||
+        generatedPackage?.asset.geometry.dimensions.widthOrDiameter.value ||
+        12,
+    );
+    const isCylinderShape = generatedBlueprint.baseShapeType === 'Cylinder';
+    const mainIdx = currentParts.reduce(
+      (best, part, idx) =>
+        (part.relativeScale[1] || 0) > (currentParts[best].relativeScale[1] || 0)
+          ? idx
+          : best,
+      0,
+    );
+    if (isCylinderShape && partIndex === mainIdx) {
+      // Đổi Ø của khối chính = đổi Ø chung của dụng cụ.
+      sync2DBlueprintAndRecompile3D(
+        currentParts,
+        undefined,
+        round1(newWidthCm),
+      );
+      return;
+    }
+    const updated = setBlockWidthCm(
+      currentParts,
+      partIndex,
+      round1(newWidthCm),
+      round1(totalW),
+    );
+    sync2DBlueprintAndRecompile3D(updated);
+  };
+
+  /**
+   * FIX 5 — Chọn nguyên lý hoạt động: ghi vào blueprint rồi biên dịch lại
+   * ngay để gói module mang theo nguyên lý + hành vi thật của nó.
+   */
+  const handleSelectOperatingPrinciple = (principleId: AiOperatingPrincipleId) => {
+    if (!generatedBlueprint) return;
+    const resolved = resolveOperatingPrinciple(
+      generatedBlueprint.shapeFamily,
+      principleId,
+    );
+    setSelectedOperatingPrinciple(resolved);
+    const currentParts = getActive2DParts(generatedBlueprint);
+    sync2DBlueprintAndRecompile3D(currentParts, undefined, undefined, undefined, {
+      operatingPrinciple: resolved,
+    });
+    if (resolved !== principleId) {
+      setStatusBanner(
+        `Nguyên lý "${getOperatingPrincipleLabelVi(principleId)}" không gắn được vào hình dáng này nên đã dùng "${getOperatingPrincipleLabelVi('static-model')}" — ${STATIC_MODEL_WARNING_VI}.`,
+      );
+    } else {
+      setStatusBanner(
+        `Đã chọn nguyên lý hoạt động: "${getOperatingPrincipleLabelVi(resolved)}".`,
+      );
+    }
   };
 
   /**
@@ -2008,7 +2178,7 @@ export const StudentAiEquipmentDesignerView: React.FC<
     setShowRefinementBox(false);
     setPreviewMode('3d');
     setStatusBanner(
-      `Đã đồng bộ 100% Bản phác thảo 2D (Cao ${heightCm || generatedPackage.asset.geometry.dimensions.height.value} cm × Rộng/Ø ${widthCm || generatedPackage.asset.geometry.dimensions.widthOrDiameter.value} cm) sang Three.js để dựng mô hình 3D hoàn chỉnh cho "${generatedBlueprint.nameVi}".`,
+      `Đã đồng bộ 100% Bản phác thảo 2D (Cao ${heightCm || generatedPackage.asset.geometry.dimensions.height.value} cm × Rộng/Ø ${widthCm || generatedPackage.asset.geometry.dimensions.widthOrDiameter.value} cm) để dựng mô hình 3D hoàn chỉnh cho "${generatedBlueprint.nameVi}".`,
     );
   };
 
@@ -2312,10 +2482,17 @@ export const StudentAiEquipmentDesignerView: React.FC<
    * Bước 4A: Nút [💾 Xác nhận lưu vào kho] -> Lưu trọn gói vào Kho Thiết Bị Dùng Chung (`openlab_global_equipment`) độc lập với từng dự án
    */
   const handleSaveOnlyToGlobalLibrary = () => {
+    // FIX 5 — Chặn lưu khi chưa chọn nguyên lý (phòng khi nút bị bấm bằng cách khác).
+    if (validateBeforeSave(selectedOperatingPrinciple).length > 0) {
+      setStatusBanner(
+        'Chưa chọn nguyên lý hoạt động. Hãy chọn 1 nguyên lý ở bước trên trước khi lưu vào kho.',
+      );
+      return;
+    }
     const saved = persistCurrentEquipmentToGlobalLibrary();
     if (!saved) return;
     setSavedToGlobalNotice(
-      `Đã lưu "${saved.registeredPkg.asset.name.vi}" kèm Bảng điều khiển (${saved.registeredPkg.moduleControls.label}: ${liveControlValue} ${saved.registeredPkg.moduleControls.unit}) vào Kho Thiết Bị Dùng Chung (openlab_global_equipment)! Mọi dự án đều có thể gọi tới qua nút [+ Thêm thiết bị từ Kho chung].`,
+      `Đã lưu "${saved.registeredPkg.asset.name.vi}" kèm Bảng điều khiển (${saved.registeredPkg.moduleControls.label}: ${liveControlValue} ${saved.registeredPkg.moduleControls.unit}) vào Kho Thiết Bị Dùng Chung! Mọi dự án đều có thể gọi tới qua nút [+ Thêm thiết bị từ Kho chung].`,
     );
   };
 
@@ -2323,6 +2500,13 @@ export const StudentAiEquipmentDesignerView: React.FC<
    * Bước 4B: Nút [✔ Xác nhận (Lưu vào kho & Đưa vào bàn 3D)] -> Lưu vào `openlab_global_equipment` VÀ tự động spawn Mô hình 3D + Bảng điều khiển lên bàn thí nghiệm 3D hiện tại
    */
   const handleConfirmAndSaveEquipment = () => {
+    // FIX 5 — Chặn lưu khi chưa chọn nguyên lý (phòng khi nút bị bấm bằng cách khác).
+    if (validateBeforeSave(selectedOperatingPrinciple).length > 0) {
+      setStatusBanner(
+        'Chưa chọn nguyên lý hoạt động. Hãy chọn 1 nguyên lý ở bước trên trước khi lưu vào kho.',
+      );
+      return;
+    }
     const saved = persistCurrentEquipmentToGlobalLibrary();
     if (!saved) return;
     onConfirmAndAddToProject(saved.registeredPkg, saved.initialStatePatch);
@@ -2480,6 +2664,19 @@ export const StudentAiEquipmentDesignerView: React.FC<
             >
               Đóng
             </button>
+          </div>
+        )}
+
+        {/* FIX 4 — Dòng trạng thái rõ ràng khi bước hỏi đáp bị bỏ qua. */}
+        {qaSkipped && (
+          <div
+            className={`rounded-[12px] px-4 py-2 border text-[12.5px] font-bold ${
+              isDarkMode
+                ? 'bg-amber-950/50 border-amber-500/50 text-amber-200'
+                : 'bg-amber-50 border-amber-300 text-amber-900'
+            }`}
+          >
+            {QA_SKIPPED_STATUS_VI} — AI lập phác thảo 2D với dữ liệu hiện có.
           </div>
         )}
 
@@ -2665,7 +2862,7 @@ export const StudentAiEquipmentDesignerView: React.FC<
                           key={tpl.templateId}
                           type="button"
                           onClick={() =>
-                            setSelectedTemplateId(
+                            applyTemplateDefaults(
                               isSelected ? '' : tpl.templateId,
                             )
                           }
@@ -2689,7 +2886,7 @@ export const StudentAiEquipmentDesignerView: React.FC<
                     id="parametric-template-select"
                     value={selectedTemplateId}
                     onChange={(e) =>
-                      setSelectedTemplateId(
+                      applyTemplateDefaults(
                         e.target.value as AiEquipmentShapeFamily | '',
                       )
                     }
@@ -2884,7 +3081,7 @@ export const StudentAiEquipmentDesignerView: React.FC<
                     <div>
                       <span className="block text-[11px] font-bold opacity-80 mb-0.5">
                         {liveShapeClassification.hideDepthInput
-                          ? 'Đường kính (cm)'
+                          ? 'Đường kính Ø (cm)'
                           : 'Chiều rộng (cm)'}
                       </span>
                       <input
@@ -3070,21 +3267,65 @@ export const StudentAiEquipmentDesignerView: React.FC<
 
               {/* BƯỚC 2: NÚT BẤM [🤖 Nhờ AI phân tích và chế tạo dụng cụ] */}
               <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => void handleRunAiBuild(false)}
-                  disabled={isAiGenerating}
-                  className="w-full py-3.5 px-5 rounded-[12px] bg-[#1E6BFF] hover:bg-[#1557D6] disabled:opacity-60 text-white text-[15px] font-black flex items-center justify-center gap-2.5 shadow-md transition-all cursor-pointer"
-                >
-                  <span role="img" aria-hidden="true" className="text-lg">
-                    🤖
-                  </span>
-                  <span>
-                    {isAiGenerating
-                      ? 'AI đang phân tích hình ảnh & chế tạo mô hình 3D...'
-                      : 'Nhờ AI phân tích và chế tạo dụng cụ'}
-                  </span>
-                </button>
+                {(() => {
+                  // FIX 2 — Kiểm tra dữ liệu trước khi chạy AI: tên, nhóm, kích thước > 0.
+                  const designerValidationErrors = validateDesignerInput({
+                    nameVi,
+                    category,
+                    heightCm: Number(heightCm) || 0,
+                    widthCm: Number(widthCm) || 0,
+                    depthCm: Number(depthCm) || 0,
+                    isCylinder:
+                      liveShapeClassification.hideDepthInput ||
+                      isCylindricalTemplateId(selectedTemplateId),
+                  });
+                  const duplicateNameMatch = findDuplicateEquipmentName(
+                    nameVi,
+                    assets.map((asset) => asset.name.vi),
+                  );
+                  return (
+                    <>
+                      {designerValidationErrors.length > 0 && (
+                        <div className="mb-2 p-2.5 rounded-[9px] border border-rose-400/60 bg-rose-500/10 text-rose-200 text-[12px] font-bold leading-relaxed">
+                          Chưa đủ dữ kiện để nhờ AI chế tạo:
+                          <ul className="list-disc list-inside mt-1 font-semibold">
+                            {designerValidationErrors.map((err) => (
+                              <li key={err}>{err}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {designerValidationErrors.length === 0 &&
+                        duplicateNameMatch && (
+                          <div className="mb-2 p-2.5 rounded-[9px] border border-amber-400/60 bg-amber-500/10 text-amber-200 text-[12px] font-bold leading-relaxed">
+                            ⚠️ Trong kho đã có dụng cụ tên
+                            &ldquo;{duplicateNameMatch.existingName}&rdquo;{' '}
+                            {duplicateNameMatch.kind === 'exact'
+                              ? 'trùng hệt'
+                              : 'gần giống'}{' '}
+                            tên này. Bạn vẫn có thể tạo mới, nhưng nên đổi tên cho khỏi nhầm.
+                          </div>
+                        )}
+                      <button
+                        type="button"
+                        onClick={() => void handleRunAiBuild(false)}
+                        disabled={
+                          isAiGenerating || designerValidationErrors.length > 0
+                        }
+                        className="w-full py-3.5 px-5 rounded-[12px] bg-[#1E6BFF] hover:bg-[#1557D6] disabled:opacity-60 text-white text-[15px] font-black flex items-center justify-center gap-2.5 shadow-md transition-all cursor-pointer"
+                      >
+                        <span role="img" aria-hidden="true" className="text-lg">
+                          🤖
+                        </span>
+                        <span>
+                          {isAiGenerating
+                            ? 'AI đang phân tích hình ảnh & chế tạo mô hình 3D...'
+                            : 'Nhờ AI phân tích và chế tạo dụng cụ'}
+                        </span>
+                      </button>
+                    </>
+                  );
+                })()}
               </div>
             </section>
 
@@ -3317,12 +3558,8 @@ export const StudentAiEquipmentDesignerView: React.FC<
                       {(clarificationCheck?.suggestedQuickReplies &&
                       clarificationCheck.suggestedQuickReplies.length > 0
                         ? clarificationCheck.suggestedQuickReplies
-                        : [
-                            'Đây là Thanh nam châm vĩnh cửu hình hộp chữ nhật, chia 2 cực Bắc (N - màu đỏ) và Nam (S - màu xanh), dài 18 cm, cao 5 cm',
-                            'Đây là Nam châm chữ U (móng ngựa) có 2 nhánh đứng sơn đỏ (N) và xanh (S), cao 14 cm, rộng 11 cm',
-                            'Đây là Ampe kế vỏ hộp chữ nhật bo góc, mặt chia độ kim chỉ và chốt cắm (+/-), cao 15 cm, rộng 12 cm',
-                            'Đây là Biến trở con chạy có cuộn dây hợp kim trên ống sứ và thanh trượt phía trên, cao 12 cm, rộng 22 cm',
-                          ]
+                        : // FIX 4 — Gợi ý theo đúng loại dụng cụ đang thiết kế.
+                          getQaSuggestions(selectedTemplateId, nameVi)
                       ).map((replyHint, idx) => (
                         <button
                           key={idx}
@@ -3384,19 +3621,26 @@ export const StudentAiEquipmentDesignerView: React.FC<
                     </span>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        // FIX 4 — Bỏ qua hỏi đáp thì hiện rõ dòng trạng thái.
+                        setQaSkipped(true);
                         void handleRunAiBuild(
                           false,
                           undefined,
                           clarificationMemory,
                           true,
-                        )
-                      }
+                        );
+                      }}
                       className="font-extrabold text-sky-400 hover:underline cursor-pointer"
                     >
                       Bỏ qua hỏi đáp → Lập phác thảo 2D với dữ liệu hiện có
                     </button>
                   </div>
+                  {qaSkipped && (
+                    <div className="pt-2 text-[12px] font-bold text-amber-300">
+                      {QA_SKIPPED_STATUS_VI} — AI lập phác thảo 2D với dữ liệu hiện có.
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -3422,7 +3666,7 @@ export const StudentAiEquipmentDesignerView: React.FC<
                               Bản phác thảo cấu trúc 2D — {generatedBlueprint.nameVi}
                             </h3>
                             <p className="text-[11.5px] font-semibold opacity-85">
-                              Sơ đồ khối, tỷ lệ các phần &amp; hình vẽ mặt cắt cấu tạo dự kiến trước khi chạy Three.js 3D
+                              Sơ đồ khối, tỷ lệ các phần &amp; hình vẽ mặt cắt cấu tạo dự kiến trước khi dựng mô hình 3D
                             </p>
                           </div>
                         </div>
@@ -3504,8 +3748,25 @@ export const StudentAiEquipmentDesignerView: React.FC<
                             </span>
                             <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 font-bold">
                               {generatedBlueprint.baseShapeType === 'Cylinder'
-                                ? `CAO ${heightCm || generatedPackage?.asset.geometry.dimensions.height.value || 20}cm × Đ.KÍNH Ø ${widthCm || generatedPackage?.asset.geometry.dimensions.widthOrDiameter.value || 12}cm`
-                                : `CAO ${heightCm || generatedPackage?.asset.geometry.dimensions.height.value || 20}cm × RỘNG ${widthCm || generatedPackage?.asset.geometry.dimensions.widthOrDiameter.value || 12}cm × SÂU ${depthCm || generatedPackage?.asset.geometry.dimensions.depth?.value || 10}cm`}
+                                ? `CAO ${formatCm1(Number(heightCm) || generatedPackage?.asset.geometry.dimensions.height.value || 20)}cm × Đ.KÍNH Ø ${formatCm1(Number(widthCm) || generatedPackage?.asset.geometry.dimensions.widthOrDiameter.value || 12)}cm`
+                                : `CAO ${formatCm1(Number(heightCm) || generatedPackage?.asset.geometry.dimensions.height.value || 20)}cm × RỘNG ${formatCm1(Number(widthCm) || generatedPackage?.asset.geometry.dimensions.widthOrDiameter.value || 12)}cm × SÂU ${formatCm1(Number(depthCm) || generatedPackage?.asset.geometry.dimensions.depth?.value || 10)}cm`}
+                            </span>
+                            {/* FIX 1 — Dòng tổng kết đếm đúng số khối đang vẽ + tổng chiều cao các khối. */}
+                            <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-bold">
+                              {getActive2DParts(generatedBlueprint).length} khối · Tổng cao{' '}
+                              {formatCm1(
+                                sketchTotalHeightCm(
+                                  getActive2DParts(generatedBlueprint),
+                                  Number(heightCm) || 20,
+                                ),
+                              )}
+                              cm
+                              {sketchHeightMismatchCm(
+                                getActive2DParts(generatedBlueprint),
+                                Number(heightCm) || 20,
+                              ) === 0
+                                ? ' ✓'
+                                : ' ⚠️ đang lệch tổng'}
                             </span>
                           </div>
 
@@ -3925,20 +4186,142 @@ export const StudentAiEquipmentDesignerView: React.FC<
                                           {idx + 1}.{' '}
                                           {part.partName.slice(0, 24)}
                                         </text>
-                                        <text
-                                          x={labelBoxX + 8}
-                                          y={calloutY + 11}
-                                          fill="#93C5FD"
-                                          fontSize="9.5"
-                                          fontFamily="monospace"
-                                        >
-                                          Cao {partRealHCm}cm ×{' '}
-                                          {generatedBlueprint.baseShapeType ===
-                                          'Cylinder'
-                                            ? `Ø ${partRealWCm}cm`
-                                            : `Rộng ${partRealWCm}cm`}{' '}
-                                          · Y:{Math.round((part.relativePos[1] || 0.3) * 100)}%
-                                        </text>
+                                        {/* FIX 1 — Bấm vào nhãn kích thước để sửa số trực tiếp ngay tại chỗ. */}
+                                        {editingCallout?.partIndex === idx ? (
+                                          <foreignObject
+                                            x={labelBoxX + 8}
+                                            y={calloutY - 1}
+                                            width={168}
+                                            height={24}
+                                          >
+                                            <div
+                                              style={{
+                                                display: 'flex',
+                                                gap: 4,
+                                                alignItems: 'center',
+                                                fontSize: 11,
+                                                fontFamily: 'monospace',
+                                              }}
+                                              onPointerDown={(e) =>
+                                                e.stopPropagation()
+                                              }
+                                            >
+                                              <input
+                                                type="number"
+                                                step="0.1"
+                                                min="0.4"
+                                                defaultValue={partRealHCm}
+                                                autoFocus
+                                                title="Chiều cao khối (cm) — Enter để chốt"
+                                                style={{
+                                                  width: 52,
+                                                  padding: '1px 4px',
+                                                  borderRadius: 4,
+                                                  border: '1.5px solid #34D399',
+                                                  background: '#06281E',
+                                                  color: '#fff',
+                                                  fontWeight: 'bold',
+                                                  outline: 'none',
+                                                }}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter') {
+                                                    handlePartHeightInput(
+                                                      idx,
+                                                      Number(
+                                                        e.currentTarget.value,
+                                                      ) || Number(partRealHCm),
+                                                    );
+                                                    setEditingCallout(null);
+                                                  }
+                                                  if (e.key === 'Escape') {
+                                                    setEditingCallout(null);
+                                                  }
+                                                }}
+                                                onBlur={(e) => {
+                                                  handlePartHeightInput(
+                                                    idx,
+                                                    Number(
+                                                      e.currentTarget.value,
+                                                    ) || Number(partRealHCm),
+                                                  );
+                                                }}
+                                              />
+                                              <span style={{ color: '#93C5FD' }}>×</span>
+                                              <input
+                                                type="number"
+                                                step="0.1"
+                                                min="0.4"
+                                                defaultValue={partRealWCm}
+                                                title={
+                                                  generatedBlueprint.baseShapeType ===
+                                                  'Cylinder'
+                                                    ? 'Đường kính Ø khối (cm) — Enter để chốt'
+                                                    : 'Chiều rộng khối (cm) — Enter để chốt'
+                                                }
+                                                style={{
+                                                  width: 52,
+                                                  padding: '1px 4px',
+                                                  borderRadius: 4,
+                                                  border: '1.5px solid #FBBF24',
+                                                  background: '#451A03',
+                                                  color: '#fff',
+                                                  fontWeight: 'bold',
+                                                  outline: 'none',
+                                                }}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter') {
+                                                    handlePartWidthInput(
+                                                      idx,
+                                                      Number(
+                                                        e.currentTarget.value,
+                                                      ) || Number(partRealWCm),
+                                                    );
+                                                    setEditingCallout(null);
+                                                  }
+                                                  if (e.key === 'Escape') {
+                                                    setEditingCallout(null);
+                                                  }
+                                                }}
+                                                onBlur={(e) => {
+                                                  handlePartWidthInput(
+                                                    idx,
+                                                    Number(
+                                                      e.currentTarget.value,
+                                                    ) || Number(partRealWCm),
+                                                  );
+                                                }}
+                                              />
+                                              <span style={{ color: '#93C5FD' }}>cm</span>
+                                            </div>
+                                          </foreignObject>
+                                        ) : (
+                                          <text
+                                            x={labelBoxX + 8}
+                                            y={calloutY + 11}
+                                            fill="#93C5FD"
+                                            fontSize="9.5"
+                                            fontFamily="monospace"
+                                            className="cursor-pointer"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setSelected2DPartIndex(idx);
+                                              setEditingCallout({
+                                                partIndex: idx,
+                                                field: 'h',
+                                              });
+                                            }}
+                                          >
+                                            <title>
+                                              Bấm để sửa số trực tiếp
+                                            </title>
+                                            Cao {partRealHCm}cm ×{' '}
+                                            {generatedBlueprint.baseShapeType ===
+                                            'Cylinder'
+                                              ? `Ø ${partRealWCm}cm`
+                                              : `Rộng ${partRealWCm}cm`}{' '}
+                                            · Y:{Math.round((part.relativePos[1] || 0.3) * 100)}%
+                                          </text>
+                                        )}
 
                                         {/* Nút xóa nhanh [×] ngay trên hộp chú thích SVG */}
                                         <g
@@ -4294,6 +4677,110 @@ export const StudentAiEquipmentDesignerView: React.FC<
                               </button>
                             </div>
 
+                            {/* FIX 1 (sửa trực tiếp) — Khối đang chọn: bấm 1 khối trong phác thảo
+                                thì hiện ngay ô nhập kích thước của chính khối đó để gõ số trực tiếp. */}
+                            {(() => {
+                              const activeParts = getActive2DParts(generatedBlueprint);
+                              const selPart = activeParts[selected2DPartIndex];
+                              if (!selPart) return null;
+                              const selH = Math.max(
+                                2,
+                                Number(heightCm) ||
+                                  generatedPackage?.asset.geometry.dimensions
+                                    .height.value ||
+                                  20,
+                              );
+                              const selW = Math.max(
+                                1.5,
+                                Number(widthCm) ||
+                                  generatedPackage?.asset.geometry.dimensions
+                                    .widthOrDiameter.value ||
+                                  12,
+                              );
+                              const selHCm = Number(
+                                (selPart.relativeScale[1] * selH).toFixed(1),
+                              );
+                              const selWCm = Number(
+                                (selPart.relativeScale[0] * selW).toFixed(1),
+                              );
+                              return (
+                                <div
+                                  className={`p-2.5 rounded-[10px] border-2 text-[12px] space-y-1.5 ${
+                                    isDarkMode
+                                      ? 'bg-[#0F294A] border-emerald-400/80 text-slate-100'
+                                      : 'bg-emerald-50 border-emerald-500 text-[#09234C]'
+                                  }`}
+                                >
+                                  <div className="font-black text-emerald-500 dark:text-emerald-300">
+                                    ✅ Khối đang chọn: {selected2DPartIndex + 1}.{' '}
+                                    {selPart.partName}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2 font-mono">
+                                    <label className="flex items-center gap-1 bg-black/20 dark:bg-black/30 px-2 py-1 rounded border border-sky-500/30">
+                                      <span className="text-emerald-300 font-bold">
+                                        Cao (cm):
+                                      </span>
+                                      <input
+                                        type="number"
+                                        step="0.1"
+                                        min="0.4"
+                                        value={selHCm}
+                                        onChange={(e) =>
+                                          handlePartHeightInput(
+                                            selected2DPartIndex,
+                                            Math.max(
+                                              0.4,
+                                              Number(e.target.value) || 1,
+                                            ),
+                                          )
+                                        }
+                                        className="w-14 text-right font-bold bg-transparent outline-none"
+                                      />
+                                    </label>
+                                    <label className="flex items-center gap-1 bg-black/20 dark:bg-black/30 px-2 py-1 rounded border border-sky-500/30">
+                                      <span className="text-amber-300 font-bold">
+                                        {generatedBlueprint.baseShapeType ===
+                                        'Cylinder'
+                                          ? 'Ø (cm):'
+                                          : 'Rộng (cm):'}
+                                      </span>
+                                      <input
+                                        type="number"
+                                        step="0.1"
+                                        min="0.4"
+                                        value={selWCm}
+                                        onChange={(e) =>
+                                          handlePartWidthInput(
+                                            selected2DPartIndex,
+                                            Math.max(
+                                              0.4,
+                                              Number(e.target.value) || 1,
+                                            ),
+                                          )
+                                        }
+                                        className="w-14 text-right font-bold bg-transparent outline-none"
+                                      />
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleDelete2DPartBlock(
+                                          selected2DPartIndex,
+                                        )
+                                      }
+                                      className="px-2 py-1 rounded border border-rose-500/50 bg-rose-500/20 hover:bg-rose-600 text-rose-300 hover:text-white text-[11px] font-black flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      Xóa khối này
+                                    </button>
+                                  </div>
+                                  <p className="text-[11px] font-semibold opacity-75 leading-snug">
+                                    Gõ số trực tiếp (làm tròn 1 chữ số thập phân) hoặc kéo mép khối trong phác thảo — tổng chiều cao các khối luôn tự chia lại cho khớp chiều cao đã nhập, mô hình 3D cập nhật ngay, không cần chạy lại AI.
+                                  </p>
+                                </div>
+                              );
+                            })()}
+
                             <div className="space-y-1.5 max-h-[210px] overflow-y-auto pr-1">
                               {getActive2DParts(generatedBlueprint).length ===
                                 0 && (
@@ -4450,50 +4937,13 @@ export const StudentAiEquipmentDesignerView: React.FC<
                                             max="80"
                                             value={partHCmVal}
                                             onChange={(e) => {
+                                              // FIX 1 — Sửa chiều cao khối: giữ nguyên tổng
+                                              // chiều cao đã nhập, các khối khác tự co/giãn.
                                               const newPartHCm = Math.max(
                                                 0.4,
                                                 Number(e.target.value) || 1,
                                               );
-                                              const deltaCm =
-                                                newPartHCm - partHCmVal;
-                                              const nextTotalHCm = Math.max(
-                                                3,
-                                                Number(
-                                                  (
-                                                    curHCm +
-                                                    deltaCm * 0.65
-                                                  ).toFixed(1),
-                                                ),
-                                              );
-                                              const nextRelH = Math.max(
-                                                0.05,
-                                                Math.min(
-                                                  0.95,
-                                                  Number(
-                                                    (
-                                                      newPartHCm / nextTotalHCm
-                                                    ).toFixed(3),
-                                                  ),
-                                                ),
-                                              );
-                                              const nextParts = [
-                                                ...getActive2DParts(
-                                                  generatedBlueprint,
-                                                ),
-                                              ];
-                                              nextParts[idx] = {
-                                                ...part,
-                                                relativeScale: [
-                                                  part.relativeScale[0],
-                                                  nextRelH,
-                                                  part.relativeScale[2],
-                                                ],
-                                              };
-                                              sync2DBlueprintAndRecompile3D(
-                                                nextParts,
-                                                nextTotalHCm,
-                                                curWCm,
-                                              );
+                                              handlePartHeightInput(idx, newPartHCm);
                                             }}
                                             className="w-12 text-right font-bold text-white bg-transparent outline-none"
                                           />
@@ -4513,50 +4963,13 @@ export const StudentAiEquipmentDesignerView: React.FC<
                                             max="60"
                                             value={partWCmVal}
                                             onChange={(e) => {
+                                              // FIX 1 — Sửa Ø/rộng khối: khối chính của hình trụ
+                                              // thì đổi luôn Ø chung (đồng bộ ngược lên ô nhập).
                                               const newPartWCm = Math.max(
                                                 0.4,
                                                 Number(e.target.value) || 1,
                                               );
-                                              const deltaWCm =
-                                                newPartWCm - partWCmVal;
-                                              const nextTotalWCm = Math.max(
-                                                2,
-                                                Number(
-                                                  (
-                                                    curWCm +
-                                                    deltaWCm * 0.65
-                                                  ).toFixed(1),
-                                                ),
-                                              );
-                                              const nextRelW = Math.max(
-                                                0.08,
-                                                Math.min(
-                                                  1.35,
-                                                  Number(
-                                                    (
-                                                      newPartWCm / nextTotalWCm
-                                                    ).toFixed(3),
-                                                  ),
-                                                ),
-                                              );
-                                              const nextParts = [
-                                                ...getActive2DParts(
-                                                  generatedBlueprint,
-                                                ),
-                                              ];
-                                              nextParts[idx] = {
-                                                ...part,
-                                                relativeScale: [
-                                                  nextRelW,
-                                                  part.relativeScale[1],
-                                                  nextRelW,
-                                                ],
-                                              };
-                                              sync2DBlueprintAndRecompile3D(
-                                                nextParts,
-                                                curHCm,
-                                                nextTotalWCm,
-                                              );
+                                              handlePartWidthInput(idx, newPartWCm);
                                             }}
                                             className="w-12 text-right font-bold text-white bg-transparent outline-none"
                                           />
@@ -4629,7 +5042,7 @@ export const StudentAiEquipmentDesignerView: React.FC<
                               Đồng bộ trực tiếp 2D → 3D (Real-time CAD Sync):
                             </div>
                             <div className="line-clamp-2 opacity-90">
-                              Mọi thao tác kéo thả vị trí, kéo giãn chiều cao/đường kính hoặc đổi nhãn chú thích trên bản phác thảo 2D đều tự động cập nhật thông số (cm) phía trên và truyền 100% sang mô hình Three.js 3D.
+                              Mọi thao tác kéo thả vị trí, kéo giãn chiều cao/đường kính hoặc đổi nhãn chú thích trên bản phác thảo 2D đều tự động cập nhật thông số (cm) phía trên và truyền 100% sang mô hình 3D.
                             </div>
                           </div>
                         </div>
@@ -4683,7 +5096,7 @@ export const StudentAiEquipmentDesignerView: React.FC<
                           <strong className="text-emerald-300">
                             Bản phác thảo cấu trúc 2D
                           </strong>{' '}
-                          tại đây để bạn duyệt trước khi chạy Three.js dựng mô hình 3D.
+                          tại đây để bạn duyệt trước khi dựng mô hình 3D.
                         </p>
                       </div>
                     </div>
@@ -4931,7 +5344,10 @@ export const StudentAiEquipmentDesignerView: React.FC<
                               : Math.abs(
                                     liveControlValue - generatedBlueprint.controlMin,
                                   ) > 0.02
-                                ? '⚡ Đang kích hoạt (Bấm đưa về 0)'
+                                ? // FIX 4 — Đổi tên nút theo đúng yêu cầu (mức chất lỏng).
+                                  generatedBlueprint.controlUnit === 'ml'
+                                  ? 'Đặt lại mức chất lỏng về 0 ml'
+                                  : `Đặt lại về ${generatedBlueprint.controlMin} ${generatedBlueprint.controlUnit}`
                                 : '⚡ Kích hoạt trạng thái mẫu'}
                           </button>
                           <span className="px-2.5 py-1 rounded-[7px] bg-[#06281E] border border-[#10B981] font-mono text-[14px] font-black text-[#34D399]">
@@ -5228,10 +5644,89 @@ export const StudentAiEquipmentDesignerView: React.FC<
                 </div>
               )}
 
+              {/* FIX 5 — BƯỚC CHỌN NGUYÊN LÝ HOẠT ĐỘNG (sau khi dựng xong hình dáng 3D, trước khi lưu vào kho).
+                  AI chỉ vẽ được hình dáng, không tự hiểu nguyên lý bên trong — người dùng chọn 1 nguyên lý,
+                  dụng cụ sẽ làm được thật theo nguyên lý đó trong phòng thí nghiệm. */}
+              {generatedBlueprint && is2DSketchApproved && (
+                <div
+                  className={`pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5 ${
+                    isDarkMode ? '' : ''
+                  }`}
+                >
+                  <span className="block text-[12px] font-extrabold uppercase tracking-wider text-[#1E6BFF] dark:text-[#38BDF8]">
+                    Chọn nguyên lý hoạt động · Bắt buộc trước khi lưu
+                  </span>
+                  <p className="text-[12px] font-semibold opacity-80 leading-relaxed">
+                    AI đã dựng xong hình dáng 3D. Hãy chọn 1 nguyên lý để dụng cụ dùng được thật trong phòng thí nghiệm — chọn rồi mới lưu được vào kho.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {OPERATING_PRINCIPLES.map((principle) => {
+                      const compatible = getCompatiblePrinciples(
+                        generatedBlueprint.shapeFamily,
+                      ).includes(principle.id);
+                      const isSelected =
+                        selectedOperatingPrinciple === principle.id;
+                      return (
+                        <button
+                          key={principle.id}
+                          type="button"
+                          disabled={!compatible}
+                          onClick={() =>
+                            handleSelectOperatingPrinciple(principle.id)
+                          }
+                          title={
+                            compatible
+                              ? principle.descriptionVi
+                              : 'Nguyên lý này không gắn được vào hình dáng của dụng cụ này'
+                          }
+                          className={`px-3 py-2.5 rounded-[10px] border-2 text-left transition-all ${
+                            isSelected
+                              ? 'border-[#1E6BFF] bg-[#1E6BFF]/15 shadow-xs cursor-pointer'
+                              : compatible
+                                ? 'border-slate-300 dark:border-slate-600 hover:border-[#1E6BFF] bg-white dark:bg-[#0F1E36] cursor-pointer'
+                                : 'border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/50 opacity-50 cursor-not-allowed'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 text-[13px] font-black">
+                            {isSelected ? '✅ ' : ''}
+                            {principle.labelVi}
+                          </span>
+                          <span className="block mt-0.5 text-[11.5px] font-semibold opacity-80 leading-snug">
+                            {principle.descriptionVi}
+                          </span>
+                          {!compatible && (
+                            <span className="block mt-1 text-[11px] font-bold text-rose-500">
+                              Không gắn được vào hình dáng này
+                            </span>
+                          )}
+                          {principle.id === 'static-model' && (
+                            <span className="block mt-1 text-[11px] font-bold text-amber-500">
+                              {STATIC_MODEL_WARNING_VI}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {selectedOperatingPrinciple ? (
+                    <p className="text-[12px] font-bold text-emerald-600 dark:text-emerald-300">
+                      ✅ Đã chọn: {getOperatingPrincipleLabelVi(selectedOperatingPrinciple)}
+                      {selectedOperatingPrinciple === 'static-model'
+                        ? ` — ${STATIC_MODEL_WARNING_VI}.`
+                        : '.'}
+                    </p>
+                  ) : (
+                    <p className="text-[12px] font-bold text-amber-600 dark:text-amber-300">
+                      ⚠️ Chưa chọn nguyên lý — 2 nút lưu ở Bước 4 đang tạm khóa.
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* BƯỚC 4: NÚT XÁC NHẬN LƯU VÀO KHO CHUNG (`openlab_global_equipment`) & ĐƯA VÀO BÀN 3D */}
               <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5">
                 <span className="block text-[12px] font-extrabold uppercase tracking-wider text-[#059669] dark:text-[#34D399]">
-                  Bước 4 · Lưu vào Kho Thiết Bị Dùng Chung (openlab_global_equipment) &amp; Đưa vào dự án
+                  Bước 4 · Lưu vào Kho Thiết Bị Dùng Chung &amp; Đưa vào dự án
                 </span>
 
                 {savedToGlobalNotice && (
@@ -5264,11 +5759,15 @@ export const StudentAiEquipmentDesignerView: React.FC<
                     disabled={
                       !generatedPackage ||
                       !is2DSketchApproved ||
-                      isAiGenerating
+                      isAiGenerating ||
+                      // FIX 5 — Bắt buộc chọn nguyên lý hoạt động trước khi lưu.
+                      !selectedOperatingPrinciple
                     }
                     title={
                       is2DSketchApproved
-                        ? 'Lưu vào Kho Thiết Bị Chung (openlab_global_equipment) và tự động đặt Mô hình 3D + Bảng điều khiển lên bàn thí nghiệm'
+                        ? selectedOperatingPrinciple
+                          ? 'Lưu vào Kho Thiết Bị Chung và tự động đặt Mô hình 3D + Bảng điều khiển lên bàn thí nghiệm'
+                          : 'Hãy chọn nguyên lý hoạt động ở bước trên trước khi lưu'
                         : 'Cần xác nhận [✔ Phác thảo đã OK, Tiến hành dựng 3D] ở bước Phác thảo 2D trước khi lưu'
                     }
                     className="py-3.5 px-4 rounded-[12px] bg-[#059669] hover:bg-[#047857] disabled:opacity-50 text-white text-[13.5px] font-black flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
@@ -5284,9 +5783,15 @@ export const StudentAiEquipmentDesignerView: React.FC<
                     disabled={
                       !generatedPackage ||
                       !is2DSketchApproved ||
-                      isAiGenerating
+                      isAiGenerating ||
+                      // FIX 5 — Bắt buộc chọn nguyên lý hoạt động trước khi lưu.
+                      !selectedOperatingPrinciple
                     }
-                    title="Lưu dụng cụ tự thiết kế vào biến toàn cục openlab_global_equipment để bất kỳ dự án nào cũng gọi tới được"
+                    title={
+                      selectedOperatingPrinciple
+                        ? 'Lưu dụng cụ tự thiết kế vào Kho Thiết Bị Dùng Chung để bất kỳ dự án nào cũng gọi tới được'
+                        : 'Hãy chọn nguyên lý hoạt động ở bước trên trước khi lưu'
+                    }
                     className={`py-3.5 px-4 rounded-[12px] border-2 text-[13.5px] font-black flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 ${
                       isDarkMode
                         ? 'bg-[#0F294D] hover:bg-[#173A6B] border-[#38BDF8] text-[#7DD3FC]'

@@ -135,7 +135,7 @@ export function isListableCatalogAsset(asset: {
 /**
  * Trả về bản sao của scene với bàn TRỐNG HOÀN TOÀN (dùng cho nút
  * "Đặt lại bàn thí nghiệm" — quyết định của người dùng: đặt lại thì
- * mọi thứ phải trống, không khôi phục 7 món demo của INITIAL_DEMO_SCENE).
+ * mọi thứ phải trống, không khôi phục 8 món demo của INITIAL_DEMO_SCENE).
  * Giữ nguyên mọi thuộc tính khác của scene (môi trường, tên, camera...),
  * chỉ tăng sceneRevision để viewport đồng bộ lại.
  */

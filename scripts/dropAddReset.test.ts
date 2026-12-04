@@ -195,8 +195,12 @@ function testEmptyBenchReset(): void {
   console.log('C. Đặt lại bàn thí nghiệm phải trống hoàn toàn:');
   const demo = JSON.parse(JSON.stringify(INITIAL_DEMO_SCENE)) as typeof INITIAL_DEMO_SCENE;
   check(
-    'C1. Demo scene ban đầu có 7 món trên bàn (đối chứng trước khi reset)',
-    demo.instances.length === 7,
+    'C1. Demo scene ban đầu có 8 món (7 trên bàn + 1 bộ xương người đặt sàn bên phải, đối chứng trước khi reset)',
+    demo.instances.length === 8 &&
+      demo.instances.filter((i) => i.parentZone !== 'room-floor').length === 7 &&
+      demo.instances.some(
+        (i) => i.assetId === 'OL3D-EQP-SKL-0001' && i.parentZone === 'room-floor',
+      ),
     `instances=${demo.instances.length}`,
   );
   const emptied = emptyBenchScene(demo);
@@ -212,7 +216,7 @@ function testEmptyBenchReset(): void {
   );
   check(
     'C5. Scene gốc không bị thay đổi (hàm thuần, trả bản sao)',
-    demo.instances.length === 7,
+    demo.instances.length === 8,
   );
 }
 

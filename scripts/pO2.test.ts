@@ -24,7 +24,7 @@
  *     khí O₂ + phun nước (chưa nguội thì chưa phun được).
  *  G. Test mapping instanceState ↔ PO2State round-trip.
  *  H. Test tích hợp qua model thật: PO2-3D (lọ P đỏ, bình O₂ + chớp
- *     sáng/khói/bột P₂O₅/dung dịch, muỗng đốt) + catalog 128 mục +
+ *     sáng/khói/bột P₂O₅/dung dịch, muỗng đốt) + catalog 129 mục +
  *     buildProceduralEquipmentGroup + mạng nơ-ron (node lọ P đỏ, cụm
  *     EXP-P-O2, mọi node có ≥ 1 cạnh).
  */
@@ -701,11 +701,11 @@ function testRoundTrip(): void {
 
 function testIntegration(): void {
   console.log('H. Tích hợp: catalog + model 3D + mạng nơ-ron');
-  // H1: catalog 128 mục (sau khi xóa tủ hút).
+  // H1: catalog 129 mục (sau khi xóa tủ hút).
   check(
-    'H1a Catalog có 128 mục (115 thiết bị + 13 mẫu vật)',
-    MOCK_EQUIPMENT_ASSETS.length === 128 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115,
+    'H1a Catalog có 129 mục (116 thiết bị + 13 mẫu vật)',
+    MOCK_EQUIPMENT_ASSETS.length === 129 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 116,
     `got ${MOCK_EQUIPMENT_ASSETS.length}`,
   );
   const byId = new Map(MOCK_EQUIPMENT_ASSETS.map((a) => [a.assetId, a]));
@@ -796,7 +796,7 @@ function testIntegration(): void {
   // H8: mạng nơ-ron — node lọ P đỏ + cụm EXP-P-O2, mọi node có ≥ 1 cạnh.
   const nodeIds = new Set(NEURAL_DEVICE_NODES.map((n) => n.id));
   check('H8a Mạng nơ-ron có node red-phosphorus-bottle', nodeIds.has('red-phosphorus-bottle'));
-  check('H8b Mạng nơ-ron có 128 node', NEURAL_DEVICE_NODES.length === 128, `got ${NEURAL_DEVICE_NODES.length}`);
+  check('H8b Mạng nơ-ron có 129 node', NEURAL_DEVICE_NODES.length === 129, `got ${NEURAL_DEVICE_NODES.length}`);
   const cluster = EXPERIMENT_MACRO_CLUSTERS.find((c) => c.id === 'EXP-P-O2');
   check(
     'H8c Mạng nơ-ron có cụm EXP-P-O2 (Bài 21 — KHTN 9)',
@@ -818,8 +818,8 @@ function testIntegration(): void {
   ];
   const newEdges = NEURAL_SYNAPSE_EDGES.filter((e) => NEW_EDGE_IDS.includes(e.id));
   check('H8e Có 5 cạnh mới cho bài P+O₂', newEdges.length === 5, `got ${newEdges.length}`);
-  check('H8f Tổng số cạnh = 177', NEURAL_SYNAPSE_EDGES.length === 177, `got ${NEURAL_SYNAPSE_EDGES.length}`);
-  check('H8g Tổng số cụm = 13', EXPERIMENT_MACRO_CLUSTERS.length === 13, `got ${EXPERIMENT_MACRO_CLUSTERS.length}`);
+  check('H8f Tổng số cạnh = 181', NEURAL_SYNAPSE_EDGES.length === 181, `got ${NEURAL_SYNAPSE_EDGES.length}`);
+  check('H8g Tổng số cụm = 14', EXPERIMENT_MACRO_CLUSTERS.length === 14, `got ${EXPERIMENT_MACRO_CLUSTERS.length}`);
   const edgeTargets = new Set<string>();
   for (const e of NEURAL_SYNAPSE_EDGES) {
     edgeTargets.add(e.source);
