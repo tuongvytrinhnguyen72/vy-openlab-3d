@@ -159,7 +159,6 @@ function getSourceLiquidSubstanceForArch(
   fallback?: SceneInstance['instanceState']['liquidSubstance'],
 ): SceneInstance['instanceState']['liquidSubstance'] {
   if (arch === 'reagent-bottle-agno3-400') return 'agno3';
-  if (arch === 'reagent-bottle-naoh-400') return 'naoh';
   if (arch === 'chemical-bottle-cuso4') return 'cuso4';
   if (arch === 'chemical-bottle-br2') return 'br2';
   if (arch === 'chemical-bottle-hcl') return 'hcl';
@@ -1502,8 +1501,7 @@ export default function App() {
               arch === 'evaporating-porcelain-dish' ||
               arch === 'porcelain-dish'
                 ? 0
-                : arch === 'reagent-bottle-naoh-400' ||
-                    arch === 'reagent-bottle-agno3-400'
+                : arch === 'reagent-bottle-agno3-400'
                   ? 300
                   : hoachatSpec?.state === 'liquid'
                     ? hoachatSpec.initialCapacity
@@ -1544,7 +1542,6 @@ export default function App() {
                         arch === 'beaker-250' ||
                         arch === 'beaker-bomex-100' ||
                         arch === 'erlenmeyer-flask' ||
-                        arch === 'reagent-bottle-naoh-400' ||
                         arch === 'reagent-bottle-agno3-400'
                       ? 25.0
                       : 78.5,
@@ -2072,8 +2069,7 @@ export default function App() {
           kArch === 'evaporating-porcelain-dish' ||
           kArch === 'porcelain-dish'
             ? 0
-            : kArch === 'reagent-bottle-naoh-400' ||
-                kArch === 'reagent-bottle-agno3-400'
+            : kArch === 'reagent-bottle-agno3-400'
               ? 300
               : kHoachat?.state === 'liquid'
                 ? kHoachat.initialCapacity
@@ -2183,7 +2179,6 @@ export default function App() {
           itemArch === 'evaporating-porcelain-dish' ||
           itemArch === 'overflow-can' ||
           itemArch === 'distillation-flask' ||
-          itemArch === 'reagent-bottle-naoh-400' ||
           itemArch === 'reagent-bottle-agno3-400' ||
           isHoachatLiquidArchetype(itemArch);
         const hBottleSpec = itemArch ? HOACHAT_BY_ARCHETYPE[itemArch] : undefined;
@@ -3430,7 +3425,21 @@ export default function App() {
           ) {
             const beforeDone = Boolean(st.naH2OReactionDone);
             const beforeCooled = Boolean(st.naH2OFlaskCooled);
-            const state = naH2OStateFromInstance(st, 0);
+            // Đợt sửa 2026-12-04 việc 1: cờ nắp đọc từ chính lọ natri
+            // (nguồn duy nhất) để tick không lệch cờ với viewport/panel.
+            const bottle = prev.instances.find(
+              (b) =>
+                b.visible &&
+                assetsMap.get(b.assetId)?.geometry.proceduralArchetype ===
+                  'chemical-bottle-na-metal',
+            );
+            const state = naH2OStateFromInstance(
+              st,
+              0,
+              bottle
+                ? Boolean(bottle.instanceState.naClSodiumCapOpen)
+                : undefined,
+            );
             const result = naH2OReduce(state, { type: 'tick', dtSec: 0.125 });
             if (result.state.reactionDone && !beforeDone) {
               notifyMsg =
@@ -3911,6 +3920,8 @@ export default function App() {
       targetInstanceId: string | null,
       slot: PhysicalDockTargetSlot,
       finalPositionM: [number, number, number],
+      // Đợt sửa 2026-12-04 việc 4: góc nghiêng nhúng giấy (rad, quanh Z).
+      dipTiltRadZ?: number,
     ) => {
       const draggedInst = scene.instances.find(
         (i) => i.instanceId === draggedInstanceId,
@@ -4419,6 +4430,34 @@ export default function App() {
                       number,
                       number,
                     ],
+                  }
+                : {}),
+              // Đợt sửa 2026-12-04 việc 4: nhúng giấy — ghi góc nghiêng
+              // vào state để lần render sau giấy vẫn chúc đầu vào dung
+              // dịch (không bật phẳng lại khi F5 / tương tác khác).
+              ...((slot === 'ph-strip-dip' || slot === 'litmus-strip-dip') &&
+              dipTiltRadZ !== undefined
+                ? {
+                    rotationRad: [
+                      0,
+                      inst.transform.rotationRad[1] ?? 0,
+                      dipTiltRadZ,
+                    ] as [number, number, number],
+                  }
+                : {}),
+              // Mẩu giấy đã nhúng mà kéo ra khỏi bình (thả lên bàn / chỗ
+              // khác) thì nằm phẳng lại — không giữ góc nghiêng cũ.
+              ...((draggedArch === 'ph-paper-strip' ||
+                draggedArch === 'litmus-paper-strip-blue' ||
+                draggedArch === 'litmus-paper-strip-red') &&
+              slot !== 'ph-strip-dip' &&
+              slot !== 'litmus-strip-dip'
+                ? {
+                    rotationRad: [
+                      0,
+                      inst.transform.rotationRad[1] ?? 0,
+                      0,
+                    ] as [number, number, number],
                   }
                 : {}),
               displayScale: [1, 1, 1] as [number, number, number],
@@ -6987,8 +7026,7 @@ export default function App() {
           const curSrcCap =
             curSrcArch === 'overflow-can'
               ? 210
-              : curSrcArch === 'reagent-bottle-naoh-400' ||
-                  curSrcArch === 'reagent-bottle-agno3-400'
+              : curSrcArch === 'reagent-bottle-agno3-400'
                 ? 400
                 : curSrcHoachat?.state === 'liquid'
                   ? curSrcHoachat.initialCapacity
@@ -7004,8 +7042,7 @@ export default function App() {
             curSrcArch === 'glass-basin' ||
             curSrcArch === 'petri-dish'
               ? 0
-              : curSrcArch === 'reagent-bottle-naoh-400' ||
-                  curSrcArch === 'reagent-bottle-agno3-400'
+              : curSrcArch === 'reagent-bottle-agno3-400'
                 ? 300
                 : curSrcHoachat?.state === 'liquid'
                   ? curSrcHoachat.initialCapacity

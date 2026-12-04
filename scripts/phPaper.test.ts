@@ -55,6 +55,7 @@ import {
   applyPhPaperBookletState,
   buildPhPaperBookletModel,
   buildPhPaperStripModel,
+  computePhStripDipPose,
   phChartCellLocalPosition,
   stepPhPaperBookletAnimation,
   stepPhPaperStripAnimation,
@@ -97,7 +98,7 @@ function fakeInstance(state: Record<string, unknown>): SceneInstance {
 
 function tipHex(strip: THREE.Group): string {
   const tip = strip.getObjectByName('ph_strip_tip') as THREE.Mesh;
-  return `#${(tip.material as THREE.MeshStandardMaterial).color
+  return `#${(tip.material as THREE.MeshBasicMaterial).color
     .getHexString()
     .toUpperCase()}`;
 }
@@ -273,7 +274,7 @@ function testIntegration(): void {
   );
   check('B1. Catalog có tập giấy pH (OL3D-EQP-PHP-0001, archetype ph-paper-booklet)', bookletAsset?.geometry.proceduralArchetype === 'ph-paper-booklet', `arch=${bookletAsset?.geometry.proceduralArchetype}`);
   check('B2. Catalog có mẩu giấy pH rời (OL3D-EQP-PHP-0002, archetype ph-paper-strip)', stripAsset?.geometry.proceduralArchetype === 'ph-paper-strip', `arch=${stripAsset?.geometry.proceduralArchetype}`);
-  check('B3. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật)', MOCK_EQUIPMENT_ASSETS.length === 128 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
+  check('B3. Catalog có đúng 127 mục (114 thiết bị + 13 mẫu vật)', MOCK_EQUIPMENT_ASSETS.length === 127 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 114, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
   check('B4. Lọ NaOH rắn và lọ H₂SO₄ cũ vẫn còn trong catalog (không bị thay thế)', MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-CHM-NAOH') && MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-CHM-H2SO4'));
 
   // Tập giấy: đủ 6 mẩu, có bảng màu + ghim bạc + khung khoanh sáng (ẩn).
@@ -357,8 +358,115 @@ function testIntegration(): void {
 
 testPhEngine();
 testIntegration();
+testDipPoseAndBrightness();
 
 console.log(`\n${checks - failures}/${checks} checks passed, ${failures} failed.`);
 if (failures > 0) {
   process.exit(1);
+}
+
+// ---------------------------------------------------------------------------
+// C. Nhúng giấy vào dung dịch + mặt giấy sáng (đợt sửa 2026-12-04, việc 4+5)
+// ---------------------------------------------------------------------------
+function testDipPoseAndBrightness(): void {
+  console.log('C. Nhúng giấy vào trong dung dịch + mặt giấy sáng, rõ:');
+
+  // C1. Cốc miệng rộng (beaker 250: miệng ~60 mm, mặt lỏng 30 mm):
+  // đầu giấy ngập 8 mm dưới mặt lỏng, dải nghiêng vừa miệng.
+  const beaker = computePhStripDipPose({
+    mouthDiameterM: 0.06,
+    liquidSurfaceYM: 0.03,
+    vesselBottomYM: 0.003,
+  });
+  check(
+    'C1. Cốc miệng rộng: đầu giấy ngập 8 mm dưới mặt lỏng (tip = mặt − 8 mm)',
+    approx(beaker.tipYM, 0.022, 0.0005) && beaker.tipYM < 0.03,
+    `tipYM=${beaker.tipYM.toFixed(4)}`,
+  );
+  check(
+    'C2. Cốc miệng rộng: góc nghiêng trong khoảng cho phép (0,17–1,4 rad)',
+    beaker.tiltRadZ >= 0.17 && beaker.tiltRadZ <= 1.4,
+    `tilt=${beaker.tiltRadZ.toFixed(3)} rad`,
+  );
+
+  // C3. Ống nghiệm miệng hẹp (~16 mm): đầu giấy vẫn ngập dưới mặt lỏng,
+  // dải nghiêng dốc hơn cốc miệng rộng (vừa miệng hẹp).
+  const tube = computePhStripDipPose({
+    mouthDiameterM: 0.016,
+    liquidSurfaceYM: 0.06,
+    vesselBottomYM: 0.003,
+  });
+  check(
+    'C3. Ống nghiệm miệng hẹp: đầu giấy vẫn ngập 8 mm dưới mặt lỏng, nghiêng dốc hơn cốc',
+    approx(tube.tipYM, 0.052, 0.0005) && tube.tiltRadZ > beaker.tiltRadZ,
+    `tipYM=${tube.tipYM.toFixed(4)} tilt=${tube.tiltRadZ.toFixed(3)} rad`,
+  );
+
+  // C4. Dung dịch nông (đĩa Petri, màng lỏng ~1,1 mm): đầu giấy kẹp ở
+  // sát đáy (đáy + 1 mm), vẫn ngập trong màng lỏng, không nổi trên mặt.
+  const dish = computePhStripDipPose({
+    mouthDiameterM: 0.09,
+    liquidSurfaceYM: 0.0041,
+    vesselBottomYM: 0.003,
+  });
+  check(
+    'C4. Đĩa Petri (lỏng nông ~1 mm): đầu giấy chạm sát đáy, vẫn ngập dưới mặt lỏng',
+    approx(dish.tipYM, 0.004, 0.0005) && dish.tipYM < 0.0041,
+    `tipYM=${dish.tipYM.toFixed(4)}`,
+  );
+
+  // C5. Kịch bản Tran báo: nhấp mẩu giấy vào cốc có dung dịch → tâm giấy
+  // nằm DƯỚI miệng cốc (giấy ở trong lòng cốc), đầu giấy ngập dưới mặt
+  // lỏng — không còn nằm trên miệng/mặt cốc như trước.
+  const cupRimYM = 0.09;
+  check(
+    'C5. Nhấp giấy vào cốc: tâm giấy nằm dưới miệng cốc (trong lòng cốc) và đầu giấy ngập dưới mặt lỏng',
+    beaker.centerYM < cupRimYM && beaker.tipYM < 0.03,
+    `centerYM=${beaker.centerYM.toFixed(4)} rim=${cupRimYM} tipYM=${beaker.tipYM.toFixed(4)}`,
+  );
+
+  // C6. Mặt giấy sáng: thân + đầu giấy dùng vật liệu không chịu ánh sáng
+  // (MeshBasicMaterial, toneMapped = false) — màu hiển thị đúng hex bảng
+  // màu, không bị tối/mờ bởi bóng đổ hay ánh sáng phòng lab.
+  const strip = buildPhPaperStripModel();
+  const tip = strip.getObjectByName('ph_strip_tip') as THREE.Mesh;
+  const body = strip.getObjectByName('ph_strip_body') as THREE.Mesh;
+  const tipMat = tip.material as THREE.MeshBasicMaterial;
+  const bodyMat = body.material as THREE.MeshBasicMaterial;
+  check(
+    'C6. Đầu giấy dùng MeshBasicMaterial (không chịu ánh sáng), toneMapped = false',
+    tipMat instanceof THREE.MeshBasicMaterial && tipMat.toneMapped === false,
+    `type=${(tipMat as THREE.Material).type} toneMapped=${tipMat.toneMapped}`,
+  );
+  check(
+    'C7. Thân giấy dùng MeshBasicMaterial (không chịu ánh sáng), toneMapped = false',
+    bodyMat instanceof THREE.MeshBasicMaterial && bodyMat.toneMapped === false,
+    `type=${(bodyMat as THREE.Material).type} toneMapped=${bodyMat.toneMapped}`,
+  );
+
+  // C8. Xấp giấy trong tập cũng sáng: mẩu giấy trên cùng dùng cùng vật liệu.
+  const booklet = buildPhPaperBookletModel();
+  const bookletStrip = booklet.getObjectByName('ph_booklet_strip_0') as THREE.Mesh | undefined;
+  const bookletMat = bookletStrip?.material as THREE.MeshBasicMaterial | undefined;
+  check(
+    'C8. Mẩu giấy trong tập dùng MeshBasicMaterial, toneMapped = false',
+    bookletMat instanceof THREE.MeshBasicMaterial && bookletMat.toneMapped === false,
+    `type=${bookletMat?.type} toneMapped=${bookletMat?.toneMapped}`,
+  );
+
+  // C9. Màu tối nhất bảng (pH 14, tím đậm #331B36) sau khi loang vẫn giữ
+  // đúng hex chuẩn — vật liệu không nhân tối màu (đọc rõ khi so bảng).
+  const darkInst = fakeInstance({
+    phStripState: 'measured',
+    phMeasuredColorHex: '#331B36',
+    phMeasuredAtSec: 100,
+    phBleaching: false,
+  });
+  const strip2 = buildPhPaperStripModel();
+  stepPhPaperStripAnimation(strip2, darkInst, 100.9);
+  check(
+    'C9. Sau 0,8 s nhúng pH 14: đầu giấy đạt đúng #331B36 (màu chuẩn, không bị tối thêm)',
+    tipHex(strip2) === '#331B36',
+    `tip=${tipHex(strip2)}`,
+  );
 }

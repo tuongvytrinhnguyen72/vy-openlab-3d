@@ -50,7 +50,7 @@ function installDomShim(): void {
 }
 installDomShim();
 
-import { MOCK_EQUIPMENT_ASSETS } from '../src/data/mockCatalog';
+import { MOCK_EQUIPMENT_ASSETS, MOCK_EQUIPMENT_KITS } from '../src/data/mockCatalog';
 import type { SceneInstance } from '../src/domain/types';
 import { buildProceduralEquipmentGroup } from '../src/three-runtime/ProceduralLabModels';
 import {
@@ -111,7 +111,15 @@ function testDataAndReactions(): void {
   check('A3. Nhãn lọ: "Sodium hydroxide" + "NaOH" + "500 g", kiểu naoh-ar (M.W. 40.00 / CAS 1310-73-2 vẽ trong nhãn quấn quanh)', spec?.labelTitle === 'Sodium hydroxide' && spec?.labelFormula === 'NaOH' && spec?.labelAmount === '500 g' && spec?.labelStyle === 'naoh-ar');
   check('A4. Thẻ thông tin ghi ăn mòn mạnh + không cầm tay trần + dùng thìa inox + đậy kín nắp ngay', (spec?.safetyWarning.includes('ĂN MÒN') ?? false) && (spec?.storageNotes.some((c) => c.includes('thìa inox')) ?? false) && (spec?.storageNotes.some((c) => c.includes('không cầm bằng tay trần')) ?? false) && (spec?.storageNotes.some((c) => c.includes('Đậy kín nắp ngay')) ?? false));
   check('A5. HOACHAT_BY_ARCHETYPE tra được lọ NaOH rắn', HOACHAT_BY_ARCHETYPE['chemical-bottle-naoh-solid']?.id === 'naoh');
-  check('A6. Lọ NaOH 0,1M (dung dịch, archetype reagent-bottle-naoh-400) vẫn còn riêng trong catalog', MOCK_EQUIPMENT_ASSETS.some((a) => a.geometry.proceduralArchetype === 'reagent-bottle-naoh-400'));
+  // A6 (viết lại đợt sửa 2026-12-04 việc 3): lọ NaOH lỏng 0,1M
+  // (OL3D-EQP-NAOH-0001) ĐÃ XÓA khỏi catalog — học sinh phải TỰ LÀM NaOH
+  // bằng cách lấy Na cho phản ứng với nước (2Na + 2H₂O → 2NaOH + H₂↑)
+  // rồi dùng dung dịch tự điều chế đó cho các phản ứng khác (xem
+  // scripts/sodiumJar.test.ts + TAI-SU-DUNG-SAN-PHAM-SPEC.md). Lọ NaOH
+  // RẮN vẫn giữ lại (kiểm tra ở B1).
+  check('A6. Lọ NaOH lỏng 0,1M (OL3D-EQP-NAOH-0001 / archetype reagent-bottle-naoh-400) ĐÃ XÓA khỏi catalog', !MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-NAOH-0001') && !MOCK_EQUIPMENT_ASSETS.some((a) => (a.geometry.proceduralArchetype as string) === 'reagent-bottle-naoh-400'));
+  const r22Kit = MOCK_EQUIPMENT_KITS.find((k) => k.kitId === 'OL3D-KIT-CHEM-CU-AGNO3-NAOH');
+  check('A6b. Bộ Cu + AgNO₃ (R22) giờ dùng lọ NaOH RẮN thay lọ NaOH lỏng đã xóa', r22Kit !== undefined && r22Kit.items.some((i) => i.assetId === 'OL3D-EQP-CHM-NAOH') && !r22Kit.items.some((i) => i.assetId === 'OL3D-EQP-NAOH-0001'));
 
   // 5 phản ứng chính (thả viên NaOH vào ống nghiệm).
   const waterRx = resolveTubeReaction('naoh', 'none', 'water', 30, false);
@@ -155,9 +163,11 @@ function testDataAndReactions(): void {
   // Quy ước mẫu: liquid 'none' = nước thường (runSampleOnBench đổi 'none' → 'water').
   check('A27. Mẫu 8/9 dùng đúng chất rắn naoh và đúng phản ứng (mẫu 9: liquid none = nước)', s8?.reaction === 'naoh-cuso4' && s8?.solid === 'naoh' && s8?.liquid === 'cuso4' && s9?.reaction === 'naoh-water' && s9?.solid === 'naoh' && s9?.liquid === 'none');
 
-  // NaOH rắn dùng thìa, không dùng pipette; pipette style 'naoh' vẫn thuộc
-  // về lọ dung dịch NaOH 0,1M (không màu, opacity 0.4 như HCl).
-  check('A28. Pipette style naoh vẫn là của lọ dung dịch NaOH 0,1M (không màu, opacity 0.4); lọ rắn dùng thìa (xem B9)', PIPETTE_LIQUID_STYLE.naoh?.color === 0xe8f4fc && PIPETTE_LIQUID_STYLE.naoh?.opacity === 0.4);
+  // NaOH rắn dùng thìa, không dùng pipette; pipette style 'naoh' vẫn là
+  // màu của DUNG DỊCH NaOH (không màu, opacity 0.4 như HCl) — dung dịch
+  // giờ là NaOH tự điều chế (Na + H₂O / hòa tan NaOH rắn), lọ NaOH lỏng
+  // 0,1M đã xóa (xem A6).
+  check('A28. Pipette style naoh vẫn là màu dung dịch NaOH tự điều chế (không màu, opacity 0.4); lọ rắn dùng thìa (xem B9)', PIPETTE_LIQUID_STYLE.naoh?.color === 0xe8f4fc && PIPETTE_LIQUID_STYLE.naoh?.opacity === 0.4);
 }
 
 // ---------------------------------------------------------------------------
@@ -169,7 +179,7 @@ function testIntegration(): void {
     (a) => a.assetId === 'OL3D-EQP-CHM-NAOH',
   );
   check('B1. Catalog có lọ NaOH rắn (OL3D-EQP-CHM-NAOH, archetype chemical-bottle-naoh-solid)', naohAsset?.geometry.proceduralArchetype === 'chemical-bottle-naoh-solid', `arch=${naohAsset?.geometry.proceduralArchetype}`);
-  check('B2. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật) — gồm 1 xi-lanh thu khí GSY-0001 (tái sử dụng) + 1 con lắc PEN-0001 của 2 agent chạy song song, kiểm lại lúc gộp nếu họ thêm món', MOCK_EQUIPMENT_ASSETS.length === 128 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
+  check('B2. Catalog có đúng 127 mục (114 thiết bị + 13 mẫu vật) — gồm 1 xi-lanh thu khí GSY-0001 (tái sử dụng) + 1 con lắc PEN-0001 của 2 agent chạy song song, kiểm lại lúc gộp nếu họ thêm món', MOCK_EQUIPMENT_ASSETS.length === 127 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 114, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
   check('B3. Lọ H₂SO₄ cũ vẫn còn trong catalog (không bị thay thế)', MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-CHM-H2SO4'));
 
   const bottle = buildHoachatBottleModel('chemical-bottle-naoh-solid');

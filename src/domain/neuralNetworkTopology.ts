@@ -835,24 +835,6 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     glyphIcon: '🥛'
   },
   {
-    id: 'reagent-bottle-naoh-400',
-    assetId: 'OL3D-EQP-NAOH-0001',
-    nameVi: 'Lọ hóa chất NaOH 0,1M 400ml (Schott Duran)',
-    nameStudent: 'Lọ dung dịch kiềm NaOH 0,1M',
-    shortKeyword: 'Lọ NaOH 0,1M',
-    nameEn: 'Schott Duran 400ml NaOH 0.1M Reagent Bottle',
-    category: 'G05_CHEM_HEATING',
-    subject: 'chemistry',
-    grades: ['grade8', 'grade9'],
-    ports: ['CONN_NAOH_POUR_LIP'],
-    studentPorts: ['Cổ rót dung dịch NaOH (Chốt bắt dính)', 'Nắp vặn PP xanh dương GL45'],
-    description: 'Lọ thủy tinh borosilicate 400ml chứa dung dịch Sodium Hydroxide (NaOH 0,1M, pH = 13.0) dùng cho thí nghiệm tính chất hóa học của bazơ và chuẩn độ.',
-    studentTip: 'Kéo lọ NaOH lại gần Cốc đong 100ml cho chốt bắt dính khớp vào, sau đó nhập thể tích (ml) hoặc khối lượng (g) muốn lấy ra.',
-    mathFormula: 'C_M = 0.1\\,\\text{M}, \\quad \\text{pH} = 13.0',
-    sgkFormula: 'Dung dịch kiềm NaOH làm quỳ tím hóa xanh, phenolphthalein hóa hồng',
-    glyphIcon: '🧴'
-  },
-  {
     id: 'reagent-bottle-agno3-400',
     assetId: 'OL3D-EQP-AGNO3-0001',
     nameVi: 'Lọ hóa chất AgNO₃ 0,1M 400ml (Thủy tinh nâu tránh sáng)',
@@ -2853,18 +2835,6 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
 
   // --- CÁC KHỚP NỐI NƠ-RON MỚI: CỐC ĐONG 100ML BOMEX & HÓA CHẤT (NaOH, AgNO3, Cu) ---
   {
-    id: 'SYN-NAOH-BKR100',
-    source: 'reagent-bottle-naoh-400',
-    target: 'beaker-bomex-100',
-    type: 'fluid_spout',
-    connectorId: 'CONN_BEAKER_100_APERTURE',
-    weight: 0.98,
-    signalSpeed: 1.6,
-    causalRule: 'Chốt bắt dính từ tính khớp cổ lọ NaOH 0,1M với miệng cốc đong 100ml, mở khung nhập thể tích (ml) hoặc khối lượng (g) để rót chính xác',
-    studentCausal: 'Kéo lọ NaOH 0,1M bắt dính vào cốc đong 100ml → Nhập số ml hoặc gam rồi nhấn OK để rót dung dịch kiềm vào cốc',
-    experimentContext: 'Đong thể tích & khối lượng dung dịch NaOH 0,1M'
-  },
-  {
     id: 'SYN-AGNO3-BKR100',
     source: 'reagent-bottle-agno3-400',
     target: 'beaker-bomex-100',
@@ -3004,17 +2974,6 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
     causalRule: 'Đặt mẫu vòng dây đồng nguyên chất lên đĩa cân hiển thị chính xác m = 3,00g (M = 64 g/mol)',
     studentCausal: 'Đặt vòng dây đồng lên cân điện tử → Màn hình hiện đúng 3.00g',
     experimentContext: 'Cân khối lượng mẫu kim loại đồng trước và sau phản ứng'
-  },
-  {
-    id: 'SYN-NAOH-BKR250',
-    source: 'reagent-bottle-naoh-400',
-    target: 'beaker-250',
-    type: 'fluid_spout',
-    weight: 0.92,
-    signalSpeed: 1.4,
-    causalRule: 'Rót dung dịch NaOH 0,1M vào cốc 250ml qua chốt bắt dính và nhập thể tích/khối lượng mong muốn',
-    studentCausal: 'Kéo lọ NaOH bắt dính vào cốc 250ml → Nhập lượng ml/g muốn rót',
-    experimentContext: 'Lấy dung dịch kiềm NaOH vào cốc thủy tinh'
   },
   {
     id: 'SYN-AGNO3-BKR250',
@@ -4527,8 +4486,8 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
     subject: 'Hóa học',
     grade: 'KHTN 8',
     gradeCode: 'grade8',
-    deviceIds: ['beaker-bomex-100', 'reagent-bottle-agno3-400', 'reagent-bottle-naoh-400', 'copper-wire-ring-3g', 'electronic-balance'],
-    description: 'Sử dụng cốc đong thủy tinh 100ml BOMEX rỗng, kéo các lọ hóa chất (AgNO₃ 0,1M hoặc NaOH 0,1M) vào chốt bắt dính để nhập chính xác thể tích (ml) hoặc khối lượng (g) muốn rót, sau đó khảo sát phản ứng của vòng dây đồng Cu (M=64). (Phần đong rót vào cốc thuộc KHTN 8, Bài 1.)',
+    deviceIds: ['beaker-bomex-100', 'reagent-bottle-agno3-400', 'copper-wire-ring-3g', 'electronic-balance'],
+    description: 'Sử dụng cốc đong thủy tinh 100ml BOMEX rỗng, kéo lọ hóa chất AgNO₃ 0,1M vào chốt bắt dính để nhập chính xác thể tích (ml) hoặc khối lượng (g) muốn rót, sau đó khảo sát phản ứng của vòng dây đồng Cu (M=64). (Phần đong rót vào cốc thuộc KHTN 8, Bài 1.)',
     studentGoal: 'Làm thế nào để lấy chính xác một lượng dung dịch hóa chất (theo ml hoặc gam) vào cốc đong 100ml và quan sát phản ứng của đồng với muối bạc?',
     coreEquation: '\\text{Cu} + 2\\text{AgNO}_3 \\rightarrow \\text{Cu(NO}_3)_2 + 2\\text{Ag}\\downarrow',
     sgkFormula: 'Rót dung dịch theo thể tích (ml) / khối lượng (g) và nhúng vòng đồng Cu (M=64)',
@@ -4544,9 +4503,9 @@ export const EXPERIMENT_MACRO_CLUSTERS: ExperimentMacroCluster[] = [
       {
         stepNumber: 2,
         title: 'Bước 2: Kéo lọ hóa chất vào Chốt bắt dính & Nhập lượng rót',
-        instruction: 'Kéo lọ AgNO₃ 0,1M (hoặc NaOH 0,1M) lại gần miệng cốc 100ml cho đến khi chốt bắt dính hút vào rồi thả chuột. Nhập thể tích (ví dụ 40 ml) hoặc khối lượng (40 g) vào khung và nhấn OK.',
-        activeDeviceIds: ['reagent-bottle-agno3-400', 'reagent-bottle-naoh-400', 'beaker-bomex-100'],
-        activeSynapseIds: ['SYN-AGNO3-BKR100', 'SYN-NAOH-BKR100'],
+        instruction: 'Kéo lọ AgNO₃ 0,1M lại gần miệng cốc 100ml cho đến khi chốt bắt dính hút vào rồi thả chuột. Nhập thể tích (ví dụ 40 ml) hoặc khối lượng (40 g) vào khung và nhấn OK.',
+        activeDeviceIds: ['reagent-bottle-agno3-400', 'beaker-bomex-100'],
+        activeSynapseIds: ['SYN-AGNO3-BKR100'],
         focusNote: 'Dòng dung dịch sẽ tự động rót mượt mà vào cốc 100ml đúng số ml/g bạn đã nhập!'
       },
       {

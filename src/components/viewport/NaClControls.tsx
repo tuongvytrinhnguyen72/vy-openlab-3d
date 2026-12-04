@@ -92,7 +92,15 @@ export const NaClControls: React.FC<NaClControlsProps> = ({
   onReset,
 }) => {
   const expState: NaClState = flaskInstance
-    ? naClStateFromInstance(flaskInstance.instanceState, 0)
+    ? naClStateFromInstance(
+        flaskInstance.instanceState,
+        0,
+        // Đợt sửa 2026-12-04 việc 1: cờ nắp đọc từ chính lọ natri
+        // (nguồn duy nhất) để panel không lệch cờ với lọ.
+        sodiumInstance
+          ? Boolean(sodiumInstance.instanceState.naClSodiumCapOpen)
+          : undefined,
+      )
     : initialNaClState();
   const step = expState.stepIndex;
   const hasFlask = flaskInstance !== null;

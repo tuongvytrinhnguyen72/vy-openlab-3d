@@ -140,7 +140,6 @@ export type ProceduralArchetype =
   | 'tripod-wire-gauze'
   | 'pascal-hydraulic-press'
   | 'pascal-weight-100g'
-  | 'reagent-bottle-naoh-400'
   | 'copper-wire-ring-3g'
   | 'reagent-bottle-agno3-400'
   | 'beaker-bomex-100'

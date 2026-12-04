@@ -152,8 +152,15 @@ export function createPhPaperCoverTexture(): THREE.CanvasTexture {
 
 const PAPER_WHITE_MAT = (): THREE.MeshStandardMaterial =>
   new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9, metalness: 0 });
-const STRIP_YELLOW_MAT = (): THREE.MeshStandardMaterial =>
-  new THREE.MeshStandardMaterial({ color: PH_STRIP_YELLOW, roughness: 0.9, metalness: 0 });
+/**
+ * Màu vàng tươi của xấp giấy chỉ thị pH — dùng vật liệu KHÔNG CHỊU ÁNH
+ * SÁNG (MeshBasicMaterial, toneMapped: false) để mặt giấy luôn sáng và
+ * rõ đúng màu hex chuẩn, kể cả khi giấy nằm trong bóng của thành cốc
+ * sau khi nhúng (đợt sửa 2026-12-04, việc 5 — Tran báo mặt giấy tối/mờ
+ * khó đọc). Giấy in là 1 mặt màu phẳng nên không cần shading PBR.
+ */
+const STRIP_YELLOW_MAT = (): THREE.MeshBasicMaterial =>
+  new THREE.MeshBasicMaterial({ color: PH_STRIP_YELLOW, toneMapped: false });
 const STEEL_MAT = (): THREE.MeshStandardMaterial =>
   new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.9 });
 
@@ -361,9 +368,12 @@ export function buildPhPaperStripModel(): THREE.Group {
   const root = new THREE.Group();
   root.name = 'ph-paper-strip';
 
+  // Đợt sửa 2026-12-04 việc 5: thân + đầu giấy dùng MeshBasicMaterial
+  // (toneMapped: false) để mặt giấy luôn sáng đúng màu hex chuẩn, không
+  // bị ánh sáng/bóng trong phòng lab làm tối mờ.
   const body = new THREE.Mesh(
     new THREE.BoxGeometry(PH_STRIP_LENGTH_M, 0.0008, PH_STRIP_WIDTH_M),
-    new THREE.MeshStandardMaterial({ color: PH_STRIP_YELLOW, roughness: 0.9, metalness: 0 }),
+    new THREE.MeshBasicMaterial({ color: PH_STRIP_YELLOW, toneMapped: false }),
   );
   body.name = 'ph_strip_body';
   body.castShadow = true;
@@ -373,7 +383,7 @@ export function buildPhPaperStripModel(): THREE.Group {
   // Đầu nhúng (1,5 cm ở đầu −X): mesh riêng để loang màu khi đo.
   const tip = new THREE.Mesh(
     new THREE.BoxGeometry(0.015, 0.001, PH_STRIP_WIDTH_M),
-    new THREE.MeshStandardMaterial({ color: PH_STRIP_YELLOW, roughness: 0.9, metalness: 0 }),
+    new THREE.MeshBasicMaterial({ color: PH_STRIP_YELLOW, toneMapped: false }),
   );
   tip.name = 'ph_strip_tip';
   tip.position.set(-PH_STRIP_LENGTH_M / 2 + 0.0075, 0.00015, 0);
@@ -404,7 +414,9 @@ export function stepPhPaperStripAnimation(
 ): boolean {
   const tip = instanceRoot.getObjectByName('ph_strip_tip') as THREE.Mesh | undefined;
   if (!tip) return false;
-  const mat = tip.material as THREE.MeshStandardMaterial;
+  // Đợt sửa 2026-12-04 việc 5: đầu giấy là MeshBasicMaterial (không chịu
+  // ánh sáng) — chỉ đổi .color, giữ nguyên độ sáng chuẩn của bảng màu.
+  const mat = tip.material as THREE.MeshBasicMaterial;
   const st = instance.instanceState;
   if (st.phStripState !== 'measured' || !st.phMeasuredColorHex) {
     if (mat.color.getHex() !== PH_STRIP_YELLOW) {
@@ -435,5 +447,58 @@ export function stepPhPaperStripAnimation(
 export function resetPhPaperStripColor(instanceRoot: THREE.Object3D): void {
   const tip = instanceRoot.getObjectByName('ph_strip_tip') as THREE.Mesh | undefined;
   if (!tip) return;
-  (tip.material as THREE.MeshStandardMaterial).color.setHex(PH_STRIP_YELLOW);
+  (tip.material as THREE.MeshBasicMaterial).color.setHex(PH_STRIP_YELLOW);
+}
+
+/* ------------------------------------------------------------------ */
+/* Tư thế nhúng mẩu giấy vào dung dịch (đợt sửa 2026-12-04, việc 4)   */
+/* ------------------------------------------------------------------ */
+
+/** Đầu mẩu giấy ngập dưới mặt chất lỏng bao nhiêu (m). */
+export const PH_STRIP_DIP_DEPTH_M = 0.008;
+
+export interface PhStripDipPoseInput {
+  /** Đường kính miệng bình (m) — chỗ hẹp nhất mà dải giấy phải lọt qua. */
+  mouthDiameterM: number;
+  /** Cao độ mặt chất lỏng (m, trục Y tuyệt đối trong hệ tọa độ bàn). */
+  liquidSurfaceYM: number;
+  /** Cao độ đáy trong của bình (m, trục Y tuyệt đối). */
+  vesselBottomYM: number;
+}
+
+export interface PhStripDipPose {
+  /** Cao độ tâm dải giấy (m, trục Y tuyệt đối). */
+  centerYM: number;
+  /** Góc nghiêng quanh trục Z (rad) — đầu −X chúc xuống vào dung dịch. */
+  tiltRadZ: number;
+  /** Cao độ đầu giấy (m) — luôn < liquidSurfaceYM (đầu ngập dưới mặt lỏng). */
+  tipYM: number;
+}
+
+/**
+ * Tính tư thế nhúng mẩu giấy pH (dài 5 cm, đầu nhúng ở đầu −X) vào trong
+ * dung dịch: đầu giấy ngập dưới mặt chất lỏng, dải nghiêng vừa đủ để bề
+ * ngang chiếm lọt miệng bình, đầu không chạm đáy bình. Hàm thuần — test
+ * được trực tiếp không cần scene 3D.
+ */
+export function computePhStripDipPose(input: PhStripDipPoseInput): PhStripDipPose {
+  const halfLen = PH_STRIP_LENGTH_M / 2;
+  // Bề ngang chiếm của dải khi nghiêng phải lọt miệng bình (chừa 20%):
+  // cos(tilt) = 0,8 · miệng / dài — miệng càng hẹp thì dải càng dựng đứng.
+  const mouthD = Math.max(0.012, input.mouthDiameterM);
+  const spanRatio = THREE.MathUtils.clamp(
+    (0.8 * mouthD) / PH_STRIP_LENGTH_M,
+    0.15,
+    1,
+  );
+  const tiltRadZ = THREE.MathUtils.clamp(Math.acos(spanRatio), 0.17, 1.4);
+  // Đầu giấy ngập 8 mm dưới mặt lỏng; dung dịch quá nông thì đầu chạm đáy
+  // trong (vẫn ngập trong màng dung dịch), không bao giờ cao hơn mặt lỏng.
+  const tipYM = THREE.MathUtils.clamp(
+    input.liquidSurfaceYM - PH_STRIP_DIP_DEPTH_M,
+    input.vesselBottomYM + 0.001,
+    input.liquidSurfaceYM - 0.001,
+  );
+  const centerYM = tipYM + halfLen * Math.sin(tiltRadZ);
+  return { centerYM, tiltRadZ, tipYM };
 }

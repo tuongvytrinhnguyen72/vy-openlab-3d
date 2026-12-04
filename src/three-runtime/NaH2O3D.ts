@@ -491,6 +491,9 @@ export function buildPhenolphthaleinBottleModel(): THREE.Group {
   const cap = new THREE.Mesh(capGeo, plasticWhiteMat);
   cap.name = 'pp_cap';
   cap.position.y = 0.1;
+  // Đợt sửa 2026-12-04 việc 2: nhấp 1 lần vào nắp thì lọ mở ra (như mọi
+  // lọ hóa chất khác) — trước đây nắp này không bấm được.
+  cap.userData.chemCapHit = true;
   root.add(cap);
   const dropperGeo = new THREE.CylinderGeometry(0.003, 0.0015, 0.07, 12);
   const dropper = new THREE.Mesh(dropperGeo, glassMat);
@@ -633,6 +636,37 @@ export function applyNaH2ODishState(obj: THREE.Object3D, s: NaH2OState): void {
 export function applyNaH2OPhenolphthaleinState(obj: THREE.Object3D): void {
   // Lọ phenolphthalein là vật tĩnh (mức dung dịch không đổi trong đợt này).
   setVisible(obj, 'pp_liquid', true);
+}
+
+/**
+ * Hoạt hình nắp lọ phenolphthalein (đợt sửa 2026-12-04, việc 2): nắp đen
+ * + ống nhỏ giọt gắn liền nắp — mở thì nhấc lên + nghiêng sang bên, đóng
+ * thì hạ về. Đọc cờ `instanceState.capOpen` (do handler 'chem-cap' trong
+ * viewport bật/tắt khi nhấp nắp). Trả về true khi đang chuyển động (cần
+ * vẽ thêm frame nữa).
+ */
+export function stepPhenolphthaleinBottleAnimation(
+  obj: THREE.Object3D,
+  inst: SceneInstance | undefined,
+  dtSec: number,
+): boolean {
+  const cap = obj.getObjectByName('pp_cap');
+  if (!cap) return false;
+  const dropper = obj.getObjectByName('dropper');
+  const target = inst?.instanceState.capOpen ? 1 : 0;
+  const cur = Number(obj.userData.ppCapOpenT ?? 0);
+  const next = THREE.MathUtils.damp(cur, target, 7.2, dtSec);
+  const settled = Math.abs(next - target) < 0.0015;
+  const p = settled ? target : next;
+  obj.userData.ppCapOpenT = p;
+  const smooth = p * p * (3 - 2 * p);
+  cap.position.set(0.024 * smooth, 0.1 + 0.055 * smooth, 0);
+  cap.rotation.z = -0.5 * smooth;
+  if (dropper) {
+    dropper.position.set(0.024 * smooth, 0.06 + 0.055 * smooth, 0);
+    dropper.rotation.z = -0.5 * smooth;
+  }
+  return !settled;
 }
 
 /* ------------------------------------------------------------------ */

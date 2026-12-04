@@ -1224,44 +1224,6 @@ export const EquipmentThumbnailSvg: React.FC<EquipmentThumbnailSvgProps> = ({
         </g>
       )}
 
-      {archetype === 'reagent-bottle-naoh-400' && (
-        <g>
-          {/* Schott Duran 400ml Clear Glass Bottle with Blue GL45 Ribbed Screw Cap */}
-          <path
-            d="M36 24 H60 V29 C65 33 69 38 69 44 V74 C69 78 65 80 60 80 H36 C31 80 27 78 27 74 V44 C27 38 31 33 36 29 Z"
-            fill="url(#glassGrad)"
-            stroke="#0284C7"
-            strokeWidth="1.8"
-          />
-          {/* 300ml NaOH 0.1M colorless solution inside */}
-          <path
-            d="M29 48 H67 V73.5 C67 76.5 64 78 59 78 H37 C32 78 29 76.5 29 73.5 Z"
-            fill="rgba(224,242,254,0.65)"
-          />
-          <ellipse cx="48" cy="48" rx="19" ry="2.5" fill="#E0F2FE" stroke="#0284C7" strokeWidth="1.3" />
-          {/* Blue GL45 Ribbed Screw Cap */}
-          <rect x="35" y="13" width="26" height="11" rx="2.5" fill="#1D4ED8" stroke="#1E3A8A" strokeWidth="1.4" />
-          <rect x="34" y="23" width="28" height="2.8" rx="1" fill="#1E40AF" />
-          {[38, 42, 46, 50, 54, 58].map((rx) => (
-            <line key={rx} x1={rx} y1="14.5" x2={rx} y2="22.5" stroke="#60A5FA" strokeWidth="1.1" />
-          ))}
-          {/* Cream Label: NaOH 0,1M */}
-          <rect x="31" y="51" width="26" height="19" rx="2.5" fill="#F8F5EB" stroke="#334155" strokeWidth="1.2" />
-          <rect x="32.5" y="52.5" width="23" height="3.5" fill="#1D4ED8" />
-          <text x="44" y="62.5" fill="#0F172A" fontSize="7.2" fontWeight="900" fontFamily="sans-serif" textAnchor="middle">
-            NaOH
-          </text>
-          <text x="44" y="68" fill="#0284C7" fontSize="5.8" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
-            0,1M•300ml
-          </text>
-          {/* Right volume scale ticks (100..400ml) */}
-          <line x1="60" y1="42" x2="65" y2="42" stroke="#334155" strokeWidth="1.2" />
-          <line x1="60" y1="48" x2="66" y2="48" stroke="#0284C7" strokeWidth="1.8" />
-          <line x1="60" y1="56" x2="65" y2="56" stroke="#334155" strokeWidth="1.2" />
-          <line x1="60" y1="64" x2="65" y2="64" stroke="#334155" strokeWidth="1.2" />
-        </g>
-      )}
-
       {archetype === 'copper-wire-ring-3g' && (
         <g>
           {/* Pure Copper Wire Ring (Cu - 3.00g) with knotted hook at top-left */}

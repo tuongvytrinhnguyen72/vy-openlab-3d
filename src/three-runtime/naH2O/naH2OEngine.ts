@@ -638,10 +638,18 @@ export interface NaH2OInstanceFields {
 /**
  * Dựng NaH2OState từ instanceState của đĩa Petri (+ số giây nắp lọ natri
  * đã mở, do viewport tính từ mốc giờ).
+ *
+ * NGUỒN THẬT CỦA CỜ NẮP (đợt sửa 2026-12-04, việc 1): cờ nắp lọ natri
+ * sống trên CHÍNH LỌ NATRI (instanceState.naClSodiumCapOpen của lọ).
+ * Nếu caller truyền `sodiumCapOpen` (đọc từ lọ) thì dùng nó; chỉ khi
+ * không có lọ trên bàn mới rơi về cờ trên đĩa. Tránh lệch cờ: trước đây
+ * nắp mở qua đường NaCl / bấm trực tiếp thì đĩa vẫn tưởng nắp đóng nên
+ * nút "Lấy khối natri ra" bị khóa dù nắp đã mở.
  */
 export function naH2OStateFromInstance(
   st: NaH2OInstanceFields,
   sodiumCapOpenSec: number,
+  sodiumCapOpen?: boolean,
 ): NaH2OState {
   return {
     stepIndex: st.naH2OStepIndex ?? computeNaH2OStepIndexFromFlags(st),
@@ -651,7 +659,7 @@ export function naH2OStateFromInstance(
     basinWaterMl: st.naH2OBasinWaterMl ?? 0,
     dishWaterMl: st.naH2ODishWaterMl ?? 0,
     ppDrops: st.naH2OPpDrops ?? 0,
-    sodiumCapOpen: Boolean(st.naH2OSodiumCapOpen),
+    sodiumCapOpen: sodiumCapOpen ?? Boolean(st.naH2OSodiumCapOpen),
     sodiumCapOpenSec,
     blockOnDish: Boolean(st.naH2OBlockOnDish),
     blockRemainingMm: st.naH2OBlockRemainingMm ?? NA_H2O_BLOCK_LENGTH_MM,

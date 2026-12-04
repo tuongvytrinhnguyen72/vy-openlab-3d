@@ -460,7 +460,15 @@ export const NaH2OControls: React.FC<NaH2OControlsProps> = ({
   onReset,
 }) => {
   const expState: NaH2OState = dishInstance
-    ? naH2OStateFromInstance(dishInstance.instanceState, 0)
+    ? naH2OStateFromInstance(
+        dishInstance.instanceState,
+        0,
+        // Đợt sửa 2026-12-04 việc 1: cờ nắp đọc từ chính lọ natri
+        // (nguồn duy nhất) để panel không lệch cờ với lọ.
+        sodiumInstance
+          ? Boolean(sodiumInstance.instanceState.naClSodiumCapOpen)
+          : undefined,
+      )
     : initialNaH2OState();
   const step = expState.stepIndex;
   const hasDish = dishInstance !== null;
@@ -866,7 +874,11 @@ export const NaH2OControls: React.FC<NaH2OControlsProps> = ({
                     <button
                       type="button"
                       className={BTN_PRIMARY}
-                      disabled={!ppeOn || !expState.sodiumCapOpen || !dishReady || !toolsReady}
+                      // Đợt sửa 2026-12-04 việc 1: KHÔNG khóa nút khi nắp
+                      // lọ đang đóng — bấm vào thì engine trả hint "Mở nắp
+                      // lọ natri trước..." hiện toast cảnh báo rõ ràng,
+                      // thay vì nút xám im lặng không biết vì sao.
+                      disabled={!ppeOn || !dishReady || !toolsReady}
                       onClick={() =>
                         stepAction({
                           type: 'place-block-on-dish',

@@ -4678,97 +4678,6 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
-    "assetId": "OL3D-EQP-NAOH-0001",
-    "slug": "lo-dung-dich-naoh-01m-400ml",
-    "name": {
-      "vi": "Lọ Thủy Tinh Trong Suốt Schott Duran 400 ml — Dung dịch NaOH 0,1M (300 ml)",
-      "en": "Schott Duran 400 ml Clear Reagent Bottle — 0.1 M NaOH Solution (300 ml)"
-    },
-    "kind": "equipment",
-    "subject": "chemistry",
-    "category": "chemical-apparatus",
-    "categoryIds": ["chemical-apparatus", "laboratory-glassware", "volume-measurement"],
-    "equipmentGroupG": "G05",
-    "physicsFidelityLevel": "L3",
-    "materialCategory": "borosilicate-glass",
-    "tags": ["naoh", "natri-hidroxit", "schott-duran", "400ml", "300ml", "0.1m", "bazo-manh", "kiem"],
-    "summary": "Lọ thủy tinh Borosilicate 3.3 trong suốt Schott Duran 400 ml có nắp vặn nhựa xanh dương GL45 chống kẹt, vạch chia 50–400 ml, chứa 300 ml dung dịch Natri Hiđroxit (NaOH 0,1M • pH = 13,0 • n = 0,03 mol • m = 1,20 g) kèm cốc thử 3D mô phỏng 6 tính chất hóa học của bazơ mạnh.",
-    "textbookRef": {
-      "bookTitle": "Khoa học tự nhiên 8 & 9 — Kết nối tri thức với cuộc sống",
-      "chapter": "Chương II — Hợp chất vô cơ (Base & Muối)",
-      "lesson": "Bài 9: Base — Thang pH & Tính chất hóa học của NaOH",
-      "standardFunction": "Lưu trữ dung dịch kiềm chuẩn NaOH 0,1M (tránh CO₂ không khí) và khảo sát 6 tính chất hóa học của bazơ kiềm mạnh.",
-      "usageGuidelines": "Điều chỉnh thể tích (0–400 ml, chuẩn 300 ml), đóng/mở nắp xanh GL45, nghiêng lọ hoặc chọn từng phản ứng hóa học (Phenolphtalein, Quỳ tím, HCl/H₂SO₄, CO₂/SO₂, Cu(NO₃)₂, Cl₂, Al, Al(OH)₃) để quan sát hiện tượng 3D.",
-      "safetyNote": "Dung dịch NaOH ăn mòn da; đậy kín nắp nhựa PP GL45 để tránh hấp thụ CO₂ tạo Na₂CO₃."
-    },
-    "assetVersion": "1.0.0",
-    "manifestSchemaVersion": "1.0.0",
-    "moduleApiVersion": "1.0.0",
-    "geometry": {
-      "modelFormat": "PROCEDURAL_PBR",
-      "modelUri": "procedural://openlab3d/reagent-bottle-naoh-400@1.0.0",
-      "modelFileVersion": "1.0.0",
-      "proceduralArchetype": "reagent-bottle-naoh-400",
-      "upAxis": "Y",
-      "anchor": "base-center",
-      "boundingBoxM": { "width": 0.086, "height": 0.18, "depth": 0.086 },
-      "dimensions": {
-        "height": { "value": 180, "unit": "mm", "status": "verified" },
-        "widthOrDiameter": { "value": 86, "unit": "mm", "status": "verified" },
-        "depth": { "value": 86, "unit": "mm", "status": "verified" }
-      },
-      "triangleCount": 8420,
-      "materialCount": 7,
-      "namedNodes": [
-        { "nodeName": "root", "role": "root", "description": "Tâm đáy lọ thủy tinh Schott Duran 400 ml" },
-        { "nodeName": "body", "role": "body", "description": "Thân lọ thủy tinh Borosilicate 3.3 trong suốt hai lớp thành" },
-        { "nodeName": "scale_marks", "role": "scale_marks", "description": "Nhãn NaOH 0,1M, logo Schott Duran và vạch chia 50–400 ml (chuẩn 300 ml)" },
-        { "nodeName": "liquid_surface", "role": "liquid_surface", "description": "Cột dung dịch NaOH 0,1M không màu kèm mặt khum meniscus và vành chỉ thị" },
-        { "nodeName": "handle", "role": "handle", "description": "Nắp vặn nhựa xanh dương Polypropylene GL45 có 44 gờ khía dọc" }
-      ],
-      "scaleValidation": "verified"
-    },
-    "scientificProperties": {
-      "material": { "value": "Thủy tinh Borosilicate 3.3 trong suốt & Nắp nhựa PP GL45 chứa dd NaOH 0,1M", "status": "verified" },
-      "referenceMass": { "value": 485, "unit": "g", "status": "verified" },
-      "capacity": { "value": 400, "unit": "ml", "status": "verified" }
-    },
-    "measurementMetadata": {
-      "isMeasuringInstrument": true,
-      "measuredQuantity": "volume",
-      "rangeMin": { "value": 50, "unit": "ml", "status": "verified" },
-      "rangeMax": { "value": 400, "unit": "ml", "status": "verified" },
-      "leastCount": { "value": 25, "unit": "ml", "status": "verified" },
-      "zeroOffsetSupported": false,
-      "referenceStandard": "ISO 4796-1 · Schott Duran GL45"
-    },
-    "capabilities": [
-      { "id": "selectable", "state": "implemented" },
-      { "id": "translatable", "state": "implemented" },
-      { "id": "rotatable", "state": "implemented" },
-      { "id": "readScale", "state": "implemented" },
-      { "id": "weighObject", "state": "implemented" }
-    ],
-    "behaviorIds": ["bhv-core-spatial", "bhv-scale-reading", "bhv-mass-weighing"],
-    "validation": {
-      "assetReviewStatus": "published",
-      "geometryStatus": "verified",
-      "metrologyStatus": "verified",
-      "behaviorStatus": "implemented",
-      "safetyStatus": "reviewed"
-    },
-    "provenance": {
-      "createdBy": "Tổ Hóa học & KHTN",
-      "authorRole": "Giáo viên KHTN",
-      "organization": "OpenLab Vietnam",
-      "sourceType": "manufacturer-spec",
-      "createdAt": "2026-11-15",
-      "updatedAt": "2026-11-15",
-      "license": "CC BY-NC-SA 4.0",
-      "redistributionAllowed": true
-    }
-  },
-  {
     "assetId": "OL3D-EQP-CU-RING-0001",
     "slug": "vong-day-dong-cu-3g",
     "name": {
@@ -5578,7 +5487,7 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
         { "nodeName": "root", "role": "root", "description": "Đáy lọ nhựa HDPE NaOH" },
         { "nodeName": "body", "role": "body", "description": "Thân lọ nhựa trắng nhãn Sodium hydroxide · NaOH · AR · 500 g" },
         { "nodeName": "pellets", "role": "body", "description": "Viên NaOH trắng đục hình bán cầu trong cổ lọ" },
-        { "nodeName": "handle", "role": "handle", "description": "Nắp vặn đen nhám có gân chống trượt (nhấp đúp để mở/đóng)" }
+        { "nodeName": "handle", "role": "handle", "description": "Nắp vặn đen nhám có gân chống trượt (nhấp 1 lần để mở/đóng)" }
       ],
       "scaleValidation": "verified"
     },
@@ -11659,17 +11568,17 @@ export const MOCK_EQUIPMENT_KITS: EquipmentKit[] = [
     "kitId": "OL3D-KIT-CHEM-CU-AGNO3-NAOH",
     "kitVersion": "1.0.0",
     "name": {
-      "vi": "Bộ Hóa chất & Dụng cụ 3D: Cốc đong 100ml BOMEX, Lọ NaOH 0,1M, Lọ AgNO₃ 0,1M & Vòng Dây Đồng Cu (3,00g)",
-      "en": "3D Chemistry Set: 100ml BOMEX Beaker, NaOH 0.1M, Amber AgNO₃ 0.1M & Pure Copper Wire Ring (3.00g)"
+      "vi": "Bộ Hóa chất & Dụng cụ 3D: Cốc đong 100ml BOMEX, Lọ NaOH rắn, Lọ AgNO₃ 0,1M & Vòng Dây Đồng Cu (3,00g)",
+      "en": "3D Chemistry Set: 100ml BOMEX Beaker, Solid NaOH, Amber AgNO₃ 0.1M & Pure Copper Wire Ring (3.00g)"
     },
     "subject": "chemistry",
-    "purpose": "Khảo sát trực quan 3D cốc đong thí nghiệm thủy tinh 100ml BOMEX, cấu tạo lọ hóa chất Schott Duran 400ml (chứa chuẩn 300ml dung dịch NaOH 0,1M và AgNO₃ 0,1M), mẫu vòng dây đồng Cu nặng 3,00g (0,0469 mol) và thực hành các phản ứng hóa học đặc trưng.",
+    "purpose": "Khảo sát trực quan 3D cốc đong thí nghiệm thủy tinh 100ml BOMEX, cấu tạo lọ hóa chất Schott Duran 400ml (chứa chuẩn 300ml dung dịch AgNO₃ 0,1M), lọ NaOH rắn AR 500 g (hòa tan trong nước để làm dung dịch NaOH dùng cho phản ứng 2AgNO₃ + 2NaOH → Ag₂O↓ nâu đen), mẫu vòng dây đồng Cu nặng 3,00g (0,0469 mol) và thực hành các phản ứng hóa học đặc trưng.",
     "categoryIds": ["chemical-apparatus", "laboratory-glassware", "solid-specimens", "volume-measurement"],
     "publicationStatus": "published",
     "verificationStatus": "verified",
     "items": [
       { "assetId": "OL3D-EQP-BKR-100", "assetVersion": "1.0.0", "quantity": 1, "role": "Cốc đong thí nghiệm thủy tinh 100 ml (BOMEX Low-Form Glass Beaker)", "optional": false },
-      { "assetId": "OL3D-EQP-NAOH-0001", "assetVersion": "1.0.0", "quantity": 1, "role": "Lọ thủy tinh trong suốt Schott Duran 400 ml chứa 300 ml dd NaOH 0,1M (pH = 13,0)", "optional": false },
+      { "assetId": "OL3D-EQP-CHM-NAOH", "assetVersion": "1.0.0", "quantity": 1, "role": "Lọ NaOH rắn AR 500 g — hòa tan trong nước để làm dung dịch NaOH dùng cho phản ứng 2AgNO₃ + 2NaOH → Ag₂O↓ nâu đen (thay lọ NaOH lỏng 0,1M đã bỏ: học sinh tự điều chế NaOH)", "optional": false },
       { "assetId": "OL3D-EQP-CU-RING-0001", "assetVersion": "1.0.0", "quantity": 1, "role": "Mẫu vòng dây đồng nguyên chất Cu (m = 3,00 g • n = 0,0469 mol)", "optional": false },
       { "assetId": "OL3D-EQP-AGNO3-0001", "assetVersion": "1.0.0", "quantity": 1, "role": "Lọ thủy tinh nâu Schott Duran 400 ml chứa 300 ml dd AgNO₃ 0,1M", "optional": false }
     ]

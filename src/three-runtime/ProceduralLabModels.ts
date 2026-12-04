@@ -16,7 +16,6 @@ import {
   buildAgNO3Bottle400Model,
   buildBomexBeaker100Model,
   buildCopperWireRing3gModel,
-  buildNaOHBottle400Model,
 } from './ChemicalLabModels3D';
 import {
   applyColorFilterDispersionState,
@@ -3850,12 +3849,6 @@ export function buildProceduralEquipmentGroup(
       break;
     }
 
-    case 'reagent-bottle-naoh-400': {
-      addContactShadow(root, 0.048, 0.048);
-      root.add(buildNaOHBottle400Model());
-      break;
-    }
-
     case 'copper-wire-ring-3g': {
       addContactShadow(root, 0.044, 0.044);
       root.add(buildCopperWireRing3gModel());
@@ -4950,9 +4943,9 @@ export function applyInstanceStateToObject3D(
     applyPascalHydraulicPressStateToObject3D(instanceRoot, instance);
   }
 
-  // 13. Chemical Reagent Bottles (NaOH 0.1M, AgNO3 0.1M) & Copper Wire Ring (Cu 3.00g)
+  // 13. Chemical Reagent Bottles (AgNO3 0.1M) & Copper Wire Ring (Cu 3.00g)
+  // Đợt sửa 2026-12-04 việc 3: lọ NaOH lỏng 0,1M đã xóa khỏi catalog.
   if (
-    arch === 'reagent-bottle-naoh-400' ||
     arch === 'copper-wire-ring-3g' ||
     arch === 'reagent-bottle-agno3-400'
   ) {

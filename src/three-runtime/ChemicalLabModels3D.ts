@@ -5,9 +5,10 @@ import { SceneInstance } from '../domain/types';
  * OPENLAB 3D — CHEMICAL REAGENT BOTTLES & SPECIMENS 3D GENERATOR
  * Chuyển đổi nguyên bản 100% hình học, vật liệu PBR, nhãn CanvasTexture 2048x1024,
  * vạch chia 50ml–400ml (chuẩn 300ml) và hiệu ứng phản ứng hóa học 3D từ 3 file dữ liệu:
- * 1. Lọ thủy tinh trong suốt Schott Duran 400ml đựng dung dịch NaOH 0,1M (chứa 300ml) + 6 tính chất hóa học
- * 2. Mẫu Vòng dây đồng nguyên chất (Cu — 3,00g, 0,0469 mol) + mối xoắn gài + phản ứng O2, Cl2, HCl+O2, HNO3, AgNO3
- * 3. Lọ thủy tinh nâu hổ phách Schott Duran 400ml đựng dung dịch AgNO3 0,1M (chứa 300ml) + X-Ray + 6 phản ứng
+ * (Đợt sửa 2026-12-04 việc 3: lọ NaOH lỏng 0,1M đã xóa khỏi catalog — dung dịch
+ * NaOH giờ do học sinh TỰ ĐIỀU CHẾ từ Na + H₂O hoặc hòa tan NaOH rắn.)
+ * 1. Mẫu Vòng dây đồng nguyên chất (Cu — 3,00g, 0,0469 mol) + mối xoắn gài + phản ứng O2, Cl2, HCl+O2, HNO3, AgNO3
+ * 2. Lọ thủy tinh nâu hổ phách Schott Duran 400ml đựng dung dịch AgNO3 0,1M (chứa 300ml) + X-Ray + 6 phản ứng
  */
 
 export const BOTTLE_WORLD_SCALE = 0.0265; // 6.78 units -> ~0.180m (180mm), đường kính ~86mm
@@ -146,223 +147,15 @@ function getCopperMicroBumpTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-// ============================================================================
-// 1. LỌ THỦY TINH TRONG SUỐT SCHOTT DURAN 400ML — DUNG DỊCH NaOH 0,1M (300ML)
-// ============================================================================
-
-function drawNaOHLabelAndScaleCanvas(
-  canvas: HTMLCanvasElement,
-  currentVolMl: number,
-): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const W = canvas.width;
-  const H = canvas.height;
-
-  ctx.clearRect(0, 0, W, H);
-
-  function volToCanvasY(vMl: number): number {
-    const worldY = volumeToWorldY(vMl);
-    const norm = (worldY - OVERLAY_MIN_Y) / (OVERLAY_MAX_Y - OVERLAY_MIN_Y);
-    return H * (1 - norm);
-  }
-
-  const frontCenterX = 960;
-
-  // 1. Logo SCHOTT DURAN khắc axit/men xám bạc
-  const logoY = 235;
-  const logoSize = 116;
-  ctx.save();
-  ctx.strokeStyle = 'rgba(71, 85, 105, 0.88)';
-  ctx.fillStyle = 'rgba(71, 85, 105, 0.90)';
-  ctx.lineWidth = 4.5;
-
-  ctx.strokeRect(
-    frontCenterX - logoSize / 2,
-    logoY - logoSize / 2,
-    logoSize,
-    logoSize,
-  );
-  ctx.beginPath();
-  ctx.arc(frontCenterX, logoY, logoSize * 0.46, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.font = '800 22px Inter, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('SCHOTT', frontCenterX, logoY);
-
-  ctx.font = '800 26px Inter, sans-serif';
-  ctx.fillText('DURAN', frontCenterX, logoY + logoSize / 2 + 28);
-
-  ctx.font = '700 48px Inter, sans-serif';
-  ctx.fillText('400 ml', frontCenterX, logoY + logoSize / 2 + 86);
-  ctx.restore();
-
-  // 2. Nhãn trắng ngà bo góc in rõ "NaOH 0,1M"
-  const patchW = 390;
-  const patchH = 265;
-  const patchX = frontCenterX - patchW / 2;
-  const patchY = 470;
-  const radius = 28;
-
-  ctx.save();
-  ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 4;
-
-  ctx.beginPath();
-  ctx.moveTo(patchX + radius, patchY);
-  ctx.lineTo(patchX + patchW - radius, patchY);
-  ctx.quadraticCurveTo(patchX + patchW, patchY, patchX + patchW, patchY + radius);
-  ctx.lineTo(patchX + patchW, patchY + patchH - radius);
-  ctx.quadraticCurveTo(
-    patchX + patchW,
-    patchY + patchH,
-    patchX + patchW - radius,
-    patchY + patchH,
-  );
-  ctx.lineTo(patchX + radius, patchY + patchH);
-  ctx.quadraticCurveTo(patchX, patchY + patchH, patchX, patchY + patchH - radius);
-  ctx.lineTo(patchX, patchY + radius);
-  ctx.quadraticCurveTo(patchX, patchY, patchX + radius, patchY);
-  ctx.closePath();
-
-  const labelGrad = ctx.createLinearGradient(
-    patchX,
-    patchY,
-    patchX + patchW,
-    patchY + patchH,
-  );
-  labelGrad.addColorStop(0, '#f8f5eb');
-  labelGrad.addColorStop(0.65, '#ede7d5');
-  labelGrad.addColorStop(1, '#dfd7c2');
-  ctx.fillStyle = labelGrad;
-  ctx.fill();
-
-  ctx.shadowColor = 'transparent';
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = '#334155';
-  ctx.stroke();
-
-  ctx.fillStyle = '#1d4ed8';
-  ctx.fillRect(patchX + 14, patchY + 14, patchW - 28, 34);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '700 17px Inter, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('DUNG DỊCH KIỀM CHUẨN (BAZƠ MẠNH)', frontCenterX, patchY + 32);
-
-  ctx.fillStyle = '#0f172a';
-  ctx.font = '800 58px Inter, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('NaOH', frontCenterX - 42, patchY + 95);
-
-  ctx.fillStyle = '#0284c7';
-  ctx.fillRect(frontCenterX + 62, patchY + 60, 108, 42);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 24px "JetBrains Mono", monospace';
-  ctx.fillText('0,1 M', frontCenterX + 116, patchY + 83);
-
-  ctx.fillStyle = '#1e293b';
-  ctx.font = '700 20px Inter, sans-serif';
-  ctx.fillText('Natri Hiđroxit (Sodium Hydroxide)', frontCenterX, patchY + 132);
-
-  ctx.strokeStyle = '#94a3b8';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(patchX + 20, patchY + 148);
-  ctx.lineTo(patchX + patchW - 20, patchY + 148);
-  ctx.stroke();
-
-  ctx.textAlign = 'left';
-  ctx.font = '600 18px Inter, sans-serif';
-  ctx.fillStyle = '#0f172a';
-  ctx.fillText(
-    `• Thể tích thực: ${Math.round(currentVolMl)} ml / 400 ml`,
-    patchX + 24,
-    patchY + 176,
-  );
-  ctx.fillText('• Nồng độ: 0,1 mol/L (pH = 13,0)', patchX + 24, patchY + 203);
-  ctx.fillStyle = '#334155';
-  ctx.font = '600 16px Inter, sans-serif';
-  ctx.fillText('• Tính chất: Không màu, không mùi', patchX + 24, patchY + 229);
-  ctx.fillStyle = '#b91c1c';
-  ctx.font = '700 14px Inter, sans-serif';
-  ctx.fillText('⚠ Chất ăn mòn da — Đậy kín tránh CO₂', patchX + 24, patchY + 251);
-  ctx.restore();
-
-  // Made in Germany & Retrace Code
-  ctx.save();
-  ctx.fillStyle = 'rgba(51, 65, 85, 0.85)';
-  ctx.strokeStyle = 'rgba(51, 65, 85, 0.80)';
-  ctx.textAlign = 'center';
-  ctx.font = '600 19px Inter, sans-serif';
-  ctx.fillText('Made in Germany', frontCenterX, 775);
-
-  const rcW = 220;
-  const rcH = 54;
-  const rcX = frontCenterX - rcW / 2;
-  const rcY = 800;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(rcX, rcY, rcW, rcH);
-  ctx.font = '600 16px "JetBrains Mono", monospace';
-  ctx.fillText('Retrace Code', frontCenterX, rcY + 21);
-  ctx.fillText('00914208', frontCenterX, rcY + 42);
-  ctx.restore();
-
-  // Cột vạch chia thể tích (50ml -> 400ml)
-  const scaleLeftX = 1235;
-  ctx.save();
-
-  ctx.save();
-  ctx.translate(scaleLeftX - 28, volToCanvasY(225));
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillStyle = 'rgba(51, 65, 85, 0.85)';
-  ctx.font = '700 20px Inter, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('APPROX. VOL.', 0, 0);
-  ctx.restore();
-
-  for (let v = 50; v <= 400; v += 25) {
-    const yPos = volToCanvasY(v);
-    const isMajor100 = v % 100 === 0;
-    const isMajor50 = v % 50 === 0;
-    const isTarget300 = v === 300;
-
-    ctx.beginPath();
-    if (isMajor50) {
-      const tickLen = isMajor100 ? 92 : 66;
-      ctx.lineWidth = isTarget300 ? 7.5 : isMajor100 ? 5.5 : 4.5;
-      ctx.strokeStyle = isTarget300 ? '#0284c7' : 'rgba(30, 41, 59, 0.90)';
-      ctx.moveTo(scaleLeftX, yPos);
-      ctx.lineTo(scaleLeftX + tickLen, yPos);
-      ctx.stroke();
-
-      ctx.fillStyle = isTarget300 ? '#0284c7' : 'rgba(30, 41, 59, 0.92)';
-      ctx.font = isTarget300
-        ? '800 30px "JetBrains Mono", monospace'
-        : isMajor100
-          ? '700 27px "JetBrains Mono", monospace'
-          : '600 22px "JetBrains Mono", monospace';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      const labelText = isTarget300 ? '300 ml ◀' : v === 400 ? '400 ml' : `${v}`;
-      ctx.fillText(labelText, scaleLeftX + tickLen + 14, yPos);
-    } else {
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(51, 65, 85, 0.65)';
-      ctx.moveTo(scaleLeftX, yPos);
-      ctx.lineTo(scaleLeftX + 36, yPos);
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-}
-
 function buildGL45BlueScrewCap(): THREE.Group {
   const capGroup = new THREE.Group();
   capGroup.name = 'handle';
   capGroup.position.y = 5.66;
+  // Đợt sửa 2026-12-04 việc 2: nhấp 1 lần vào nắp xanh GL45 thì lọ mở ra
+  // (như mọi lọ hóa chất khác) — trước đây nắp này không bấm được, chỉ
+  // mở được bằng nút trong InspectorPanel. Đặt cờ trên group nắp để tia
+  // ray trúng bất kỳ mesh con nào của nắp cũng nhận.
+  capGroup.userData.chemCapHit = true;
 
   const capBlueMat = new THREE.MeshStandardMaterial({
     color: 0x1d4ed8,
@@ -559,197 +352,6 @@ function buildCompanionReactionBeaker3D(envMap: THREE.CubeTexture): THREE.Group 
   }
 
   return testBeakerGroup;
-}
-
-export function buildNaOHBottle400Model(): THREE.Group {
-  const scaledRoot = new THREE.Group();
-  scaledRoot.name = 'naoh_bottle_root';
-  scaledRoot.scale.setScalar(BOTTLE_WORLD_SCALE);
-
-  const bottleGroup = new THREE.Group();
-  bottleGroup.name = 'body';
-  scaledRoot.add(bottleGroup);
-
-  const envMap = getClearGlassEnvironmentMap();
-
-  const outerPoints = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(1.42, 0.0),
-    new THREE.Vector2(1.56, 0.08),
-    new THREE.Vector2(1.62, 0.25),
-    new THREE.Vector2(1.62, 4.45),
-    new THREE.Vector2(1.58, 4.78),
-    new THREE.Vector2(1.42, 5.1),
-    new THREE.Vector2(1.16, 5.38),
-    new THREE.Vector2(1.02, 5.55),
-    new THREE.Vector2(1.08, 5.64),
-    new THREE.Vector2(1.02, 5.72),
-    new THREE.Vector2(1.02, 6.22),
-    new THREE.Vector2(0.88, 6.22),
-  ];
-
-  const outerGeo = new THREE.LatheGeometry(outerPoints, 96);
-
-  const outerGlassMaterial = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0xdcfce7).lerp(new THREE.Color(0xbae6fd), 0.78),
-    roughness: 0.05,
-    metalness: 0.0,
-    transparent: true,
-    opacity: 0.34,
-    reflectivity: 1.0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMap,
-    envMapIntensity: 1.55,
-    side: THREE.FrontSide,
-    depthWrite: false,
-  });
-
-  const innerGlassMaterial = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0x93c5fd),
-    roughness: 0.08,
-    transparent: true,
-    opacity: 0.2,
-    envMap,
-    envMapIntensity: 0.9,
-    side: THREE.BackSide,
-    depthWrite: false,
-  });
-
-  const outerBottleMesh = new THREE.Mesh(outerGeo, outerGlassMaterial);
-  outerBottleMesh.name = 'outer_glass_mesh';
-  outerBottleMesh.renderOrder = 3;
-  bottleGroup.add(outerBottleMesh);
-
-  const innerBottleMesh = new THREE.Mesh(outerGeo, innerGlassMaterial);
-  innerBottleMesh.scale.set(0.955, 0.99, 0.955);
-  innerBottleMesh.position.y = 0.05;
-  innerBottleMesh.renderOrder = 1;
-  bottleGroup.add(innerBottleMesh);
-
-  const bottomDiskGeo = new THREE.CylinderGeometry(1.52, 1.44, 0.16, 64);
-  const bottomDiskMat = new THREE.MeshPhysicalMaterial({
-    color: 0x94a3b8,
-    roughness: 0.15,
-    transparent: true,
-    opacity: 0.55,
-    envMap,
-  });
-  const bottomDisk = new THREE.Mesh(bottomDiskGeo, bottomDiskMat);
-  bottomDisk.position.y = 0.09;
-  bottleGroup.add(bottomDisk);
-
-  // Nhãn NaOH & Vạch chia thể tích 50ml -> 400ml
-  const labelCanvas = document.createElement('canvas');
-  labelCanvas.width = 2048;
-  labelCanvas.height = 1024;
-  drawNaOHLabelAndScaleCanvas(labelCanvas, 300);
-
-  const labelAndScaleTexture = new THREE.CanvasTexture(labelCanvas);
-  labelAndScaleTexture.anisotropy = 16;
-  labelAndScaleTexture.colorSpace = THREE.SRGBColorSpace;
-
-  const overlayHeight = OVERLAY_MAX_Y - OVERLAY_MIN_Y;
-  const overlayGeo = new THREE.CylinderGeometry(
-    1.626,
-    1.626,
-    overlayHeight,
-    96,
-    1,
-    true,
-  );
-  const overlayMat = new THREE.MeshStandardMaterial({
-    map: labelAndScaleTexture,
-    transparent: true,
-    roughness: 0.3,
-    metalness: 0.0,
-    depthWrite: false,
-  });
-  const overlayMesh = new THREE.Mesh(overlayGeo, overlayMat);
-  overlayMesh.name = 'scale_marks';
-  overlayMesh.position.y = (OVERLAY_MIN_Y + OVERLAY_MAX_Y) / 2;
-  overlayMesh.rotation.y = -Math.PI * 0.44;
-  overlayMesh.renderOrder = 4;
-  overlayMesh.userData = {
-    canvas: labelCanvas,
-    texture: labelAndScaleTexture,
-    lastVolMl: 300,
-  };
-  bottleGroup.add(overlayMesh);
-
-  // Dung dịch NaOH 0,1M (không màu, trong suốt, mặt khum tại vạch 300ml)
-  const liquidGroup = new THREE.Group();
-  liquidGroup.name = 'liquid_surface';
-  bottleGroup.add(liquidGroup);
-
-  const liquidRadius = 1.53;
-  const bodyGeo = new THREE.CylinderGeometry(liquidRadius, liquidRadius, 1, 72);
-  bodyGeo.translate(0, 0.5, 0);
-
-  const liquidMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0xf8fafc),
-    emissive: new THREE.Color(0xe0f2fe),
-    emissiveIntensity: 0.12,
-    roughness: 0.04,
-    transparent: true,
-    opacity: 0.36,
-    envMap,
-    envMapIntensity: 1.25,
-    depthWrite: false,
-  });
-
-  const liquidCylinder = new THREE.Mesh(bodyGeo, liquidMat);
-  liquidCylinder.name = 'bottle_liquid_cylinder';
-  liquidCylinder.position.y = LIQUID_BASE_Y;
-  liquidCylinder.scale.set(1, 3.0, 1);
-  liquidCylinder.renderOrder = 2;
-  liquidGroup.add(liquidCylinder);
-
-  const meniscusGeo = new THREE.CircleGeometry(liquidRadius, 72);
-  meniscusGeo.rotateX(-Math.PI / 2);
-  const meniscusMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0xffffff),
-    emissive: new THREE.Color(0xbae6fd),
-    emissiveIntensity: 0.25,
-    roughness: 0.04,
-    transparent: true,
-    opacity: 0.65,
-    envMap,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const liquidMeniscus = new THREE.Mesh(meniscusGeo, meniscusMat);
-  liquidMeniscus.name = 'bottle_liquid_meniscus';
-  liquidMeniscus.position.y = volumeToWorldY(300);
-  liquidMeniscus.renderOrder = 2;
-  liquidGroup.add(liquidMeniscus);
-
-  const ringGeo = new THREE.TorusGeometry(liquidRadius - 0.01, 0.022, 16, 96);
-  ringGeo.rotateX(Math.PI / 2);
-  const ringMat = new THREE.MeshBasicMaterial({
-    color: 0x0284c7,
-    transparent: true,
-    opacity: 0.82,
-  });
-  const levelRingMesh = new THREE.Mesh(ringGeo, ringMat);
-  levelRingMesh.name = 'bottle_level_ring';
-  levelRingMesh.position.y = volumeToWorldY(300);
-  levelRingMesh.renderOrder = 3;
-  liquidGroup.add(levelRingMesh);
-
-  // Điểm neo miệng rót (pouring_lip) trên miệng lọ GL45
-  const pouringLipNode = new THREE.Object3D();
-  pouringLipNode.name = 'pouring_lip';
-  pouringLipNode.position.set(1.02, 6.22, 0);
-  bottleGroup.add(pouringLipNode);
-
-  // Nắp nhựa xanh GL45
-  bottleGroup.add(buildGL45BlueScrewCap());
-
-  // Cốc thử phản ứng 3D đi kèm
-  scaledRoot.add(buildCompanionReactionBeaker3D(envMap));
-
-  return scaledRoot;
 }
 
 // ============================================================================
@@ -1661,11 +1263,8 @@ export function applyChemicalEquipmentStateToObject3D(
   instance: SceneInstance,
   archetype: string,
 ): void {
-  if (
-    archetype === 'reagent-bottle-naoh-400' ||
-    archetype === 'reagent-bottle-agno3-400'
-  ) {
-    const isNaOH = archetype === 'reagent-bottle-naoh-400';
+  // Đợt sửa 2026-12-04 việc 3: lọ NaOH lỏng 0,1M đã xóa — chỉ còn lọ AgNO₃.
+  if (archetype === 'reagent-bottle-agno3-400') {
     const volMl = THREE.MathUtils.clamp(
       instance.instanceState.liquidLevelMl ?? 300,
       0,
@@ -1697,17 +1296,13 @@ export function applyChemicalEquipmentStateToObject3D(
       const roundedVol = Math.round(volMl);
       if (scaleMarks.userData.lastVolMl !== roundedVol) {
         scaleMarks.userData.lastVolMl = roundedVol;
-        if (isNaOH) {
-          drawNaOHLabelAndScaleCanvas(scaleMarks.userData.canvas, roundedVol);
-        } else {
-          drawAgNO3LabelAndScaleCanvas(scaleMarks.userData.canvas, roundedVol);
-        }
+        drawAgNO3LabelAndScaleCanvas(scaleMarks.userData.canvas, roundedVol);
         scaleMarks.userData.texture.needsUpdate = true;
       }
     }
 
     // Độ trong suốt thành lọ nâu AgNO3 (X-Ray / Opacity)
-    if (!isNaOH) {
+    {
       const outerGlass = instanceRoot.getObjectByName('outer_glass_mesh') as
         | THREE.Mesh
         | undefined;
@@ -1753,90 +1348,6 @@ export function applyChemicalEquipmentStateToObject3D(
         beakerLiq.material instanceof THREE.MeshPhysicalMaterial &&
         beakerTop.material instanceof THREE.MeshPhysicalMaterial
       ) {
-        if (isNaOH) {
-          if (rxnMode === 'phenol') {
-            beakerLiq.material.color.setHex(0xec4899);
-            beakerTop.material.color.setHex(0xf472b6);
-            beakerLiq.material.opacity = 0.68;
-          } else if (rxnMode === 'litmus') {
-            beakerLiq.material.color.setHex(0xdbeafe);
-            beakerTop.material.color.setHex(0xbfdbfe);
-            beakerLiq.material.opacity = 0.45;
-            if (litmus) litmus.visible = true;
-          } else if (rxnMode === 'acid') {
-            beakerLiq.material.color.setHex(0xf8fafc);
-            beakerTop.material.color.setHex(0xffffff);
-            beakerLiq.material.opacity = 0.38;
-          } else if (rxnMode === 'acid_oxide') {
-            beakerLiq.material.color.setHex(0xe0f2fe);
-            beakerTop.material.color.setHex(0xbae6fd);
-            beakerLiq.material.opacity = 0.46;
-            if (bubbleGrp) {
-              bubbleGrp.visible = true;
-              bubbleGrp.children.forEach((c) => {
-                if (c instanceof THREE.Mesh && c.material instanceof THREE.MeshBasicMaterial) {
-                  c.material.color.setHex(0xffffff);
-                }
-              });
-            }
-          } else if (rxnMode === 'salt_cu') {
-            beakerLiq.material.color.setHex(0x38bdf8);
-            beakerTop.material.color.setHex(0x0284c7);
-            beakerLiq.material.opacity = 0.55;
-            if (precipGrp) {
-              precipGrp.visible = true;
-              precipGrp.children.forEach((c) => {
-                if (c instanceof THREE.Mesh && c.material instanceof THREE.MeshStandardMaterial) {
-                  c.material.color.setHex(0x0284c7);
-                  c.scale.setScalar(1);
-                }
-              });
-            }
-          } else if (rxnMode === 'nonmetal_cl2') {
-            beakerLiq.material.color.setHex(0xd9f99d);
-            beakerTop.material.color.setHex(0xbef264);
-            beakerLiq.material.opacity = 0.58;
-            if (bubbleGrp) {
-              bubbleGrp.visible = true;
-              bubbleGrp.children.forEach((c) => {
-                if (c instanceof THREE.Mesh && c.material instanceof THREE.MeshBasicMaterial) {
-                  c.material.color.setHex(0xa3e635);
-                }
-              });
-            }
-          } else if (rxnMode === 'ampho_al') {
-            beakerLiq.material.color.setHex(0xf1f5f9);
-            beakerTop.material.color.setHex(0xe2e8f0);
-            beakerLiq.material.opacity = 0.45;
-            if (metalPiece) {
-              metalPiece.visible = true;
-              if (metalPiece.material instanceof THREE.MeshStandardMaterial) {
-                metalPiece.material.color.setHex(0xe2e8f0);
-              }
-            }
-            if (bubbleGrp) {
-              bubbleGrp.visible = true;
-              bubbleGrp.children.forEach((c) => {
-                if (c instanceof THREE.Mesh && c.material instanceof THREE.MeshBasicMaterial) {
-                  c.material.color.setHex(0xffffff);
-                }
-              });
-            }
-          } else if (rxnMode === 'ampho_aloh3') {
-            beakerLiq.material.color.setHex(0xf8fafc);
-            beakerTop.material.color.setHex(0xffffff);
-            beakerLiq.material.opacity = 0.4;
-            if (precipGrp) {
-              precipGrp.visible = true;
-              precipGrp.children.forEach((c) => {
-                if (c instanceof THREE.Mesh && c.material instanceof THREE.MeshStandardMaterial) {
-                  c.material.color.setHex(0xffffff);
-                  c.scale.setScalar(0.45);
-                }
-              });
-            }
-          }
-        } else {
           // 6 phản ứng đặc trưng của AgNO3
           if (rxnMode === 'nacl') {
             beakerLiq.material.color.setHex(0xf8fafc);
@@ -1931,7 +1442,6 @@ export function applyChemicalEquipmentStateToObject3D(
               });
             }
           }
-        }
       }
     }
   } else if (archetype === 'copper-wire-ring-3g') {
@@ -2158,10 +1668,8 @@ export function stepChemicalEquipmentAnimation(
 ): boolean {
   let active = false;
 
-  if (
-    archetype === 'reagent-bottle-naoh-400' ||
-    archetype === 'reagent-bottle-agno3-400'
-  ) {
+  // Đợt sửa 2026-12-04 việc 3: lọ NaOH lỏng 0,1M đã xóa — chỉ còn lọ AgNO₃.
+  if (archetype === 'reagent-bottle-agno3-400') {
     // 1. Đóng / mở nắp xanh GL45 mượt mà
     const capGroup = instanceRoot.getObjectByName('handle');
     const targetCap = instance.instanceState.capOpen ? 1 : 0;

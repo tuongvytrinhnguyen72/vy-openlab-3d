@@ -224,6 +224,7 @@ import {
 import { PendulumControls } from '../components/viewport/PendulumControls';
 import {
   PH_PAPER_STRIP_COUNT,
+  computePhStripDipPose,
   phChartCellLocalPosition,
   stepPhPaperBookletAnimation,
   stepPhPaperStripAnimation,
@@ -281,6 +282,7 @@ import {
   buildPetriDishModel,
   buildPhenolphthaleinBottleModel,
   stepNaH2OAnimation,
+  stepPhenolphthaleinBottleAnimation,
 } from './NaH2O3D';
 import {
   activeAmberWarning as activeNaH2OAmberWarning,
@@ -860,8 +862,6 @@ function getEquipmentSymbol(asset: AssetDefinition): string {
       return '⚖️';
     case 'pascal-weight-100g':
       return '🏋️';
-    case 'reagent-bottle-naoh-400':
-      return '🧪';
     case 'copper-wire-ring-3g':
       return '🟠';
     case 'reagent-bottle-agno3-400':
@@ -1117,20 +1117,6 @@ export function computeLiveEquipmentReadout(
       isDigitalScale: true,
       interactionHint:
         'Kéo thả trực tiếp lên Đĩa Pit-tông (1) nhánh lớn S₁ hoặc Đĩa Pit-tông (2) nhánh nhỏ S₂ của Bình thông nhau thủy lực Pascal (Hình 16.3), hoặc đặt lên Cân điện tử!',
-    };
-  }
-  if (arch === 'reagent-bottle-naoh-400') {
-    const volMl = inst.instanceState.liquidLevelMl ?? 300;
-    const moles = ((volMl / 1000) * 0.1).toFixed(3);
-    const massG = ((volMl / 1000) * 0.1 * 40).toFixed(2);
-    const rxn = inst.instanceState.chemicalReactionMode || 'none';
-    return {
-      readoutBadge: `NaOH 0,1M · ${volMl.toFixed(0)}/400 ml · pH=13,0 (n=${moles} mol, m=${massG}g)${
-        rxn !== 'none' ? ` · 🧪 Đang thử: ${rxn.toUpperCase()}` : ''
-      }`,
-      isDigitalScale: true,
-      interactionHint:
-        'Điều chỉnh mức dung dịch (0–400 ml, chuẩn 300 ml), Mở/Đóng nắp nhựa xanh GL45, Nghiêng lọ và bấm thử 6 tính chất hóa học của bazơ mạnh NaOH trong cốc thử 3D!',
     };
   }
   if (arch === 'copper-wire-ring-3g') {
@@ -1829,6 +1815,8 @@ interface LabViewport3DProps {
     targetInstanceId: string | null,
     slot: PhysicalDockTargetSlot,
     finalPositionM: [number, number, number],
+    /** Góc nghiêng nhúng giấy (rad, quanh Z) — chỉ cho slot nhúng giấy. */
+    dipTiltRadZ?: number,
   ) => void;
   onQuickLabAction?: (action: QuickLabActionType, instanceId: string) => void;
   onUpdateInstanceState?: (
@@ -3538,10 +3526,7 @@ function computeExactPourPosition(
   } else if (srcArch === 'erlenmeyer-flask') {
     lipLocalX = 0.018;
     lipLocalY = 0.137;
-  } else if (
-    srcArch === 'reagent-bottle-naoh-400' ||
-    srcArch === 'reagent-bottle-agno3-400'
-  ) {
+  } else if (srcArch === 'reagent-bottle-agno3-400') {
     lipLocalX = 0.031;
     lipLocalY = 0.186;
   } else if (srcArch && isHoachatLiquidArchetype(srcArch)) {
@@ -3552,8 +3537,7 @@ function computeExactPourPosition(
     lipLocalY = srcAsset.geometry.boundingBoxM.height * 0.94;
   } else if (srcAssetOrObj && 'getObjectByName' in srcAssetOrObj) {
     const isReagentBottleRoot = Boolean(
-      srcAssetOrObj.getObjectByName('naoh_bottle_root') ||
-        srcAssetOrObj.getObjectByName('agno3_bottle_root'),
+      srcAssetOrObj.getObjectByName('agno3_bottle_root'),
     );
     const lipNode = srcAssetOrObj.getObjectByName('pouring_lip');
     if (isReagentBottleRoot) {
@@ -5507,6 +5491,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     targetInstanceId: string | null,
     slot: PhysicalDockTargetSlot,
     finalPositionM: [number, number, number],
+    dipTiltRadZ?: number,
   ) => {
     // Cùng cơ chế như wrapper trên (chỉ vá vị trí — App giữ nguyên góc
     // xoay trừ các slot giá đỡ; góc xoay Y không bị vòng settle kéo).
@@ -5514,9 +5499,34 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const curInst = instancesRef.current.find(
       (i) => i.instanceId === draggedInstanceId,
     );
+    // Đợt sửa 2026-12-04 việc 4: slot nhúng giấy — vá luôn góc nghiêng
+    // vào instancesRef để vòng settle nghiêng giấy xuống dung dịch ngay
+    // (không đợi React state), tạo hoạt hình nhúng xuống.
+    const isStripDip = slot === 'ph-strip-dip' || slot === 'litmus-strip-dip';
+    const nextRotY = obj?.rotation.y ?? curInst?.transform.rotationRad[1] ?? 0;
+    const draggedArch =
+      assetsMapRef.current.get(curInst?.assetId ?? '')?.geometry
+        .proceduralArchetype;
+    const isStripArch =
+      draggedArch === 'ph-paper-strip' ||
+      draggedArch === 'litmus-paper-strip-blue' ||
+      draggedArch === 'litmus-paper-strip-red';
     instancesRef.current = instancesRef.current.map((inst) =>
       inst.instanceId === draggedInstanceId
-        ? { ...inst, transform: { ...inst.transform, positionM: finalPositionM } }
+        ? {
+            ...inst,
+            transform: {
+              ...inst.transform,
+              positionM: finalPositionM,
+              ...(isStripDip && dipTiltRadZ !== undefined
+                ? { rotationRad: [0, nextRotY, dipTiltRadZ] as [number, number, number] }
+                : {}),
+              // Mẩu giấy kéo ra khỏi bình thì nằm phẳng lại ngay trong ref.
+              ...(isStripArch && !isStripDip
+                ? { rotationRad: [0, nextRotY, 0] as [number, number, number] }
+                : {}),
+            },
+          }
         : inst,
     );
     releaseSettleGuardRef.current?.noteReleased(
@@ -5526,7 +5536,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         BENCH_SURFACE_Y + finalPositionM[1],
         finalPositionM[2],
       ],
-      obj?.rotation.y ?? curInst?.transform.rotationRad[1] ?? 0,
+      nextRotY,
       performance.now(),
     );
     onPhysicalDockInteraction?.(
@@ -5534,6 +5544,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       targetInstanceId,
       slot,
       finalPositionM,
+      dipTiltRadZ,
     );
   };
   const onQuickLabActionRef = useRef(onQuickLabAction);
@@ -5586,6 +5597,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     return Math.max(0, performance.now() * 0.001 - openedAt);
   };
 
+  /**
+   * Nắp lọ natri đang mở hay không — đọc từ CHÍNH LỌ NATRI (nguồn duy
+   * nhất, đợt sửa 2026-12-04 việc 1). Truyền vào
+   * naClStateFromInstance / naH2OStateFromInstance để cả 2 engine nhìn
+   * cùng 1 cờ nắp, tránh lệch cờ giữa lọ / đĩa / bình. Trả undefined
+   * khi chưa có lọ trên bàn (engine tự rơi về cờ trên bình/đĩa).
+   */
+  const bottleSodiumCapOpen = (): boolean | undefined => {
+    const bottle = findNaClSodiumBottle();
+    return bottle ? Boolean(bottle.instanceState.naClSodiumCapOpen) : undefined;
+  };
+
   /** Tính lại cảnh báo 2 mức từ trạng thái bình clo và ghi vào store
    *  (store tự chống trùng theo id nên gọi mỗi frame cũng an toàn). */
   const refreshNaClDangerStore = () => {
@@ -5597,6 +5620,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const state = naClStateFromInstance(
       flask.instanceState,
       naClSodiumCapOpenSec(),
+      bottleSodiumCapOpen(),
     );
     setNaClAlerts(activeRedDanger(state), activeAmberWarning(state));
   };
@@ -5629,6 +5653,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const state = naClStateFromInstance(
       flask.instanceState,
       naClSodiumCapOpenSec(),
+      bottleSodiumCapOpen(),
     );
     const result = naClReduce(state, action);
     const patch = naClInstancePatchFromState(result.state);
@@ -6211,6 +6236,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const state = naH2OStateFromInstance(
       dish.instanceState,
       naClSodiumCapOpenSec(),
+      bottleSodiumCapOpen(),
     );
     setNaH2OAlerts(activeNaH2ORedDanger(state), activeNaH2OAmberWarning(state));
   };
@@ -6247,6 +6273,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const state = naH2OStateFromInstance(
       dish.instanceState,
       naClSodiumCapOpenSec(),
+      bottleSodiumCapOpen(),
     );
     const result = naH2OReduce(state, action);
     const patch = naH2OInstancePatchFromState(result.state);
@@ -6341,6 +6368,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     }
     if (!archs.has('glass-basin')) {
       missing.push({ assetId: 'OL3D-EQP-GBS-0001', label: 'chậu thủy tinh' });
+    }
+    // Đợt sửa 2026-12-04 việc 1: lọ natri ngâm dầu là dụng cụ bắt buộc
+    // của bài này (natri lấy từ lọ này ra) — trước đây ensureNaH2OTools
+    // không đặt lọ nên học sinh mở panel mà không có lọ để lấy natri.
+    if (!archs.has('chemical-bottle-na-metal')) {
+      missing.push({ assetId: 'OL3D-EQP-CHM-NA', label: 'lọ natri ngâm dầu' });
     }
     if (!archs.has('sodium-knife')) {
       missing.push({ assetId: 'OL3D-EQP-KNF-0001', label: 'dao cắt natri' });
@@ -9627,8 +9660,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           ? 210
           : srcArch === 'water-dispenser'
             ? 1000
-            : srcArch === 'reagent-bottle-naoh-400' ||
-                srcArch === 'reagent-bottle-agno3-400'
+            : srcArch === 'reagent-bottle-agno3-400'
               ? 400
               : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL.
                 srcArch === 'glass-basin'
@@ -9659,8 +9691,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           ? 0
           : srcArch === 'water-dispenser'
             ? 850
-            : srcArch === 'reagent-bottle-naoh-400' ||
-                srcArch === 'reagent-bottle-agno3-400'
+            : srcArch === 'reagent-bottle-agno3-400'
               ? 300
               : srcHoachatSpec?.state === 'liquid'
                 ? srcHoachatSpec.initialCapacity
@@ -12256,7 +12287,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
           }
 
-          // Smooth 60FPS animation for Chemical Reagent Bottles (NaOH 0.1M, AgNO3 0.1M) & Copper Wire Ring (Cu 3g)
+          // Smooth 60FPS animation for Chemical Reagent Bottles (AgNO3 0.1M) & Copper Wire Ring (Cu 3g)
+          // Đợt sửa 2026-12-04 việc 3: lọ NaOH lỏng 0,1M đã xóa khỏi catalog.
           const nowChemSec = performance.now() * 0.001;
           for (const inst of instancesRef.current) {
             if (!inst.visible) continue;
@@ -12264,7 +12296,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             const asset = assetsMapRef.current.get(inst.assetId);
             const arch = asset?.geometry.proceduralArchetype;
             if (
-              arch !== 'reagent-bottle-naoh-400' &&
               arch !== 'copper-wire-ring-3g' &&
               arch !== 'reagent-bottle-agno3-400'
             ) {
@@ -12375,6 +12406,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   const st = naH2OStateFromInstance(
                     dish.instanceState,
                     naClSodiumCapOpenSec(),
+                    bottleSodiumCapOpen(),
                   );
                   applyNaH2OBasinState(obj, st);
                   if (stepNaH2OAnimation(obj, st, dt, nowChemSec)) {
@@ -12387,6 +12419,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 const st = naH2OStateFromInstance(
                   inst.instanceState,
                   naClSodiumCapOpenSec(),
+                  bottleSodiumCapOpen(),
                 );
                 applyNaH2ODishState(obj, st);
                 if (stepNaH2OAnimation(obj, st, dt, nowChemSec)) {
@@ -12394,6 +12427,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 }
               } else if (arch === 'phenolphthalein-bottle') {
                 applyNaH2OPhenolphthaleinState(obj);
+                if (stepPhenolphthaleinBottleAnimation(obj, inst, dt)) {
+                  needsMoreFrames = true;
+                }
               } else if (arch === 'crystallizing-dish') {
                 // Thí nghiệm Đốt bột nhôm (4Al + 3O₂ → 2Al₂O₃): trạng thái
                 // sống trên chính đĩa này — lửa mồi, đống bột, lửa cháy
@@ -14193,6 +14229,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       slot: PhysicalDockTargetSlot;
       hint: string | null;
       snapRingPos: [number, number, number] | null;
+      /** Góc nghiêng nhúng giấy (rad, quanh Z) — chỉ cho slot nhúng giấy. */
+      dipTiltRadZ?: number;
+      /** Cao độ bắt đầu hoạt hình nhúng (mép bình, m) — chỉ cho slot nhúng giấy. */
+      dipFromYM?: number;
     } {
       const draggedArch = draggedAsset.geometry.proceduralArchetype;
       const customDraggedMod = htmlEquipmentModuleRegistry.getModule(
@@ -14223,10 +14263,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         ) {
           return 0;
         }
-        if (
-          vArch === 'reagent-bottle-naoh-400' ||
-          vArch === 'reagent-bottle-agno3-400'
-        ) {
+        if (vArch === 'reagent-bottle-agno3-400') {
           return 300;
         }
         const vHoachat = vArch ? HOACHAT_BY_ARCHETYPE[vArch] : undefined;
@@ -14246,8 +14283,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           ? 210
           : draggedArch === 'water-dispenser'
             ? 1000
-            : draggedArch === 'reagent-bottle-naoh-400' ||
-                draggedArch === 'reagent-bottle-agno3-400'
+            : draggedArch === 'reagent-bottle-agno3-400'
               ? 400
               : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL (không có
                 // trường capacity trong catalog).
@@ -14271,7 +14307,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           draggedArch === 'erlenmeyer-flask' ||
           draggedArch === 'overflow-can' ||
           draggedArch === 'water-dispenser' ||
-          draggedArch === 'reagent-bottle-naoh-400' ||
           draggedArch === 'reagent-bottle-agno3-400' ||
           isHoachatLiquidArchetype(draggedArch) ||
           draggedArch === 'separatory-funnel' ||
@@ -14493,8 +14528,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             ? 210
             : arch === 'water-dispenser'
               ? 1000
-              : arch === 'reagent-bottle-naoh-400' ||
-                  arch === 'reagent-bottle-agno3-400'
+              : arch === 'reagent-bottle-agno3-400'
                 ? 400
                 : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL.
                   arch === 'glass-basin'
@@ -14530,7 +14564,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             arch === 'erlenmeyer-flask' ||
             arch === 'overflow-can' ||
             arch === 'water-dispenser' ||
-            arch === 'reagent-bottle-naoh-400' ||
             arch === 'reagent-bottle-agno3-400' ||
             isHoachatLiquidArchetype(arch) ||
             arch === 'separatory-funnel' ||
@@ -14684,6 +14717,46 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           }
         }
 
+        // Tư thế nhúng giấy vào dung dịch (đợt sửa 2026-12-04, việc 4):
+        // đầu giấy ngập dưới mặt chất lỏng, dải nghiêng vừa miệng bình.
+        // Đọc mặt lỏng thật từ mesh `surface_cap` của bình (nếu có); không
+        // có thì ước lượng từ bounding box. Trả null khi không có dung
+        // dịch để nhúng (bình cạn) — khi đó giấy nằm trên miệng như cũ.
+        const stripDipPose = (): {
+          centerYM: number;
+          tiltRadZ: number;
+          rimYM: number;
+        } | null => {
+          if (otherCurMl <= 0.5) return null;
+          const dstH = otherAsset.geometry.boundingBoxM.height ?? 0.09;
+          const baseY = other.transform.positionM[1] ?? 0;
+          const bboxW = otherAsset.geometry.boundingBoxM.width ?? 0.06;
+          const bboxD = otherAsset.geometry.boundingBoxM.depth ?? 0.06;
+          let mouthD = Math.min(bboxW, bboxD) * 0.5;
+          let surfaceY = baseY + dstH * 0.5;
+          const targetObj = instanceObjectsRef.current.get(other.instanceId);
+          if (targetObj) {
+            const cap = targetObj.getObjectByName(
+              'surface_cap',
+            ) as THREE.Mesh | undefined;
+            if (cap) {
+              targetObj.updateWorldMatrix(true, false);
+              const wp = new THREE.Vector3();
+              cap.getWorldPosition(wp);
+              surfaceY = wp.y - BENCH_SURFACE_Y;
+              const capGeo = cap.geometry as THREE.CircleGeometry | undefined;
+              const r = capGeo?.parameters?.radius;
+              if (typeof r === 'number' && r > 0.004) mouthD = r * 2;
+            }
+          }
+          const pose = computePhStripDipPose({
+            mouthDiameterM: mouthD,
+            liquidSurfaceYM: surfaceY,
+            vesselBottomYM: baseY + 0.003,
+          });
+          return { centerYM: pose.centerYM, tiltRadZ: pose.tiltRadZ, rimYM: baseY + dstH };
+        };
+
         // Giấy chỉ thị pH vạn năng — Cách 1: kéo mẩu giấy tươi nhúng nhẹ
         // vào bình/ống nghiệm đang có dung dịch để đo pH.
         if (
@@ -14694,12 +14767,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           effectivePourDist < 0.175
         ) {
           const dstH = otherAsset.geometry.boundingBoxM.height ?? 0.09;
+          const dip = stripDipPose();
           return {
-            pos: [ox, Number((dstH + 0.012).toFixed(3)), oz],
+            pos: [ox, Number((dip ? dip.centerYM : dstH + 0.012).toFixed(3)), oz],
             targetInstanceId: other.instanceId,
             slot: 'ph-strip-dip',
             hint: `🧪 Nhúng đầu mẩu giấy pH vào ${otherAsset.name.vi} — Thả chuột để đo pH của dung dịch (màu loang trong 0,8 giây)`,
             snapRingPos: [ox, Number((dstH + 0.002).toFixed(3)), oz],
+            dipTiltRadZ: dip?.tiltRadZ,
+            dipFromYM: dip ? Number(dip.rimYM.toFixed(3)) : undefined,
           };
         }
 
@@ -14735,6 +14811,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
         // Giấy quỳ tím (đợt định lượng) — Cách 1: kéo mẩu quỳ tươi nhúng
         // nhẹ vào bình/ống nghiệm đang có dung dịch để thử acid / base.
+        // (Đợt sửa 2026-12-04 việc 4: quỳ dùng chung cơ chế nhúng với
+        // giấy pH — đầu quỳ cũng ngập trong dung dịch, không nằm trên miệng.)
         if (
           (draggedArch === 'litmus-paper-strip-blue' ||
             draggedArch === 'litmus-paper-strip-red') &&
@@ -14744,12 +14822,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           effectivePourDist < 0.175
         ) {
           const dstH = otherAsset.geometry.boundingBoxM.height ?? 0.09;
+          const dip = stripDipPose();
           return {
-            pos: [ox, Number((dstH + 0.012).toFixed(3)), oz],
+            pos: [ox, Number((dip ? dip.centerYM : dstH + 0.012).toFixed(3)), oz],
             targetInstanceId: other.instanceId,
             slot: 'litmus-strip-dip',
             hint: `🧪 Nhúng đầu mẩu quỳ vào ${otherAsset.name.vi} — Thả chuột để thử acid / base (màu loang trong 0,8 giây)`,
             snapRingPos: [ox, Number((dstH + 0.002).toFixed(3)), oz],
+            dipTiltRadZ: dip?.tiltRadZ,
+            dipFromYM: dip ? Number(dip.rimYM.toFixed(3)) : undefined,
           };
         }
 
@@ -15423,7 +15504,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           draggedArch === 'thermometer' ||
           draggedArch === 'dc-con-o-battery' ||
           (!isWaterReceivingVessel &&
-            draggedArch !== 'reagent-bottle-naoh-400' &&
             draggedArch !== 'reagent-bottle-agno3-400' &&
             draggedArch !== 'water-dispenser' &&
             draggedArch !== 'electronic-balance' &&
@@ -22559,6 +22639,24 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 : `🔒 Đã đậy kín nắp lọ ${hSpec.nameVi} (${hSpec.formula}).`,
               nextOpen && hSpec.openWarning ? 'warning' : 'info',
             );
+          } else if (tArch === 'phenolphthalein-bottle') {
+            // Đợt sửa 2026-12-04 việc 2: lọ phenolphthalein không có trong
+            // HOACHAT_BY_ARCHETYPE nên nhắn riêng.
+            onNotifyRef.current(
+              nextOpen
+                ? '🔓 Đã mở nắp lọ phenolphthalein — nhỏ giọt bằng nút trong panel thí nghiệm Natri + Nước.'
+                : '🔒 Đã đậy kín nắp lọ phenolphthalein.',
+              'info',
+            );
+          } else if (tArch === 'reagent-bottle-agno3-400') {
+            // Đợt sửa 2026-12-04 việc 2: lọ AgNO₃ không có trong
+            // HOACHAT_BY_ARCHETYPE nên nhắn riêng.
+            onNotifyRef.current(
+              nextOpen
+                ? '🔓 Đã mở nắp xanh GL45 lọ AgNO₃ — có thể kéo lọ lại gần cốc thí nghiệm để rót.'
+                : '🔒 Đã đậy kín nắp xanh GL45 lọ AgNO₃.',
+              'info',
+            );
           }
         } else if (tappedInst && tappedGrab.hitSubAction === 'ph-booklet-toggle') {
           // Giấy chỉ thị pH vạn năng: bấm bìa/trang phải để đóng/mở tập giấy.
@@ -23393,10 +23491,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             ) {
               return 0;
             }
-            if (
-              vArch === 'reagent-bottle-naoh-400' ||
-              vArch === 'reagent-bottle-agno3-400'
-            ) {
+            if (vArch === 'reagent-bottle-agno3-400') {
               return 300;
             }
             const vHSpec = vArch ? HOACHAT_BY_ARCHETYPE[vArch] : undefined;
@@ -23415,8 +23510,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               ? 210
               : draggedArch === 'water-dispenser'
                 ? 1000
-                : draggedArch === 'reagent-bottle-naoh-400' ||
-                    draggedArch === 'reagent-bottle-agno3-400'
+                : draggedArch === 'reagent-bottle-agno3-400'
                   ? 400
                   : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL.
                     draggedArch === 'glass-basin'
@@ -23431,8 +23525,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               ? 210
               : partnerArch === 'water-dispenser'
                 ? 1000
-                : partnerArch === 'reagent-bottle-naoh-400' ||
-                    partnerArch === 'reagent-bottle-agno3-400'
+                : partnerArch === 'reagent-bottle-agno3-400'
                   ? 400
                   : // TÁI SỬ DỤNG: chậu 500 mL / đĩa Petri 20 mL.
                     partnerArch === 'glass-basin'
@@ -23457,7 +23550,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // Ngược lại nếu người dùng kéo Cốc đong 100ml (đang rỗng) tới gần bình chứa dung dịch thì bình kia là Nguồn và Cốc đong 100ml là Nhận!
           const isDraggedSource =
             draggedCurMl > 0.5 &&
-            partnerArch !== 'reagent-bottle-naoh-400' &&
             partnerArch !== 'reagent-bottle-agno3-400' &&
             !isHoachatLiquidArchetype(partnerArch) &&
             partnerArch !== 'water-dispenser' &&
@@ -23962,9 +24054,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           dock.slot !== 'under-shelf-cabinet-left' &&
           dock.slot !== 'under-shelf-cabinet-right'
         ) {
+          // Đợt sửa 2026-12-04 việc 4: nhúng giấy — đặt giấy ở MÉP BÌNH
+          // trước rồi để vòng settle hạ dần xuống tư thế nhúng (đầu ngập
+          // trong dung dịch), tạo hoạt hình nhúng xuống thay vì nhảy
+          // thẳng tới vị trí cuối.
+          const isStripDip =
+            (dock.slot === 'ph-strip-dip' || dock.slot === 'litmus-strip-dip') &&
+            dock.dipFromYM !== undefined;
           obj.position.set(
             finalPos[0],
-            BENCH_SURFACE_Y + finalPos[1],
+            BENCH_SURFACE_Y + (isStripDip ? dock.dipFromYM! : finalPos[1]),
             finalPos[2],
           );
           if (
@@ -23995,6 +24094,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             dock.targetInstanceId,
             dock.slot,
             finalPos,
+            dock.dipTiltRadZ,
           );
         } else {
           onUpdateTransformRef.current(draggedId, finalPos, [
@@ -32670,173 +32770,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       }}
                     />
                   )}
-
-                  {activeAsset.geometry.proceduralArchetype ===
-                    'reagent-bottle-naoh-400' &&
-                    (() => {
-                      const volMl =
-                        activeInstance.instanceState.liquidLevelMl ?? 300;
-                      const capOpen = Boolean(
-                        activeInstance.instanceState.capOpen,
-                      );
-                      const tilted = Boolean(
-                        activeInstance.instanceState.bottleTilted,
-                      );
-                      const rxnMode =
-                        activeInstance.instanceState.chemicalReactionMode ||
-                        'none';
-                      const updateNaOH = (
-                        patch: Partial<SceneInstance['instanceState']>,
-                        msg?: string,
-                      ) => {
-                        onUpdateInstanceStateRef.current?.(
-                          activeInstance.instanceId,
-                          patch,
-                        );
-                        if (msg) onNotify(msg, 'info');
-                      };
-                      const naohReactions: Array<{
-                        id: string;
-                        label: string;
-                        note: string;
-                      }> = [
-                        {
-                          id: 'phenol',
-                          label: '🌸 +Phenolphtalein',
-                          note: '1. Chất chỉ thị Phenolphtalein: Dung dịch NaOH 0,1M (pH = 13,0) làm phenolphtalein từ không màu chuyển sang màu hồng cánh sen!',
-                        },
-                        {
-                          id: 'litmus',
-                          label: '📘 +Quỳ tím',
-                          note: '1. Chất chỉ thị Quỳ tím: NaOH → Na⁺ + OH⁻ làm giấy quỳ tím chuyển sang màu xanh dương!',
-                        },
-                        {
-                          id: 'acid',
-                          label: '🧪 +HCl / H₂SO₄',
-                          note: '2. Phản ứng trung hòa Axit: NaOH + HCl → NaCl + H₂O • 2NaOH + H₂SO₄ → Na₂SO₄ + 2H₂O (pH về 7,0).',
-                        },
-                        {
-                          id: 'acid_oxide',
-                          label: '🫧 +CO₂ / SO₂',
-                          note: '3. Tác dụng với Oxit Axit: 2NaOH + CO₂ → Na₂CO₃ + H₂O (hoặc NaHCO₃ tùy tỉ lệ mol T = nNaOH/nCO₂).',
-                        },
-                        {
-                          id: 'salt_cu',
-                          label: '💧 +Cu(NO₃)₂',
-                          note: '4. Tác dụng với dung dịch muối: 2NaOH + Cu(NO₃)₂ → Cu(OH)₂↓ (kết tủa keo xanh lam) + 2NaNO₃!',
-                        },
-                        {
-                          id: 'nonmetal_cl2',
-                          label: '🟢 +Khí Cl₂ (Gia-ven)',
-                          note: '5. Tác dụng với Phi kim Cl₂: Cl₂ + 2NaOH → NaCl + NaClO + H₂O (Nước Gia-ven màu vàng lục nhạt).',
-                        },
-                        {
-                          id: 'ampho_al',
-                          label: '✨ +Nhôm Al (H₂↑)',
-                          note: '6. Hòa tan kim loại lưỡng tính Al: 2Al + 2NaOH + 2H₂O → 2NaAlO₂ + 3H₂↑ (sủi bọt khí Hiđro).',
-                        },
-                        {
-                          id: 'ampho_aloh3',
-                          label: '⚪ +Kết tủa Al(OH)₃',
-                          note: '6. Hòa tan hiđroxit lưỡng tính: Al(OH)₃ + NaOH → NaAlO₂ + 2H₂O (kết tủa keo trắng tan dần).',
-                        },
-                      ];
-                      return (
-                        <div className="flex flex-wrap items-center gap-1.5 w-full mt-1 pt-1.5 border-t border-white/15">
-                          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-[7px] bg-sky-500/20 border border-sky-400/50">
-                            <span className="text-[11px] font-bold text-sky-200">
-                              Mức NaOH: {volMl.toFixed(0)} ml
-                            </span>
-                            <input
-                              type="range"
-                              min={0}
-                              max={400}
-                              step={5}
-                              value={volMl}
-                              onChange={(e) => {
-                                const v = Number(e.target.value);
-                                updateNaOH({
-                                  liquidLevelMl: v,
-                                  baseLiquidLevelMl: v,
-                                });
-                              }}
-                              className="w-20 accent-sky-400 cursor-pointer"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateNaOH(
-                                  {
-                                    liquidLevelMl: 300,
-                                    baseLiquidLevelMl: 300,
-                                  },
-                                  'Đã đặt mức dung dịch NaOH 0,1M chuẩn 300 ml (n = 0,030 mol • m = 1,20 g).',
-                                )
-                              }
-                              className="px-1.5 py-0.5 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-mono text-[10px] font-extrabold cursor-pointer"
-                            >
-                              300ml
-                            </button>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateNaOH(
-                                { capOpen: !capOpen },
-                                !capOpen
-                                  ? 'Đã vặn mở nắp nhựa xanh PP GL45 của lọ NaOH 0,1M.'
-                                  : 'Đã đậy kín nắp nhựa xanh PP GL45 tránh hấp thụ CO₂ không khí.',
-                              )
-                            }
-                            className={`px-2 py-1 rounded-[7px] border font-mono text-[11px] font-bold cursor-pointer ${
-                              capOpen
-                                ? 'bg-blue-500 text-white border-blue-300'
-                                : 'bg-slate-900/70 hover:bg-slate-800 text-blue-200 border-blue-400/40'
-                            }`}
-                          >
-                            {capOpen ? '🔵 Đóng nắp xanh' : '🔵 Mở nắp xanh'}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateNaOH({ bottleTilted: !tilted })
-                            }
-                            className={`px-2 py-1 rounded-[7px] border font-mono text-[11px] font-bold cursor-pointer ${
-                              tilted
-                                ? 'bg-amber-500 text-slate-950 border-amber-300'
-                                : 'bg-slate-900/70 hover:bg-slate-800 text-slate-200 border-white/20'
-                            }`}
-                          >
-                            {tilted ? '↺ Đặt thẳng lọ' : '↗ Nghiêng lọ'}
-                          </button>
-
-                          {naohReactions.map((r) => (
-                            <button
-                              key={r.id}
-                              type="button"
-                              onClick={() =>
-                                updateNaOH(
-                                  {
-                                    chemicalReactionMode:
-                                      rxnMode === r.id ? 'none' : r.id,
-                                  },
-                                  r.note,
-                                )
-                              }
-                              className={`px-2 py-1 rounded-[7px] border font-mono text-[11px] font-bold cursor-pointer transition-colors ${
-                                rxnMode === r.id
-                                  ? 'bg-sky-500 text-slate-950 border-white shadow-sm'
-                                  : 'bg-slate-900/65 hover:bg-slate-800 text-sky-200 border-sky-400/40'
-                              }`}
-                            >
-                              {r.label}
-                            </button>
-                          ))}
-                        </div>
-                      );
-                    })()}
 
                   {activeAsset.geometry.proceduralArchetype ===
                     'copper-wire-ring-3g' &&

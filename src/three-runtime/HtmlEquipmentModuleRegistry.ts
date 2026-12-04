@@ -41,7 +41,7 @@ function inferProceduralArchetypeFromIdOrSlug(
   if (key.includes('THV') || key.includes('THERMAL-HEATING') || key.includes('BINH-THUY-TINH-CHIU-NHIET')) return 'thermal-heating-vessel';
   if (key.includes('ICE') || key.includes('NUOC-DA')) return 'ice-cubes-tray';
   if (key.includes('TRP') || key.includes('KIENG-SAT') || key.includes('TRIPOD')) return 'tripod-wire-gauze';
-  if (key.includes('NAOH')) return 'reagent-bottle-naoh-400';
+  if (key.includes('NAOH')) return 'chemical-bottle-naoh-solid';
   if (key.includes('CU-RING') || key.includes('VONG-DAY-DONG') || key.includes('COPPER-WIRE')) return 'copper-wire-ring-3g';
   if (key.includes('AGNO3')) return 'reagent-bottle-agno3-400';
   return 'digital-multimeter';

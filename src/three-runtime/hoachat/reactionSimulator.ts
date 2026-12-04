@@ -766,8 +766,10 @@ export function reactionTemperatureAt(spec: TubeReactionSpec, progress: number):
 
 /* ------------------------------------------------------------------ */
 /* Phản ứng lỏng – lỏng (rót trộn 2 dung dịch trong bình)              */
-/* Cả 3 cặp dưới đây đều có dữ liệu trong code gốc: lọ NaOH 0,1M và   */
-/* lọ AgNO3 0,1M là thiết bị thật trong catalog (ChemicalLabModels3D), */
+/* Cả 3 cặp dưới đây đều có dữ liệu trong code gốc: lọ AgNO3 0,1M là    */
+/* thiết bị thật trong catalog (ChemicalLabModels3D); dung dịch NaOH    */
+/* giờ do học sinh TỰ ĐIỀU CHẾ (Na + H₂O hoặc hòa tan NaOH rắn) rồi rót */
+/* vào bình — lọ NaOH lỏng 0,1M đã xóa khỏi catalog (đợt sửa 2026-12-04).*/
 /* hạt kết tủa AgCl / Cu(OH)2 đã có sẵn trong companion beaker.       */
 /* ------------------------------------------------------------------ */
 

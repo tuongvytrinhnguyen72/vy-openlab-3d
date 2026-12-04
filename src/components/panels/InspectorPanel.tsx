@@ -920,8 +920,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </div>
                 )}
 
-                {(selectedAsset.geometry.proceduralArchetype === 'reagent-bottle-naoh-400' ||
-                  selectedAsset.geometry.proceduralArchetype === 'reagent-bottle-agno3-400') && (
+                {/* Đợt sửa 2026-12-04 việc 3: lọ NaOH lỏng đã xóa — chỉ còn lọ AgNO₃ dùng chung khối này. */}
+                {selectedAsset.geometry.proceduralArchetype === 'reagent-bottle-agno3-400' && (
                   <div className="space-y-2">
                     <div className="flex justify-between text-[11px] font-mono">
                       <span className="text-slate-300">Thể tích dung dịch (V):</span>

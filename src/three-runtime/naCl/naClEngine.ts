@@ -465,15 +465,23 @@ export interface NaClInstanceFields {
 /**
  * Dựng NaClState từ instanceState của bình clo (+ số giây nắp lọ natri
  * đã mở, do viewport tính từ mốc giờ).
+ *
+ * NGUỒN THẬT CỦA CỜ NẮP (đợt sửa 2026-12-04, việc 1): như
+ * naH2OStateFromInstance — cờ nắp sống trên CHÍNH LỌ NATRI. Nếu caller
+ * truyền `sodiumCapOpen` (đọc từ lọ) thì dùng nó; chỉ khi không có lọ
+ * trên bàn mới rơi về cờ trên bình. Tránh lệch cờ: nắp mở qua đường
+ * NaH2O / bấm trực tiếp thì bình clo vẫn tưởng nắp đóng nên
+ * "take-sodium" bị chặn dù nắp đã mở.
  */
 export function naClStateFromInstance(
   st: NaClInstanceFields,
   sodiumCapOpenSec: number,
+  sodiumCapOpen?: boolean,
 ): NaClState {
   return {
     stepIndex: st.naClStepIndex ?? computeNaClStepIndexFromFlags(st),
     ppeOn: Boolean(st.naClPpeOn),
-    sodiumCapOpen: Boolean(st.naClSodiumCapOpen),
+    sodiumCapOpen: sodiumCapOpen ?? Boolean(st.naClSodiumCapOpen),
     sodiumCapOpenSec,
     sodiumMassG: st.naClSodiumMassG ?? null,
     sodiumTaken: Boolean(st.naClSodiumTaken),
