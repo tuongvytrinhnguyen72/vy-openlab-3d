@@ -864,6 +864,27 @@ export function buildDcFuse1AModel(): THREE.Group {
 }
 
 /**
+ * Đợt bỏ panel mạch điện 2026-12-04 — Model tĩnh cho món dây trong danh
+ * mục (OL3D-EQP-DC-WIRE-0001): 1 sợi dây bắp chuối đỏ võng nhẹ nằm trên
+ * bàn, 2 đầu giắc. Dùng cho xem 360° / thumbnail trong danh mục; dây
+ * thật trên bàn vẫn do build3DBananaWireBetweenPoints dựng.
+ */
+export function buildDcWireBananaModel(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'dc_wire_banana';
+  const wire = build3DBananaWireBetweenPoints(
+    'catalog',
+    new THREE.Vector3(-0.08, 0.03, 0),
+    new THREE.Vector3(0.08, 0.03, 0),
+    0xef4444,
+    0.055,
+    { looseStart: true, looseEnd: true },
+  );
+  g.add(wire);
+  return g;
+}
+
+/**
  * Đợt 3.10 — Dây nối bắp chuối dạng vật thể 3D độc lập, có 2 đầu giắc cắm
  * rõ ràng. Dây VÕNG tự nhiên xuống mặt bàn (không vồng lên, không thẳng cứng).
  * Mỗi đầu giắc có hitbox riêng (userData.isCircuitPlug) để học sinh kéo thả

@@ -3,17 +3,21 @@
  * Chạy bằng: npx tsx scripts/circuit310.test.ts
  * (File này cũng phải sạch khi `npm run lint`.)
  *
- * Gồm 4 tầng:
+ * Gồm 4 tầng (đợt bỏ panel mạch điện 2026-12-04: KHÔNG còn nhãn trường
+ * hợp TH1/6, KHÔNG còn chẩn đoán "sai ở đâu–vì sao–sửa thế nào", KHÔNG còn
+ * chế độ Tự do/Thử thách hay sơ đồ 2D — chỉ còn môi trường tự do: học sinh
+ * tự phát hiện lỗi qua hiện tượng):
  *  A–K. Test thuần dcCircuitSolverEngine.ts: mạch kín chuẩn (Ohm/Kirchhoff),
- *     2 đèn nối tiếp vs song song, đoản mạch, vôn kế nối tiếp (TH2), sai cực
- *     (TH4), quá thang đo (TH5), đèn cháy, cầu chì 1A, pin yếu dần, dây đầu
- *     rời, biến trở thay đổi mượt, chẩn đoán sai ở đâu–vì sao–sửa thế nào,
- *     dòng qua dây / điện thế cọc.
+ *     2 đèn nối tiếp vs song song, đoản mạch, vôn kế nối tiếp, sai cực,
+ *     quá thang đo, đèn cháy, cầu chì 1A, pin yếu dần, dây đầu rời, biến
+ *     trở thay đổi mượt — chỉ khẳng định SỐ ĐO VẬT LÝ (I/U/R/P, góc kim,
+ *     cầu chì đứt / đèn cháy), không khẳng định nhãn chẩn đoán nào.
  *  L. Test thuần các helper động lực học: nhiệt độ dây tóc, kim quán tính,
  *     tích lũy quá dòng cầu chì.
- *  M. Test thuần circuitChallenges.ts: 4 nhiệm vụ Thử thách.
- *  N–O. Test sơ đồ 2D (computeCircuitLoopOrder) và model 3D (cầu chì, dây
- *     võng, đầu giắc kéo được, catalog 80 mục).
+ *  M. Môi trường tự do: dây điện là món trong catalog (lấy từ danh mục,
+ *     cắm bằng kéo thả), không còn chế độ/challenge, không còn panel.
+ *  O. Test model 3D (cầu chì, dây võng, đầu giắc kéo được, model dây
+ *     catalog mới, catalog 128 mục) + mạng nơ-ron (node/cạnh của dây).
  */
 
 import * as THREE from 'three';
@@ -55,14 +59,19 @@ import { buildProceduralEquipmentGroup } from '../src/three-runtime/ProceduralLa
 import {
   build3DBananaWireBetweenPoints,
   buildDcFuse1AModel,
+  buildDcWireBananaModel,
 } from '../src/three-runtime/DcCircuitModels3D';
-import { computeCircuitLoopOrder } from '../src/components/viewport/CircuitDiagram2D';
-import { evaluateCircuitChallenge } from '../src/domain/circuitChallenges';
+import {
+  NEURAL_DEVICE_NODES,
+  NEURAL_SYNAPSE_EDGES,
+} from '../src/domain/neuralNetworkTopology';
 import {
   DC_BULB_BURN_POWER_W,
   DC_FILAMENT_BURN_TEMP_C,
   DC_FUSE_BLOW_DELAY_S,
+  DC_WIRE_CATALOG_ASSET_ID,
   filamentGlowFromTemperatureC,
+  isDcWireCatalogAsset,
   solveDcCircuitGraph,
   stepMeterNeedle,
   updateFilamentTemperatureC,
@@ -239,14 +248,14 @@ function testStandardCircuit(): void {
   const { instances, wires, archById } = standardCircuit2Cell(0.35);
   const r = solve(instances, wires, archById);
   // E = 3 V; R = 8,5 + 7 + 0,5 + 0,05 = 16,05 Ω → I ≈ 0,187 A
-  check('A1. Trường hợp 6, mạch kín, không đoản mạch', r.caseId === 6 && r.isCircuitClosed && !r.isShortCircuit, `caseId=${r.caseId}`);
+  check('A1. Mạch kín, không đoản mạch (không còn nhãn trường hợp)', r.isCircuitClosed && !r.isShortCircuit && !('caseId' in r), `closed=${r.isCircuitClosed}`);
   check('A2. U nguồn = 3,00 V', approx(r.sourceVoltageV, 3.0, 0.01), `U=${r.sourceVoltageV}`);
   check('A3. I = E/R = 3/16,05 ≈ 0,187 A', approx(r.totalCurrentA, 0.1869, 0.005), `I=${r.totalCurrentA}`);
   check('A4. U qua đèn ≈ 1,59 V', approx(r.bulbVoltageV, 1.589, 0.02), `U_đèn=${r.bulbVoltageV}`);
   check('A5. P đèn ≈ 0,30 W (I²R)', approx(r.bulbPowerW, 0.297, 0.01), `P=${r.bulbPowerW}`);
   check('A6. Ampe kế chỉ đúng I mạch chính', approx(r.ammeterReadingA, 0.1869, 0.005), `I_amm=${r.ammeterReadingA}`);
   check('A7. Vôn kế song song chỉ đúng U qua đèn', approx(r.voltmeterReadingV, r.bulbVoltageV, 0.01), `U_volt=${r.voltmeterReadingV}`);
-  check('A8. Chẩn đoán có đủ sai ở đâu / vì sao / sửa thế nào', Boolean(r.diagnostic?.whereVi && r.diagnostic?.whyVi && r.diagnostic?.fixVi), JSON.stringify(r.diagnostic));
+  check('A8. Kết quả KHÔNG còn trường chẩn đoán (học sinh tự nhìn hiện tượng)', !('diagnostic' in r) && !('warningTitleVi' in r) && !('warningMessageVi' in r) && !('statusSeverity' in r));
   const mainWire = wires[1]; // BAT1_POS -> SW_RED (mạch chính)
   check('A9. Dòng qua dây mạch chính ≈ 0,187 A', approx(r.wireCurrentA[mainWire.id] ?? 0, 0.1869, 0.01), `I_dây=${r.wireCurrentA[mainWire.id]}`);
   const voltWire = wires[6]; // BULB_POS -> VM_6V (nhánh vôn kế)
@@ -257,7 +266,7 @@ function testStandardCircuit(): void {
     const open = standardCircuit2Cell(0.35);
     open.instances[1].instanceState.switchClosed = false;
     const rr = solve(open.instances, open.wires, open.archById);
-    return rr.caseId === 1 && rr.totalCurrentA === 0 && !rr.isCircuitClosed;
+    return rr.totalCurrentA === 0 && !rr.isCircuitClosed;
   })());
 }
 
@@ -354,8 +363,8 @@ function testFaultCases(): void {
     const instances = [mkInst('holder', 'dc-battery-holder', { slot1Inserted: true, slot2Inserted: false })];
     const archById = new Map([['holder', 'dc-battery-holder']]);
     const r = solve(instances, [w(['holder', 'BAT1_POS'], ['holder', 'BAT1_NEG'])], archById);
-    check('C1. Nối tắt 2 cực pin → TH3 đoản mạch, I ≈ 6 A (1,5/0,25)', r.caseId === 3 && r.isShortCircuit && approx(r.totalCurrentA, 6.0, 0.1), `caseId=${r.caseId} I=${r.totalCurrentA}`);
-    check('C2. Chẩn đoán TH3 giải thích đúng nguyên nhân + cách sửa', Boolean(r.diagnostic?.whyVi.includes('gần bằng 0') && r.diagnostic?.fixVi.includes('Tháo ngay')), JSON.stringify(r.diagnostic));
+    check('C1. Nối tắt 2 cực pin → đoản mạch, I ≈ 6 A (1,5/0,25)', r.isShortCircuit && approx(r.totalCurrentA, 6.0, 0.1), `I=${r.totalCurrentA}`);
+    check('C2. Đoản mạch: điện trở tương đương chỉ còn nội trở pin (≈ 0,05 Ω), dòng lớn (hiện tượng, không lời chẩn đoán)', approx(r.equivalentResistanceOhm, 0.05, 0.02) && r.totalCurrentA > 5, `R=${r.equivalentResistanceOhm} I=${r.totalCurrentA}`);
   }
   // C3. Ampe kế mắc song song với đèn
   {
@@ -367,7 +376,7 @@ function testFaultCases(): void {
     reworked.push(w(['rheo', 'RHEO_WIPER'], ['bulb', 'BULB_POS']));
     reworked.push(w(['amm', 'AM_NEG'], ['bulb', 'BULB_NEG']));
     const r = solve(instances, reworked, archById);
-    check('C3. Ampe kế song song với đèn → TH3 đoản mạch', r.caseId === 3 && r.isShortCircuit, `caseId=${r.caseId} I=${r.totalCurrentA}`);
+    check('C3. Ampe kế song song với đèn → đoản mạch (đèn tắt, dòng lớn)', r.isShortCircuit && r.bulbCurrentA < 0.01, `I=${r.totalCurrentA} I_đèn=${r.bulbCurrentA}`);
   }
   // D. Vôn kế nối tiếp
   {
@@ -394,9 +403,9 @@ function testFaultCases(): void {
       w(['bulb', 'BULB_NEG'], ['holder', 'BAT2_NEG']),
     ];
     const r = solve(instances, wires, archById);
-    check('D1. Vôn kế nối tiếp → TH2, đèn không sáng (I < 0,01 A)', r.caseId === 2 && r.bulbCurrentA < 0.01, `caseId=${r.caseId} I_đèn=${r.bulbCurrentA}`);
+    check('D1. Vôn kế nối tiếp → đèn không sáng (I < 0,01 A)', r.bulbCurrentA < 0.01 && !r.isShortCircuit, `I_đèn=${r.bulbCurrentA}`);
     check('D2. Vôn kế nối tiếp chỉ gần bằng điện áp nguồn (≈ 3 V)', approx(r.voltmeterReadingV, 3.0, 0.1), `U_volt=${r.voltmeterReadingV}`);
-    check('D3. Chẩn đoán TH2 nói rõ R_V = 10.000 Ω chặn dòng + cách mắc song song', Boolean(r.diagnostic?.whyVi.includes('10.000') && r.diagnostic?.fixVi.includes('SONG SONG')), JSON.stringify(r.diagnostic));
+    check('D3. Vôn kế nối tiếp: R mạch ≈ 10 kΩ, dòng toàn mạch ≈ 0,0003 A', approx(r.equivalentResistanceOhm, 10000, 500) && r.totalCurrentA < 0.001, `R=${r.equivalentResistanceOhm} I=${r.totalCurrentA}`);
   }
   // E. Sai cực ampe kế + vôn kế
   {
@@ -411,7 +420,7 @@ function testFaultCases(): void {
       return x;
     });
     const r = solve(instances, reversed, archById);
-    check('E1. Cắm ngược cực ampe kế → TH4, I âm, kim lệch trái vạch 0', r.caseId === 4 && r.ammeterReadingA < 0 && (r.ammeterNeedleAngleRad ?? 0) > 0.7, `caseId=${r.caseId} I=${r.ammeterReadingA} góc=${r.ammeterNeedleAngleRad}`);
+    check('E1. Cắm ngược cực ampe kế → I âm, kim lệch trái vạch 0', r.ammeterReadingA < 0 && (r.ammeterNeedleAngleRad ?? 0) > 0.7, `I=${r.ammeterReadingA} góc=${r.ammeterNeedleAngleRad}`);
   }
   {
     const { instances, wires, archById } = standardCircuit2Cell(0.35);
@@ -425,7 +434,7 @@ function testFaultCases(): void {
       return x;
     });
     const r = solve(instances, reversed, archById);
-    check('E2. Cắm ngược cực vôn kế → TH4, U âm', r.caseId === 4 && r.voltmeterReadingV < 0, `caseId=${r.caseId} U=${r.voltmeterReadingV}`);
+    check('E2. Cắm ngược cực vôn kế → U âm', r.voltmeterReadingV < 0, `U=${r.voltmeterReadingV}`);
   }
   // F. Quá thang đo 0,6 A (không đoản mạch)
   {
@@ -450,7 +459,7 @@ function testFaultCases(): void {
     ];
     const r = solve(instances, wires, archById);
     // R = 1,4 + 0,5 + 0,05 = 1,95 Ω → I ≈ 1,54 A > 0,6 A nhưng < 2,5 A (không phải đoản mạch)
-    check('F1. I ≈ 1,54 A vượt thang 0,6 A → TH5 (không phải TH3)', r.caseId === 5 && approx(r.ammeterReadingA, 1.54, 0.05), `caseId=${r.caseId} I=${r.ammeterReadingA}`);
+    check('F1. I ≈ 1,54 A vượt thang 0,6 A (kim kịch khung, không phải đoản mạch)', approx(r.ammeterReadingA, 1.54, 0.05) && r.ammeterReadingA > r.ammeterRangeMaxA && !r.isShortCircuit, `I=${r.ammeterReadingA} thang=${r.ammeterRangeMaxA}`);
   }
   {
     // Cắm cả 2 dây vào 2 cọc dương, bỏ trống cọc âm
@@ -462,7 +471,7 @@ function testFaultCases(): void {
       return x;
     });
     const r = solve(instances, wrong, archById);
-    check('F2. Cắm 2 cọc dương bỏ trống cọc âm → TH5, báo đúng lỗi', r.caseId === 5 && r.warningMessageVi.includes('cọc âm'), `caseId=${r.caseId}`);
+    check('F2. Cắm 2 cọc dương bỏ trống cọc âm → mạch hở, đồng hồ chỉ 0 (học sinh tự thấy)', !r.isCircuitClosed && r.totalCurrentA === 0 && r.ammeterReadingA === 0, `I=${r.totalCurrentA}`);
   }
 }
 
@@ -508,7 +517,7 @@ function testBurnFuseBatteryLoose(): void {
     const { instances, wires, archById } = standardCircuit2Cell(0.35);
     instances[4].instanceState.bulbBurned = true;
     const r = solve(instances, wires, archById);
-    check('G6. Đèn đã cháy → TH1 mạch hở, liệt kê đèn cháy, tiêu đề báo cháy', r.caseId === 1 && r.bulbBurnedInstanceIds.includes('bulb') && r.warningTitleVi.includes('cháy'), `caseId=${r.caseId} title=${r.warningTitleVi}`);
+    check('G6. Đèn đã cháy → đèn tối hoàn toàn (P = 0, I = 0), chỉ còn dòng rò qua vôn kế (≈ 0,0003 A)', r.bulbBurnedInstanceIds.includes('bulb') && r.bulbPowerW === 0 && r.bulbCurrentA === 0 && r.totalCurrentA < 0.001, `burned=${r.bulbBurnedInstanceIds.join(',')} I=${r.totalCurrentA}`);
   }
   // H. Cầu chì
   {
@@ -523,14 +532,14 @@ function testBurnFuseBatteryLoose(): void {
     );
     withFuse.push(w(['fuse', 'FUSE_OUT'], ['amm', 'AM_06A']));
     const r = solve(base.instances, withFuse, base.archById);
-    check('H1. Cầu chì nối tiếp trong mạch chuẩn: I ≈ 0,187 A, chưa đứt', r.caseId === 6 && approx(r.deviceStates['fuse']?.fuseCurrentA ?? 0, 0.187, 0.01) && r.deviceStates['fuse']?.fuseWouldBlow === false, `I_fuse=${r.deviceStates['fuse']?.fuseCurrentA}`);
+    check('H1. Cầu chì nối tiếp trong mạch chuẩn: I ≈ 0,187 A, chưa đứt', approx(r.deviceStates['fuse']?.fuseCurrentA ?? 0, 0.187, 0.01) && r.deviceStates['fuse']?.fuseWouldBlow === false, `I_fuse=${r.deviceStates['fuse']?.fuseCurrentA}`);
     const blown = solve(base.instances, withFuse, base.archById);
     void blown;
     const instancesBlown = base.instances.map((i) =>
       i.instanceId === 'fuse' ? mkInst('fuse', 'dc-fuse-1a', { fuseBlown: true }) : i,
     );
     const r2 = solve(instancesBlown, withFuse, base.archById);
-    check('H2. Cầu chì đã đứt → TH1 mạch hở, liệt kê cầu chì đứt', r2.caseId === 1 && r2.fuseBlownInstanceIds.includes('fuse') && r2.warningTitleVi.includes('Cầu chì'), `caseId=${r2.caseId} title=${r2.warningTitleVi}`);
+    check('H2. Cầu chì đã đứt → mạch hở, đèn tắt (liệt kê cầu chì đứt)', !r2.isCircuitClosed && r2.fuseBlownInstanceIds.includes('fuse') && r2.bulbPowerW === 0, `blown=${r2.fuseBlownInstanceIds.join(',')}`);
   }
   {
     // Dòng lớn qua cầu chì → sẽ đứt
@@ -571,16 +580,16 @@ function testBurnFuseBatteryLoose(): void {
     const dead = standardCircuit2Cell(0.35);
     dead.instances[0].instanceState.batteryCharge = 0;
     const r2 = solve(dead.instances, dead.wires, dead.archById);
-    check('I2. Pin hết điện → TH1, tiêu đề báo pin hết', r2.caseId === 1 && r2.warningTitleVi.includes('Pin đã hết'), `title=${r2.warningTitleVi}`);
+    check('I2. Pin hết điện → U nguồn = 0, đèn tắt, đồng hồ chỉ 0', approx(r2.sourceVoltageV, 0, 0.01) && r2.totalCurrentA === 0 && r2.bulbPowerW === 0, `U=${r2.sourceVoltageV}`);
   }
   // J. Dây đầu rời
   {
     const { instances, wires, archById } = standardCircuit2Cell(0.35);
     const withLoose = [...wires, looseWire()];
     const r = solve(instances, withLoose, archById);
-    check('J1. Thêm 1 dây rời (2 đầu chưa cắm) không làm đổi mạch chuẩn', r.caseId === 6 && approx(r.totalCurrentA, 0.1869, 0.005), `caseId=${r.caseId} I=${r.totalCurrentA}`);
+    check('J1. Thêm 1 dây rời (2 đầu chưa cắm) không làm đổi mạch chuẩn', approx(r.totalCurrentA, 0.1869, 0.005) && r.isCircuitClosed, `I=${r.totalCurrentA}`);
     const onlyLoose = solve(instances, [looseWire()], archById);
-    check('J2. Chỉ có 1 dây rời → mạch hở', onlyLoose.caseId === 1 && !onlyLoose.isCircuitClosed, `caseId=${onlyLoose.caseId}`);
+    check('J2. Chỉ có 1 dây rời → mạch hở', !onlyLoose.isCircuitClosed && onlyLoose.totalCurrentA === 0);
     const halfPlugged = wires.filter((x) => !(x.fromTerminalId === 'AM_NEG' && x.toTerminalId === 'BULB_POS'));
     halfPlugged.push({
       id: 'w-half',
@@ -592,7 +601,7 @@ function testBurnFuseBatteryLoose(): void {
       colorHex: 0xef4444,
     });
     const r3 = solve(instances, halfPlugged, archById);
-    check('J3. Dây chỉ cắm 1 đầu (đầu kia rời) không khép được mạch', r3.caseId === 1 && !r3.isCircuitClosed, `caseId=${r3.caseId}`);
+    check('J3. Dây chỉ cắm 1 đầu (đầu kia rời) không khép được mạch', !r3.isCircuitClosed && r3.totalCurrentA === 0);
   }
   // K. Biến trở thay đổi mượt, liên tục
   {
@@ -664,138 +673,88 @@ function testNeedleInertia(): void {
 }
 
 // ---------------------------------------------------------------------------
-// M. Chế độ Thử thách
+// M. Môi trường tự do (đợt bỏ panel mạch điện 2026-12-04): không còn chế
+// độ Tự do/Thử thách, không còn panel chẩn đoán — chỉ một môi trường duy
+// nhất. Dây điện là món trong catalog, lấy từ danh mục, cắm bằng kéo thả.
 // ---------------------------------------------------------------------------
-function testChallenges(): void {
-  console.log('M. Chế độ Thử thách (đánh giá từ chính mạch đã lắp):');
-  {
-    const one = standardCircuit1Cell(0.35);
-    const r1 = solve(one.instances, one.wires, one.archById);
-    check('M1. NV1: 1 pin + đèn sáng → hoàn thành', evaluateCircuitChallenge('nv1-mot-pin', r1, bulbStatesOf(r1)).completed, evaluateCircuitChallenge('nv1-mot-pin', r1, bulbStatesOf(r1)).progressVi);
-    const two = standardCircuit2Cell(0.35);
-    const r2 = solve(two.instances, two.wires, two.archById);
-    check('M2. NV1: 2 pin (3 V) → chưa hoàn thành', !evaluateCircuitChallenge('nv1-mot-pin', r2, bulbStatesOf(r2)).completed);
+function testFreeEnvironment(): void {
+  console.log('M. Môi trường tự do: dây trong catalog, không chế độ, không panel:');
+  const wireAsset = MOCK_EQUIPMENT_ASSETS.find(
+    (a) => a.assetId === DC_WIRE_CATALOG_ASSET_ID,
+  );
+  check(
+    'M1. Catalog có món dây điện bắp chuối (OL3D-EQP-DC-WIRE-0001, archetype dc-wire-banana)',
+    wireAsset?.geometry.proceduralArchetype === 'dc-wire-banana',
+    `arch=${wireAsset?.geometry.proceduralArchetype}`,
+  );
+  check(
+    'M2. isDcWireCatalogAsset nhận đúng món dây, từ chối món khác',
+    isDcWireCatalogAsset(wireAsset) &&
+      !isDcWireCatalogAsset(
+        MOCK_EQUIPMENT_ASSETS.find((a) => a.assetId === 'OL3D-EQP-DC-FUSE-0001'),
+      ) &&
+      !isDcWireCatalogAsset(undefined),
+  );
+  if (wireAsset) {
+    const group = buildProceduralEquipmentGroup(wireAsset, false);
+    check(
+      'M3. Catalog → buildProceduralEquipmentGroup dựng đúng model dây (dc_wire_banana)',
+      group.getObjectByName('dc_wire_banana') !== undefined,
+    );
   }
-  {
-    const std = standardCircuit2Cell(0.35);
-    const r = solve(std.instances, std.wires, std.archById);
-    check('M3. NV2: ampe kế nối tiếp + vôn kế song song → hoàn thành', evaluateCircuitChallenge('nv2-do-u-va-i', r, bulbStatesOf(r)).completed, evaluateCircuitChallenge('nv2-do-u-va-i', r, bulbStatesOf(r)).progressVi);
-    const series = (() => {
-      const instances = [
-        mkInst('holder', 'dc-battery-holder', { slot1Inserted: true, slot2Inserted: true }),
-        mkInst('sw', 'dc-knife-switch', { switchClosed: true }),
-        mkInst('amm', 'dc-ammeter', {}),
-        mkInst('bulb', 'dc-light-bulb-126', {}),
-        mkInst('volt', 'dc-voltmeter', {}),
-      ];
-      const archById = new Map([
-        ['holder', 'dc-battery-holder'],
-        ['sw', 'dc-knife-switch'],
-        ['amm', 'dc-ammeter'],
-        ['bulb', 'dc-light-bulb-126'],
-        ['volt', 'dc-voltmeter'],
-      ]);
-      const wires = [
-        w(['holder', 'BAT1_NEG'], ['holder', 'BAT2_POS']),
-        w(['holder', 'BAT1_POS'], ['sw', 'SW_RED']),
-        w(['sw', 'SW_GREEN'], ['volt', 'VM_6V']),
-        w(['volt', 'VM_NEG'], ['amm', 'AM_06A']),
-        w(['amm', 'AM_NEG'], ['bulb', 'BULB_POS']),
-        w(['bulb', 'BULB_NEG'], ['holder', 'BAT2_NEG']),
-      ];
-      return solve(instances, wires, archById);
-    })();
-    check('M4. NV2: vôn kế mắc nối tiếp → chưa hoàn thành', !evaluateCircuitChallenge('nv2-do-u-va-i', series, bulbStatesOf(series)).completed);
-  }
-  {
-    const dim = standardCircuit2Cell(0.75);
-    const r = solve(dim.instances, dim.wires, dim.archById);
-    check('M5. NV3: biến trở 15 Ω, P đèn ≈ 0,13 W < 0,15 W → hoàn thành', evaluateCircuitChallenge('nv3-bien-tro-lam-mo', r, bulbStatesOf(r)).completed, `P=${r.bulbPowerW} R=${r.rheostatEffectiveOhm}`);
-    const bright = standardCircuit2Cell(0.35);
-    const r2 = solve(bright.instances, bright.wires, bright.archById);
-    check('M6. NV3: biến trở 7 Ω, đèn còn sáng mạnh → chưa hoàn thành', !evaluateCircuitChallenge('nv3-bien-tro-lam-mo', r2, bulbStatesOf(r2)).completed);
-  }
-  {
-    const series = (() => {
-      const instances = [
-        mkInst('holder', 'dc-battery-holder', { slot1Inserted: true, slot2Inserted: false }),
-        mkInst('sw', 'dc-knife-switch', { switchClosed: true }),
-        mkInst('rheo', 'dc-rheostat-20', { sliderRatio: 0.02 }),
-        mkInst('amm', 'dc-ammeter', {}),
-        mkInst('bulb1', 'dc-light-bulb-126', {}),
-        mkInst('bulb2', 'dc-light-bulb-126', {}),
-      ];
-      const archById = new Map([
-        ['holder', 'dc-battery-holder'],
-        ['sw', 'dc-knife-switch'],
-        ['rheo', 'dc-rheostat-20'],
-        ['amm', 'dc-ammeter'],
-        ['bulb1', 'dc-light-bulb-126'],
-        ['bulb2', 'dc-light-bulb-126'],
-      ]);
-      const wires = [
-        w(['holder', 'BAT1_POS'], ['sw', 'SW_RED']),
-        w(['sw', 'SW_GREEN'], ['rheo', 'RHEO_IN']),
-        w(['rheo', 'RHEO_WIPER'], ['amm', 'AM_06A']),
-        w(['amm', 'AM_NEG'], ['bulb1', 'BULB_POS']),
-        w(['bulb1', 'BULB_NEG'], ['bulb2', 'BULB_POS']),
-        w(['bulb2', 'BULB_NEG'], ['holder', 'BAT1_NEG']),
-      ];
-      return solve(instances, wires, archById);
-    })();
-    check('M7. NV4: 2 đèn nối tiếp (cùng dòng, chia điện áp) → hoàn thành', evaluateCircuitChallenge('nv4-hai-den-noi-tiep', series, bulbStatesOf(series)).completed, evaluateCircuitChallenge('nv4-hai-den-noi-tiep', series, bulbStatesOf(series)).progressVi);
-    const parallel = (() => {
-      const instances = [
-        mkInst('holder', 'dc-battery-holder', { slot1Inserted: true, slot2Inserted: false }),
-        mkInst('sw', 'dc-knife-switch', { switchClosed: true }),
-        mkInst('rheo', 'dc-rheostat-20', { sliderRatio: 0.02 }),
-        mkInst('amm', 'dc-ammeter', {}),
-        mkInst('bulb1', 'dc-light-bulb-126', {}),
-        mkInst('bulb2', 'dc-light-bulb-126', {}),
-      ];
-      const archById = new Map([
-        ['holder', 'dc-battery-holder'],
-        ['sw', 'dc-knife-switch'],
-        ['rheo', 'dc-rheostat-20'],
-        ['amm', 'dc-ammeter'],
-        ['bulb1', 'dc-light-bulb-126'],
-        ['bulb2', 'dc-light-bulb-126'],
-      ]);
-      const wires = [
-        w(['holder', 'BAT1_POS'], ['sw', 'SW_RED']),
-        w(['sw', 'SW_GREEN'], ['rheo', 'RHEO_IN']),
-        w(['rheo', 'RHEO_WIPER'], ['amm', 'AM_06A']),
-        w(['amm', 'AM_NEG'], ['bulb1', 'BULB_POS']),
-        w(['amm', 'AM_NEG'], ['bulb2', 'BULB_POS']),
-        w(['bulb1', 'BULB_NEG'], ['holder', 'BAT1_NEG']),
-        w(['bulb2', 'BULB_NEG'], ['holder', 'BAT1_NEG']),
-      ];
-      return solve(instances, wires, archById);
-    })();
-    check('M8. NV4: 2 đèn song song (mỗi đèn nhận trọn U) → chưa hoàn thành', !evaluateCircuitChallenge('nv4-hai-den-noi-tiep', parallel, bulbStatesOf(parallel)).completed, evaluateCircuitChallenge('nv4-hai-den-noi-tiep', parallel, bulbStatesOf(parallel)).progressVi);
-  }
+  const direct = buildDcWireBananaModel();
+  const directPlugs: THREE.Object3D[] = [];
+  direct.traverse((node) => {
+    if (node instanceof THREE.Group && node.userData?.isCircuitPlug) directPlugs.push(node);
+  });
+  check('M4. buildDcWireBananaModel dựng nhóm dc_wire_banana có 2 đầu giắc kéo được', direct.name === 'dc_wire_banana' && directPlugs.length === 2, `plugs=${directPlugs.length}`);
+  const wireNode = NEURAL_DEVICE_NODES.find((n) => n.id === 'dc-wire-banana');
+  check(
+    'M5. Mạng nơ-ron có node dc-wire-banana (cụm Điện 1 Chiều)',
+    wireNode !== undefined && wireNode.category === 'G07_ELECTRICITY',
+    `cat=${wireNode?.category}`,
+  );
+  const wireEdges = NEURAL_SYNAPSE_EDGES.filter(
+    (e) => e.source === 'dc-wire-banana' || e.target === 'dc-wire-banana',
+  );
+  check(
+    'M6. Node dây có cạnh nối tới giá pin / đèn / ampe kế / cầu chì (không trơ trọi)',
+    wireEdges.length >= 4 &&
+      ['dc-battery-holder', 'dc-light-bulb-126', 'dc-ammeter', 'dc-fuse-1a'].every(
+        (id) => wireEdges.some((e) => e.source === id || e.target === id),
+      ),
+    `edges=${wireEdges.length}`,
+  );
+  // Môi trường tự do: cùng một mạch, học sinh tự làm — kết quả chỉ là số
+  // đo vật lý, không có nhãn trường hợp hay gợi ý sửa nào đi kèm.
+  const std = standardCircuit2Cell(0.35);
+  const r = solve(std.instances, std.wires, std.archById);
+  check(
+    'M7. Mạch kín lắp bằng dây catalog: đèn sáng theo công suất, đồng hồ đọc được trên kim thật',
+    r.isCircuitClosed && r.bulbPowerW > 0 && r.ammeterReadingA > 0,
+    `P=${r.bulbPowerW} I=${r.ammeterReadingA}`,
+  );
+  const open = standardCircuit2Cell(0.35);
+  open.instances[1].instanceState.switchClosed = false;
+  const ro = solve(open.instances, open.wires, open.archById);
+  check(
+    'M8. Mạch hở: đèn tắt, đồng hồ chỉ 0 — học sinh tự phát hiện, app không chỉ lỗi',
+    !ro.isCircuitClosed && ro.bulbPowerW === 0 && ro.ammeterReadingA === 0,
+  );
 }
 
 // ---------------------------------------------------------------------------
-// N. Sơ đồ 2D — O. Model 3D + catalog
+// O. Model 3D + catalog (sơ đồ 2D đã bỏ theo panel)
 // ---------------------------------------------------------------------------
 function testDiagramAndModels(): void {
-  console.log('N–O. Sơ đồ 2D, model cầu chì, dây võng, catalog:');
-  {
-    const { instances, wires, archById } = standardCircuit2Cell(0.35);
-    const loop = computeCircuitLoopOrder(instances, wires, (inst) => archById.get(inst.instanceId));
-    check('N1. Vòng chính đi đủ 5 thiết bị (pin, đèn, ampe kế, biến trở, cầu dao)', loop.length === 5 && ['holder', 'bulb', 'amm', 'rheo', 'sw'].every((id) => loop.includes(id)), `loop=${loop.join(' → ')}`);
-    check('N2. Vòng chính bắt đầu từ giá đỡ pin', loop[0] === 'holder', `loop[0]=${loop[0]}`);
-    check('N3. Vôn kế (nhánh song song) không nằm trong vòng chính', !loop.includes('volt'), `loop=${loop.join(' → ')}`);
-    check('N4. Không có dây nào → không có vòng', computeCircuitLoopOrder(instances, [], (inst) => archById.get(inst.instanceId)).length === 0);
-  }
+  console.log('O. Model cầu chì, dây võng, catalog:');
   {
     const fuseGroup = buildDcFuse1AModel();
     check('O1. Model cầu chì có dây chì bên trong ống thủy tinh', fuseGroup.getObjectByName('fuse_element') !== undefined);
     check('O2. Model cầu chì có 2 cọc FUSE_IN / FUSE_OUT', fuseGroup.getObjectByName('terminal_FUSE_IN') !== undefined && fuseGroup.getObjectByName('terminal_FUSE_OUT') !== undefined);
     const fuseAsset = MOCK_EQUIPMENT_ASSETS.find((a) => a.assetId === 'OL3D-EQP-DC-FUSE-0001');
     check('O3. Catalog có cầu chì 1A (OL3D-EQP-DC-FUSE-0001, archetype dc-fuse-1a)', fuseAsset?.geometry.proceduralArchetype === 'dc-fuse-1a', `arch=${fuseAsset?.geometry.proceduralArchetype}`);
-    check('O4. Catalog có đúng 127 mục (114 thiết bị + 13 mẫu vật) và có cầu chì mới', MOCK_EQUIPMENT_ASSETS.length === 127 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 114 && !!fuseAsset, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
+    check('O4. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật) và có cầu chì mới', MOCK_EQUIPMENT_ASSETS.length === 128 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115 && !!fuseAsset, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
     if (fuseAsset) {
       const group = buildProceduralEquipmentGroup(fuseAsset, false);
       check('O5. Catalog → buildProceduralEquipmentGroup dựng đúng model cầu chì', group.getObjectByName('dc_fuse_1a') !== undefined);
@@ -844,7 +803,7 @@ async function main(): Promise<void> {
   testFaultCases();
   testBurnFuseBatteryLoose();
   testNeedleInertia();
-  testChallenges();
+  testFreeEnvironment();
   testDiagramAndModels();
   console.log(`\ncircuit310: ${checks - failures}/${checks} kiểm tra đạt.`);
   if (failures > 0) {

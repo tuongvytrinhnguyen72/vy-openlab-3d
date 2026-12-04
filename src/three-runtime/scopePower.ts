@@ -35,6 +35,17 @@ export const SCOPE_POWER_PLUG_HINT_RADIUS_M = 0.25;
 export const SCOPE_POWER_CORD_LENGTH_M = 2.6;
 /** Vị trí nghỉ ban đầu của phích trên sàn, lệch so với tâm ổ âm sàn (mét). */
 export const SCOPE_POWER_PLUG_REST_OFFSET_M = { x: 0.16, z: 0.12 };
+/**
+ * Vị trí nghỉ của phích TRÊN MẶT BÀN — theo đính chính của Tran 15:50 +07
+ * ngày 2026-12-04: "BAN ĐẦU DÂY PHẢI Ở TRÊN BÀN" (thiết kế đợt 3.8 cũ để
+ * phích trên sàn cạnh ổ — nay phích bắt đầu nằm trên mặt bàn gần dao động
+ * kí, dây nằm gọn trên bàn, chưa ghim). Khoảng cách từ tâm máy ra sau (mét).
+ */
+export const SCOPE_POWER_PLUG_BENCH_REST_DIST_M = 0.3;
+/** Cao độ phích khi nằm trên mặt bàn (mét trên mặt bàn). */
+export const SCOPE_POWER_PLUG_BENCH_Y_OFFSET_M = 0.002;
+/** Giới hạn mặt bàn để phích nghỉ không rơi khỏi mép bàn (mét). */
+export const SCOPE_POWER_PLUG_BENCH_LIMIT_M = { x: 0.92, z: 0.43 };
 /** Cao độ gốc phích khi nằm nghiêng / kéo trên sàn (mét) — thân phích
  * (đáy ở y cục bộ = 0) ngồi sát sàn, chỉ nhích 2 mm để tránh z-fighting
  * với mặt sàn. */
@@ -81,6 +92,43 @@ export function scopePowerPlugRestWorld(
     SCOPE_POWER_PLUG_FLOOR_Y_M,
     outletWorldZ + SCOPE_POWER_PLUG_REST_OFFSET_M.z,
   );
+}
+
+/**
+ * Vị trí nghỉ của phích TRÊN MẶT BÀN, phía sau dao động kí (theo hướng
+ * ổ AC mặt sau của máy), kẹp trong mép bàn để phích không rơi khỏi bàn.
+ */
+export function scopePowerPlugRestOnBenchWorld(
+  scopeX: number,
+  scopeZ: number,
+  yaw: number,
+  benchSurfaceY: number,
+): THREE.Vector3 {
+  const rearX = -Math.sin(yaw);
+  const rearZ = -Math.cos(yaw);
+  const x = THREE.MathUtils.clamp(
+    scopeX + rearX * SCOPE_POWER_PLUG_BENCH_REST_DIST_M,
+    -SCOPE_POWER_PLUG_BENCH_LIMIT_M.x,
+    SCOPE_POWER_PLUG_BENCH_LIMIT_M.x,
+  );
+  const z = THREE.MathUtils.clamp(
+    scopeZ + rearZ * SCOPE_POWER_PLUG_BENCH_REST_DIST_M,
+    -SCOPE_POWER_PLUG_BENCH_LIMIT_M.z,
+    SCOPE_POWER_PLUG_BENCH_LIMIT_M.z,
+  );
+  return new THREE.Vector3(
+    x,
+    benchSurfaceY + SCOPE_POWER_PLUG_BENCH_Y_OFFSET_M,
+    z,
+  );
+}
+
+/** Phích có đang nằm trên mặt bàn không (để dây đi trên bàn thay vì luồn gầm bàn). */
+export function isScopePowerPlugOnBench(
+  plugY: number,
+  benchSurfaceY: number,
+): boolean {
+  return plugY > benchSurfaceY - 0.05;
 }
 
 /** Vị trí miệng ổ 3 chân tròn trong tọa độ thế giới. */

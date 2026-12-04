@@ -179,7 +179,7 @@ export const STOICH_REACTIONS: Record<string, StoichReactionDef> = {
   },
   'caco3-h2so4': {
     id: 'caco3-h2so4',
-    equation: 'CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑',
+    equation: 'CaCO₃ + H₂SO₄ → CaSO₄ + H₂O + CO₂↑',
     nameVi: 'Calcium carbonate tác dụng với dung dịch sulfuric acid loãng',
     reactants: [
       S('caco3', 'CaCO₃', 100, 1, 'solid'),

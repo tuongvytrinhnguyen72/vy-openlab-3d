@@ -1093,8 +1093,18 @@ export const EquipmentThumbnailSvg: React.FC<EquipmentThumbnailSvgProps> = ({
         </g>
       )}
 
-      {(archetype === 'dc-ammeter' || archetype === 'dc-voltmeter') && (
+      {archetype === 'dc-wire-banana' && (
         <g>
+          {/* Dây bắp chuối đỏ võng nhẹ + 2 đầu giắc (chân cắm kim loại) */}
+          <path d="M22 30 Q48 78 74 30" stroke="#EF4444" strokeWidth="5" fill="none" strokeLinecap="round" />
+          <rect x="14" y="22" width="16" height="10" rx="3" fill="#DC2626" stroke="#7F1D1D" strokeWidth="1" />
+          <rect x="66" y="22" width="16" height="10" rx="3" fill="#DC2626" stroke="#7F1D1D" strokeWidth="1" />
+          <line x1="14" y1="27" x2="6" y2="27" stroke="#E2E8F0" strokeWidth="4" strokeLinecap="round" />
+          <line x1="82" y1="27" x2="90" y2="27" stroke="#E2E8F0" strokeWidth="4" strokeLinecap="round" />
+        </g>
+      )}
+
+      {(archetype === 'dc-ammeter' || archetype === 'dc-voltmeter') && (        <g>
           <rect x="20" y="16" width="56" height="60" rx="5" fill="#F8FAFC" stroke="#64748B" strokeWidth="1.8" />
           <rect x="26" y="22" width="44" height="30" rx="2.5" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="1.2" />
           <path d="M31 46 A19 19 0 0 1 65 46" stroke="#1E293B" strokeWidth="1.6" fill="none" />

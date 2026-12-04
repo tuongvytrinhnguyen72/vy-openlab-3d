@@ -886,6 +886,20 @@ export function buildMetalTongsModel(): THREE.Group {
   held.position.set(0.118, 0.004, 0);
   root.add(held);
 
+  // Đợt sửa 2026-12-04 việc 2 — Hit-proxy vô hình bao quanh toàn bộ kẹp
+  // (22 cm): 2 càng thép chỉ dày 6 mm nên vùng bấm thật quá nhỏ, học
+  // sinh gần như không cầm/kéo được kẹp, nhất là trên cảm ứng. Hộp
+  // 0,26 × 0,04 × 0,06 m này là vùng bấm thiết kế; bộ lọc
+  // isPreciselyPickableHit cho qua nhờ cờ `tongsHitProxy` (theo đúng
+  // mẫu robervalWeightHitProxy của quả cân).
+  const hitProxy = new THREE.Mesh(
+    new THREE.BoxGeometry(0.26, 0.04, 0.06),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  hitProxy.position.set(0.005, 0.004, 0);
+  hitProxy.userData = { tongsHitProxy: true };
+  root.add(hitProxy);
+
   return root;
 }
 

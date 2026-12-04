@@ -1403,7 +1403,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             )}
                             {rx === 'caco3-h2so4' && (
                               <div className="text-[10px] text-emerald-300 font-mono">
-                                Phản ứng: CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑ (sủi bọt CO₂, vẩn đục trắng CaSO₄)
+                                Phản ứng: CaCO₃ + H₂SO₄ → CaSO₄ + H₂O + CO₂↑ (CaCO₃ tan dần, sủi bọt CO₂)
                               </div>
                             )}
                             {rx === 'zn-cuso4' && (

@@ -6,6 +6,7 @@ import {
   buildDcAnalogMeterModel,
   buildDcBatteryHolderModel,
   buildDcFuse1AModel,
+  buildDcWireBananaModel,
   buildDcKnifeSwitchModel,
   buildDcLightBulb126Model,
   buildDcRheostat20Model,
@@ -3834,6 +3835,12 @@ export function buildProceduralEquipmentGroup(
     case 'dc-fuse-1a': {
       addContactShadow(root, 0.042, 0.017);
       root.add(buildDcFuse1AModel());
+      break;
+    }
+
+    case 'dc-wire-banana': {
+      addContactShadow(root, 0.08, 0.015);
+      root.add(buildDcWireBananaModel());
       break;
     }
 

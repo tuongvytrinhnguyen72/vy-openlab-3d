@@ -4299,6 +4299,79 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     }
   },
   {
+    "assetId": "OL3D-EQP-DC-WIRE-0001",
+    "slug": "day-dien-bap-chuoi-do-xanh",
+    "name": {
+      "vi": "Dây điện bắp chuối (đỏ/xanh)",
+      "en": "Banana Plug Wire (red/blue)"
+    },
+    "kind": "equipment",
+    "subject": "physics",
+    "category": "electrical-equipment",
+    "categoryIds": ["electrical-equipment"],
+    "equipmentGroupG": "G03",
+    "physicsFidelityLevel": "L3",
+    "tags": ["day-dien", "bap-chuoi", "mach-dien", "khtn-8", "khtn-9"],
+    "summary": "Dây điện bắp chuối 2 đầu giắc (đỏ/xanh) để nối các thiết bị mạch điện 1 chiều: kéo từng đầu giắc tới cọc cắm trên thiết bị (đầu dây tự hút vào cọc khi ở gần), kéo giắc ra để tháo, bấm phím Delete để xóa dây. Dây võng tự nhiên theo trọng lực, nóng đỏ khi dòng qua dây quá lớn.",
+    "assetVersion": "1.0.0",
+    "manifestSchemaVersion": "1.0.0",
+    "moduleApiVersion": "1.0.0",
+    "geometry": {
+      "modelFormat": "PROCEDURAL_PBR",
+      "modelUri": "procedural://openlab3d/dc-wire-banana@1.0.0",
+      "modelFileVersion": "1.0.0",
+      "proceduralArchetype": "dc-wire-banana",
+      "upAxis": "Y",
+      "anchor": "base-center",
+      "boundingBoxM": { "width": 0.16, "height": 0.03, "depth": 0.03 },
+      "dimensions": {
+        "height": { "value": 30, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 160, "unit": "mm", "status": "verified" },
+        "depth": { "value": 30, "unit": "mm", "status": "verified" }
+      },
+      "triangleCount": 420,
+      "materialCount": 3,
+      "namedNodes": [
+        { "nodeName": "root", "role": "root", "description": "Tâm dây điện bắp chuối" },
+        { "nodeName": "body", "role": "body", "description": "Cáp dây võng + 2 đầu giắc bắp chuối" }
+      ],
+      "scaleValidation": "verified"
+    },
+    "scientificProperties": {
+      "material": { "value": "Vỏ nhựa PVC đỏ/xanh, lõi đồng, giắc bắp chuối mạ niken", "status": "verified" },
+      "referenceMass": { "value": 22, "unit": "g", "status": "verified" }
+    },
+    "measurementMetadata": {
+      "isMeasuringInstrument": false,
+      "rangeMin": { "value": 0, "unit": "A", "status": "verified" },
+      "rangeMax": { "value": 3.0, "unit": "A", "status": "verified" },
+      "leastCount": { "value": 0.01, "unit": "A", "status": "verified" }
+    },
+    "capabilities": [
+      { "id": "selectable", "state": "implemented" },
+      { "id": "translatable", "state": "implemented" },
+      { "id": "rotatable", "state": "implemented" }
+    ],
+    "behaviorIds": ["bhv-core-spatial"],
+    "validation": {
+      "assetReviewStatus": "published",
+      "geometryStatus": "verified",
+      "metrologyStatus": "verified",
+      "behaviorStatus": "implemented",
+      "safetyStatus": "reviewed"
+    },
+    "provenance": {
+      "createdBy": "Tổ Vật lí & Điện học",
+      "authorRole": "Giáo viên Vật lí",
+      "organization": "OpenLab Vietnam",
+      "sourceType": "manufacturer-spec",
+      "createdAt": "2026-12-04",
+      "updatedAt": "2026-12-04",
+      "license": "CC BY-NC-SA 4.0",
+      "redistributionAllowed": true
+    }
+  },
+  {
     "assetId": "OL3D-EQP-THV-0001",
     "slug": "binh-thuy-tinh-chiu-nhiet-dung-nuoc-da-250ml",
     "name": {
@@ -5376,7 +5449,7 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "bookTitle": "Khoa học tự nhiên 8 — Kết nối tri thức với cuộc sống",
       "chapter": "Acid – Base – pH – Oxide – Muối",
       "lesson": "Tính chất hóa học của Acid (H₂SO₄ loãng)",
-      "standardFunction": "Cung cấp dung dịch H₂SO₄ 1 M phản ứng với kim loại Zn tạo khí H₂↑, với CaCO₃ sủi bọt CO₂↑ kèm vẩn đục trắng CaSO₄ ít tan, và trung hòa NaOH.",
+      "standardFunction": "Cung cấp dung dịch H₂SO₄ 1 M phản ứng với kim loại Zn tạo khí H₂↑, với CaCO₃ làm CaCO₃ tan dần và sủi bọt CO₂↑, và trung hòa NaOH.",
       "usageGuidelines": "Nhấp chuột vào nút thủy tinh đầu nấm để mở nắp trước khi rót. Đưa lọ H₂SO₄ đã mở nắp gần cốc chứa Zn hoặc CaCO₃ để rót vào và quan sát bọt khí sủi lên.",
       "safetyNote": "Acid ăn mòn da và mắt — cần đeo kính bảo hộ và găng tay; luôn đậy kín nút thủy tinh đầu nấm sau khi sử dụng. H₂SO₄ đặc 98% rất nguy hiểm, háo nước mạnh; khi pha loãng tuyệt đối rót từ từ acid vào nước, không làm ngược lại."
     },

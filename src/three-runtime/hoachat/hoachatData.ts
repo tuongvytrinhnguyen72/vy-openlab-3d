@@ -366,8 +366,8 @@ export const HOACHAT_CHEMICALS: HoachatChemicalSpec[] = [
         description: 'Sủi bọt khí không màu (khí hydrogen) khi cho kẽm tác dụng',
       },
       {
-        equation: 'CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑',
-        description: 'Sủi bọt khí CO₂ mạnh, tạo vẩn đục trắng CaSO₄ ít tan lắng đáy',
+        equation: 'CaCO₃ + H₂SO₄ → CaSO₄ + H₂O + CO₂↑',
+        description: 'Chất rắn CaCO₃ tan dần (chậm), sủi bọt khí CO₂ không màu; không có kết tủa trắng lắng đáy (CaSO₄ bám lên bề mặt CaCO₃ làm phản ứng chậm lại)',
       },
       {
         equation: '2NaOH + H₂SO₄ → Na₂SO₄ + 2H₂O',

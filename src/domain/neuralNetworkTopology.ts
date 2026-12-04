@@ -1674,6 +1674,27 @@ export const NEURAL_DEVICE_NODES: NeuralDeviceNode[] = [
     glyphIcon: '⚡'
   },
 
+  // --- DÂY ĐIỆN BẮP CHUỐI (đợt bỏ panel mạch điện 2026-12-04): dây là món
+  // riêng trong danh mục, học sinh lấy dây kéo đầu giắc cắm vào cọc. ---
+  {
+    id: 'dc-wire-banana',
+    assetId: 'OL3D-EQP-DC-WIRE-0001',
+    nameVi: 'Dây điện bắp chuối (đỏ/xanh)',
+    nameStudent: 'Dây điện bắp chuối',
+    shortKeyword: 'Dây điện',
+    nameEn: 'Banana Plug Wire (red/blue)',
+    category: 'G07_ELECTRICITY',
+    subject: 'physics',
+    grades: ['grade8'],
+    ports: [],
+    studentPorts: ['Đầu giắc 1', 'Đầu giắc 2'],
+    description: 'Dây điện bắp chuối 2 đầu giắc (đỏ/xanh) để nối các thiết bị mạch điện 1 chiều: kéo từng đầu giắc tới cọc cắm trên thiết bị (đầu dây tự hút vào cọc khi ở gần), kéo giắc ra để tháo, bấm phím Delete để xóa dây. Dây võng tự nhiên theo trọng lực, nóng đỏ khi dòng qua dây quá lớn.',
+    studentTip: 'Kéo đầu giắc tới cọc cần cắm — đầu dây tự hút vào cọc khi ở gần. Kéo giắc ra khỏi cọc để tháo dây.',
+    mathFormula: 'I = \\frac{U}{R}',
+    sgkFormula: 'Dây dẫn nối các thiết bị thành mạch kín (Bài 25 KHTN 8)',
+    glyphIcon: '🔌'
+  },
+
   // --- BỔ SUNG LỌ HÓA CHẤT GỐC (đợt 1) + pipette / muỗng inox ---
   {
     id: 'chemical-bottle-zn',
@@ -3883,6 +3904,52 @@ export const NEURAL_SYNAPSE_EDGES: NeuralSynapseEdge[] = [
     signalSpeed: 1.8,
     causalRule: 'Cầu chì 1A mắc nối tiếp với đế pin trong mạch điện một chiều, tự đứt khi dòng điện vượt quá 1A để bảo vệ bóng đèn và ampe kế khỏi đoản mạch',
     studentCausal: 'Mắc cầu chì 1A vào mạch với đế pin → Đoản mạch thì cầu chì đứt, bảo vệ bóng đèn và ampe kế!',
+    experimentContext: 'Bảo vệ mạch điện bằng cầu chì 1A'
+  },
+
+  // --- DÂY BẮP CHUỐI NỐI MẠCH (đợt bỏ panel mạch điện 2026-12-04) ---
+  {
+    id: 'SYN-WIRE-HLD',
+    source: 'dc-wire-banana',
+    target: 'dc-battery-holder',
+    type: 'electrical_terminal',
+    weight: 0.97,
+    signalSpeed: 2.0,
+    causalRule: 'Đầu giắc dây bắp chuối cắm vào cọc BAT1_POS / BAT2_NEG của đế pin để lấy nguồn 1,5 V / 3 V cho mạch',
+    studentCausal: 'Cắm đầu dây vào cọc đế pin → Lấy điện từ pin ra mạch!',
+    experimentContext: 'Lắp mạch điện đơn giản thắp sáng bóng đèn'
+  },
+  {
+    id: 'SYN-WIRE-BLB',
+    source: 'dc-wire-banana',
+    target: 'dc-light-bulb-126',
+    type: 'electrical_terminal',
+    weight: 0.97,
+    signalSpeed: 2.0,
+    causalRule: 'Đầu giắc dây bắp chuối cắm vào cọc BULB_POS / BULB_NEG của bóng đèn để dòng điện chạy qua dây tóc làm đèn sáng',
+    studentCausal: 'Cắm đầu dây vào cọc bóng đèn → Dòng điện chạy qua dây tóc, đèn sáng!',
+    experimentContext: 'Lắp mạch điện đơn giản thắp sáng bóng đèn'
+  },
+  {
+    id: 'SYN-WIRE-AMM',
+    source: 'dc-wire-banana',
+    target: 'dc-ammeter',
+    type: 'electrical_terminal',
+    weight: 0.96,
+    signalSpeed: 2.0,
+    causalRule: 'Đầu giắc dây bắp chuối cắm vào cọc AM_NEG / AM_06A / AM_3A của ampe kế để mắc ampe kế nối tiếp vào mạch chính',
+    studentCausal: 'Cắm đầu dây vào cọc ampe kế → Ampe kế đo dòng điện trong mạch!',
+    experimentContext: 'Đo cường độ dòng điện bằng ampe kế'
+  },
+  {
+    id: 'SYN-WIRE-FUSE',
+    source: 'dc-wire-banana',
+    target: 'dc-fuse-1a',
+    type: 'electrical_terminal',
+    weight: 0.96,
+    signalSpeed: 2.0,
+    causalRule: 'Đầu giắc dây bắp chuối cắm vào cọc FUSE_IN / FUSE_OUT của cầu chì 1A để mắc cầu chì nối tiếp bảo vệ mạch',
+    studentCausal: 'Cắm đầu dây vào cọc cầu chì → Cầu chì bảo vệ mạch khi đoản mạch!',
     experimentContext: 'Bảo vệ mạch điện bằng cầu chì 1A'
   },
 

@@ -122,7 +122,7 @@ function testDataAndReactions(): void {
   const caRx = resolveTubeReaction('caco3', 'none', 'h2so4', 30, false);
   check('A11. CaCO₃ + H₂SO₄ → caco3-h2so4', caRx.reaction === 'caco3-h2so4', `rx=${caRx.reaction}`);
   const caSpec = TUBE_REACTIONS['caco3-h2so4'];
-  check('A12. CaCO₃ + H₂SO₄: phương trình CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑, khí CO₂, sủi mạnh 1.55, còn CaSO₄ trắng', caSpec.equation === 'CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑' && caSpec.gas === 'co2' && caSpec.bubbleRate === 1.55 && caSpec.solidEnd === 'caso4-trang-duc', `eq=${caSpec.equation}`);
+  check('A12. CaCO₃ + H₂SO₄: phương trình CaCO₃ + H₂SO₄ → CaSO₄ + H₂O + CO₂↑ (KHÔNG ↓, KHÔNG kết tủa trắng — Tran đính chính 15:47 +07: "tan dần chứ đâu có kết tủa"), khí CO₂, sủi mạnh 1.55, chất rắn tan hết', caSpec.equation === 'CaCO₃ + H₂SO₄ → CaSO₄ + H₂O + CO₂↑' && caSpec.gas === 'co2' && caSpec.bubbleRate === 1.55 && caSpec.solidEnd === 'tan-het' && !caSpec.observations.some((o) => o.includes('Xuất hiện vẩn đục')), `eq=${caSpec.equation}`);
 
   // Các cặp không phản ứng.
   const sRx = resolveTubeReaction('s', 'none', 'h2so4', 30, false);
@@ -163,7 +163,7 @@ function testIntegration(): void {
     (a) => a.assetId === 'OL3D-EQP-CHM-H2SO4',
   );
   check('B1. Catalog có lọ H₂SO₄ (OL3D-EQP-CHM-H2SO4, archetype chemical-bottle-h2so4)', h2so4Asset?.geometry.proceduralArchetype === 'chemical-bottle-h2so4', `arch=${h2so4Asset?.geometry.proceduralArchetype}`);
-  check('B2. Catalog có đúng 127 mục (114 thiết bị + 13 mẫu vật)', MOCK_EQUIPMENT_ASSETS.length === 127 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 114, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
+  check('B2. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật)', MOCK_EQUIPMENT_ASSETS.length === 128 && MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115, `count=${MOCK_EQUIPMENT_ASSETS.length}`);
   check('B3. Lọ HCl cũ vẫn còn trong catalog (không bị thay thế)', MOCK_EQUIPMENT_ASSETS.some((a) => a.assetId === 'OL3D-EQP-CHM-HCL'));
 
   const bottle = buildHoachatBottleModel('chemical-bottle-h2so4');
@@ -228,9 +228,29 @@ function testIntegration(): void {
   const caso4 = vessel.getObjectByName('vessel_solid_caso4');
   const bubbles = vessel.getObjectByName('chem_vessel_bubbles');
   const caMesh = vessel.getObjectByName('vessel_solid_caco3');
-  check('B11. CaCO₃ + H₂SO₄: vẩn đục trắng CaSO₄ hiện ở đáy (progress 0.5)', caso4 !== undefined && caso4.visible === true);
+  check('B11. CaCO₃ + H₂SO₄: KHÔNG còn vẩn đục trắng CaSO₄ ở đáy (Tran: không có kết tủa)', caso4 !== undefined && caso4.visible === false);
   check('B12. CaCO₃ + H₂SO₄: bọt khí CO₂ hiện trong bình', bubbles !== undefined && bubbles.visible === true);
-  check('B13. CaCO₃ + H₂SO₄: bột CaCO₃ nhỏ dần theo tiến trình (scale < 1)', caMesh !== undefined && caMesh.scale.x < 1, `scale.x=${caMesh?.scale.x.toFixed(2)}`);
+  check('B13. CaCO₃ + H₂SO₄: bột CaCO₃ nhỏ dần rõ theo tiến trình (progress 0.5 → scale ≈ 0,54)', caMesh !== undefined && caMesh.scale.x < 0.6 && caMesh.scale.x > 0.45, `scale.x=${caMesh?.scale.x.toFixed(2)}`);
+
+  // Tan hết ở cuối phản ứng: nhóm chất rắn ẩn (không còn vẩn đục giữ nhóm hiện).
+  const vesselDone = new THREE.Group();
+  syncVesselSolidAndReactionFx(
+    vesselDone,
+    fakeVesselInstance({
+      vesselSolidType: 'caco3',
+      vesselSolidMassG: 0,
+      vesselSecondSolidType: 'none',
+      vesselSecondSolidMassG: 0,
+      vesselGasReaction: 'caco3-h2so4',
+      vesselPrecipitate: 'none',
+      reactionProgress: 1,
+      liquidLevelMl: 30,
+      liquidSubstance: 'h2so4',
+    }),
+    'beaker-bomex-100',
+  );
+  const solidGroupDone = vesselDone.getObjectByName('chem_vessel_solid_group');
+  check('B14. CaCO₃ + H₂SO₄: tan hết (progress 1, khối lượng 0) → không còn chất rắn hiện', solidGroupDone === undefined || solidGroupDone.visible === false);
 
   // Hiệu ứng trong bình: Zn + H₂SO₄.
   const vesselZn = new THREE.Group();

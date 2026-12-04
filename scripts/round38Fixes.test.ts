@@ -16,17 +16,25 @@
  * nguồn thì màn hình tắt ngay; dây vẽ lại động theo vị trí phích thật,
  * đủ dài cho bố cục mặc định, kéo máy ra xa quá thì dây căng và hiện
  * gợi ý — không tự rút phích.
+ * Đính chính của Tran 15:50 +07 ngày 2026-12-04: "BAN ĐẦU DÂY PHẢI Ở
+ * TRÊN BÀN" — phích bắt đầu nằm TRÊN MẶT BÀN phía sau máy (dây nằm gọn
+ * trên bàn, chưa ghim), thay cho vị trí nghỉ trên sàn cạnh ổ của đợt 3.8.
  */
 import * as THREE from 'three';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import {
+  isScopePowerPlugOnBench,
   isScopeScreenLit,
   polylineLengthM,
   scopePowerPlugDistanceM,
+  scopePowerPlugRestOnBenchWorld,
   scopePowerPlugRestWorld,
   scopePowerSocketWorld,
   shouldShowScopePowerPlugHint,
   shouldSnapScopePowerPlug,
   SCOPE_POWER_CORD_LENGTH_M,
+  SCOPE_POWER_PLUG_BENCH_REST_DIST_M,
   SCOPE_POWER_PLUG_FLOOR_Y_M,
   SCOPE_POWER_PLUG_HINT_RADIUS_M,
   SCOPE_POWER_PLUG_SNAP_RADIUS_M,
@@ -214,6 +222,81 @@ console.log('ĐỘ DÀI DÂY NGUỒN (đủ cho bố cục mặc định, căng 
     'máy kéo ra góc xa thì dây CĂNG (đường đi dài hơn dây → hiện gợi ý)',
     routeFar > SCOPE_POWER_CORD_LENGTH_M,
     `đường đi ${routeFar.toFixed(2)} m > dây ${SCOPE_POWER_CORD_LENGTH_M} m`,
+  );
+}
+
+// ------------------------------------------- VỊ TRÍ NGHỈ TRÊN MẶT BÀN
+// Đính chính của Tran 15:50 +07 ngày 2026-12-04: ban đầu dây + phích
+// phải Ở TRÊN BÀN (không nằm dưới sàn, không cắm sẵn vào ổ).
+console.log('VỊ TRÍ NGHỈ TRÊN MẶT BÀN (đính chính 15:50 +07):');
+{
+  const BENCH_Y = 0.82;
+  const rest = scopePowerPlugRestOnBenchWorld(0.2, 0.1, 0, BENCH_Y);
+  check(
+    'phích nghỉ TRÊN MẶT BÀN (y = mặt bàn + 2 mm, không lơ lửng)',
+    Math.abs(rest.y - (BENCH_Y + 0.002)) < 1e-9,
+    `y = ${rest.y} m`,
+  );
+  check(
+    'phích nghỉ phía SAU máy (hướng ổ AC mặt sau, cách tâm máy 0,30 m)',
+    Math.abs(rest.x - 0.2) < 1e-9 &&
+      Math.abs(rest.z - (0.1 - SCOPE_POWER_PLUG_BENCH_REST_DIST_M)) < 1e-9,
+    `(${rest.x.toFixed(2)}, ${rest.z.toFixed(2)})`,
+  );
+  check(
+    'phích nghỉ KHÔNG tự ghim (cách ổ âm sàn xa hơn bán kính bắt dính)',
+    scopePowerPlugDistanceM(rest.x, rest.z, socketWorld.x, socketWorld.z) >
+      SCOPE_POWER_PLUG_SNAP_RADIUS_M,
+    `cách ổ ${scopePowerPlugDistanceM(rest.x, rest.z, socketWorld.x, socketWorld.z).toFixed(2)} m`,
+  );
+  check(
+    'màn hình vẫn TỐI khi phích nằm trên bàn chưa ghim (dù nguồn đã bật)',
+    !isScopeScreenLit(true, false),
+  );
+  // Máy xoay 90° thì phích vẫn nằm sau máy theo hướng mới.
+  const rotated = scopePowerPlugRestOnBenchWorld(0, 0, Math.PI / 2, BENCH_Y);
+  check(
+    'máy xoay 90° thì phích nghỉ vẫn nằm sau máy theo hướng xoay',
+    Math.abs(rotated.x - -SCOPE_POWER_PLUG_BENCH_REST_DIST_M) < 1e-9 &&
+      Math.abs(rotated.z) < 1e-9,
+    `(${rotated.x.toFixed(2)}, ${rotated.z.toFixed(2)})`,
+  );
+  // Máy ở sát mép bàn thì phích kẹp trong mép, không rơi khỏi bàn.
+  const edge = scopePowerPlugRestOnBenchWorld(0.95, -0.45, 0, BENCH_Y);
+  check(
+    'máy sát mép bàn thì phích nghỉ kẹp trong mép bàn (không rơi xuống sàn)',
+    Math.abs(edge.x) <= 0.92 && Math.abs(edge.z) <= 0.43,
+    `(${edge.x.toFixed(2)}, ${edge.z.toFixed(2)})`,
+  );
+  check(
+    'isScopePowerPlugOnBench: phích trên bàn → true, phích dưới sàn → false',
+    isScopePowerPlugOnBench(BENCH_Y + 0.002, BENCH_Y) &&
+      !isScopePowerPlugOnBench(SCOPE_POWER_PLUG_FLOOR_Y_M, BENCH_Y),
+  );
+  // Dây trên bàn: từ ổ AC sau máy tới phích trên bàn ngắn hơn dây 2,6 m.
+  const anchor = new THREE.Vector3(0.2, 0.9, 0.1);
+  check(
+    'dây đủ dài cho phích nằm trên bàn sau máy (đường đi < 2,6 m)',
+    polylineLengthM([anchor, rest]) < SCOPE_POWER_CORD_LENGTH_M,
+    `đường đi ${polylineLengthM([anchor, rest]).toFixed(2)} m`,
+  );
+  // Nối dây trong code: vị trí nghỉ ban đầu + kéo phích theo cao độ hiện tại.
+  const acoustic = fs.readFileSync(
+    path.join(process.cwd(), 'src/three-runtime/AcousticLab3D.ts'),
+    'utf-8',
+  );
+  check(
+    'AcousticLab3D đặt phích ban đầu ở vị trí nghỉ TRÊN BÀN sau máy',
+    acoustic.includes('scopePowerPlugRestOnBenchWorld(scopeX, scopeZ, yaw, benchSurfaceY)'),
+  );
+  const viewport = fs.readFileSync(
+    path.join(process.cwd(), 'src/three-runtime/LabViewport3D.tsx'),
+    'utf-8',
+  );
+  check(
+    'LabViewport3D kéo phích trên mặt phẳng ở cao độ hiện tại của phích (bàn/sàn)',
+    viewport.includes('_acHitWorld.y = activeAcousticDrag.dragPlaneY') &&
+      viewport.includes('scopePowerPlugRestOnBenchWorld('),
   );
 }
 

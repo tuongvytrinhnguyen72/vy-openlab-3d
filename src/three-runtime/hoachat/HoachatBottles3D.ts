@@ -1914,13 +1914,12 @@ export function syncVesselSolidAndReactionFx(
 
   const existing = instanceRoot.getObjectByName('chem_vessel_solid_group');
   // Nhóm chất rắn/kết tủa cũng phải hiện khi chỉ có kết tủa lỏng–lỏng
-  // (AgCl, Cu(OH)2) mà không có chất rắn nào trong bình — và khi CaCO₃ đã
-  // tan hết trong H₂SO₄ nhưng vẩn đục trắng CaSO₄ ít tan vẫn lắng ở đáy.
+  // (AgCl, Cu(OH)2) mà không có chất rắn nào trong bình. CaCO₃ + H₂SO₄
+  // KHÔNG giữ nhóm hiện sau khi tan hết (không có kết tủa trắng CaSO₄).
   const hasVisibleSolids =
     (solidType !== 'none' && solidMassG > 0.05) ||
     (secondSolidType !== 'none' && secondSolidMassG > 0.05) ||
-    precipitate !== 'none' ||
-    gasReaction === 'caco3-h2so4';
+    precipitate !== 'none';
   if (!hasVisibleSolids) {
     if (existing) existing.visible = false;
   } else {
@@ -2110,9 +2109,11 @@ export function syncVesselSolidAndReactionFx(
       const s = Math.max(0.35, naohShrink);
       naohMesh.scale.set(s, 0.42 * s, s);
     }
-    // Bột CaCO₃ nhỏ dần khi tan trong H₂SO₄, đồng thời vẩn đục trắng CaSO₄
-    // ít tan hiện dần và lắng ở đáy (hiện từ khi phản ứng bắt đầu rõ).
-    const caShrink = gasReaction === 'caco3-h2so4' ? 1 - 0.62 * progress : 1;
+    // Bột CaCO₃ nhỏ dần khi tan trong H₂SO₄ (tan chậm; khi tan hết thì
+    // gần như biến mất). KHÔNG có kết tủa trắng CaSO₄ lắng đáy — CaSO₄
+    // chỉ bám lên bề mặt CaCO₃ làm phản ứng chậm lại (theo đính chính
+    // của Tran 15:47 +07 ngày 2026-12-04: "tan dần chứ đâu có kết tủa").
+    const caShrink = gasReaction === 'caco3-h2so4' ? 1 - 0.92 * progress : 1;
     if (znGrp) {
       znGrp.visible = solidType === 'zn' && !isCuDeposit && !znsDone;
       znGrp.scale.setScalar(Math.max(0.35, znShrink));
@@ -2122,7 +2123,8 @@ export function syncVesselSolidAndReactionFx(
     if (sMesh) sMesh.visible = (solidType === 's' || secondSolidType === 's') && !znsDone;
     if (caMesh) {
       caMesh.visible = solidType === 'caco3';
-      caMesh.scale.set(Math.max(0.35, caShrink), 0.46 * Math.max(0.35, caShrink), Math.max(0.35, caShrink));
+      const caScale = Math.max(0.08, caShrink);
+      caMesh.scale.set(caScale, 0.46 * caScale, caScale);
     }
     if (cuMesh) cuMesh.visible = solidType === 'zn' && isCuDeposit;
     if (znsMesh) znsMesh.visible = znsDone;
@@ -2133,12 +2135,12 @@ export function syncVesselSolidAndReactionFx(
     // Kết tủa Ag₂O nâu đen: hiện khi thả viên NaOH rắn vào dung dịch AgNO₃
     // (gasReaction naoh-agno3) hoặc khi vesselPrecipitate = 'ag2o'.
     if (ag2oMesh) ag2oMesh.visible = precipitate === 'ag2o' || gasReaction === 'naoh-agno3';
+    // Mesh vẩn đục trắng CaSO₄ KHÔNG BAO GIỜ hiện cho CaCO₃ + H₂SO₄
+    // (không có phản ứng nào khác dùng mesh này): hiện tượng thật chỉ là
+    // CaCO₃ tan dần + bọt CO₂. Giữ mesh trong model để không phá các
+    // tham chiếu khác, nhưng luôn ẩn.
     if (caso4Mesh) {
-      caso4Mesh.visible = gasReaction === 'caco3-h2so4' && progress > 0.15;
-      if (caso4Mesh.visible) {
-        const s = 0.4 + 0.6 * progress;
-        caso4Mesh.scale.set(s, 0.3 * s, s);
-      }
+      caso4Mesh.visible = false;
     }
 
     // Bột S không thấm nước: khi cho vào dung dịch mà không phản ứng thì

@@ -1,4 +1,20 @@
-import { SceneInstance as SceneEquipmentInstance } from './types';
+import {
+  type AssetDefinition,
+  SceneInstance as SceneEquipmentInstance,
+} from './types';
+
+/** Mã món dây điện bắp chuối trong danh mục (đợt bỏ panel mạch điện 2026-12-04). */
+export const DC_WIRE_CATALOG_ASSET_ID = 'OL3D-EQP-DC-WIRE-0001';
+
+/**
+ * Đợt bỏ panel mạch điện 2026-12-04 — Dây điện là món trong danh mục nhưng
+ * KHÔNG tạo instance trên bàn: dây là vật 3D rời do LabViewport3D quản lý
+ * (circuitWires, 2 đầu giắc kéo được). App chặn món này ở
+ * handleAddAssetToScene rồi báo viewport tạo 1 sợi dây mới.
+ */
+export function isDcWireCatalogAsset(asset: AssetDefinition | undefined): boolean {
+  return asset?.geometry.proceduralArchetype === 'dc-wire-banana';
+}
 
 export type CircuitTerminalId =
   | 'BAT1_POS'
@@ -51,8 +67,6 @@ export interface CircuitWireConnection {
   colorHex: number;
 }
 
-export type CircuitDiagnosticCaseId = 1 | 2 | 3 | 4 | 5 | 6;
-
 export interface DcCircuitDeviceCalculatedState {
   instanceId: string;
   archetype: string;
@@ -80,19 +94,13 @@ export interface DcCircuitDeviceCalculatedState {
   batteryChargeScale?: number;
 }
 
-/** Giải thích "sai ở đâu — vì sao — sửa thế nào" cho panel cảnh báo (đợt 3.10). */
-export interface DcCircuitDiagnostic {
-  /** Sai ở đâu (vị trí / thiết bị / cách mắc). */
-  whereVi: string;
-  /** Vì sao sai / vì sao xảy ra hiện tượng này (giải thích vật lý ngắn gọn). */
-  whyVi: string;
-  /** Gợi ý sửa (không tự sửa thay học sinh). */
-  fixVi: string;
-}
-
 export interface DcCircuitSolverResult {
-  caseId: CircuitDiagnosticCaseId;
-  statusSeverity: 'open' | 'normal' | 'warning' | 'danger';
+  // Đợt bỏ panel mạch điện 2026-12-04: kết quả CHỈ mang số đo vật lý
+  // (mạch kín hay hở, đoản mạch hay không, I/U/R/P, góc kim đồng hồ,
+  // danh sách cầu chì đứt / đèn cháy) để đồng bộ lên mô hình 3D.
+  // Không còn nhãn trường hợp (TH1/6), không còn tiêu đề/thông báo
+  // chẩn đoán "sai ở đâu — vì sao — sửa thế nào": học sinh tự phát
+  // hiện lỗi qua hiện tượng (đèn không sáng, cầu chì đứt, kim chỉ 0).
   isCircuitClosed: boolean;
   isShortCircuit: boolean;
   sourceVoltageV: number;
@@ -108,11 +116,7 @@ export interface DcCircuitSolverResult {
   voltmeterReadingV: number;
   voltmeterRangeMaxV: number;
   voltmeterNeedleAngleRad: number;
-  warningTitleVi: string;
-  warningMessageVi: string;
   deviceStates: Record<string, DcCircuitDeviceCalculatedState>;
-  /** Đợt 3.10 — giải thích sai ở đâu / vì sao / sửa thế nào (panel cảnh báo). */
-  diagnostic: DcCircuitDiagnostic | null;
   /** Đợt 3.10 — dòng điện ước lượng qua từng sợi dây (A), khóa = wire.id (dùng tô màu nóng dây). */
   wireCurrentA: Record<string, number>;
   /** Đợt 3.10 — điện thế tại từng cọc (V, so với cực âm nguồn), khóa = `${instanceId}:${terminalId}` (dùng tia lửa khi cắm/tháo lúc có điện). */
@@ -400,91 +404,6 @@ export function computeMeterNeedleAngle(readingAbs: number, maxRange: number, is
  * Đợt 3.10 — Giải thích "sai ở đâu — vì sao — sửa thế nào" cho từng trường
  * hợp mạch điện, suy ra từ chính mạch học sinh đã lắp (không hard-code theo bài).
  */
-export function buildCircuitDiagnostic(
-  caseId: CircuitDiagnosticCaseId,
-  result: {
-    totalCurrentA: number;
-    bulbVoltageV: number;
-    bulbPowerW: number;
-    sourceVoltageV: number;
-    ammeterReadingA: number;
-    ammeterRangeMaxA: number;
-    voltmeterReadingV: number;
-  },
-  blownFuseWired: boolean,
-  burnedBulbWired: boolean,
-  allBatteriesDead: boolean,
-): DcCircuitDiagnostic {
-  switch (caseId) {
-    case 1:
-      if (blownFuseWired) {
-        return {
-          whereVi: 'Cầu chì 1 A trong mạch đã đứt.',
-          whyVi:
-            'Dòng điện qua cầu chì đã vượt quá 1 A (thường do đoản mạch hoặc ampe kế mắc song song với nguồn/đèn). Dây chì nóng chảy và đứt, mạch trở thành mạch hở nên I = 0 A.',
-          fixVi: 'Bấm "Thay cầu chì mới", rồi kiểm tra lại sơ đồ trước khi đóng công tắc: không nối tắt 2 cực nguồn, ampe kế phải mắc nối tiếp.',
-        };
-      }
-      if (burnedBulbWired) {
-        return {
-          whereVi: 'Bóng đèn trong mạch đã cháy đứt dây tóc.',
-          whyVi:
-            'Công suất qua đèn vượt quá định mức (P > 0,55 W, khoảng 2 lần công suất định mức 0,27 W). Dây tóc nóng trắng rồi đứt, mạch trở thành mạch hở nên I = 0 A.',
-          fixVi: 'Bấm "Thay bóng đèn mới". Để đèn không cháy lại: chỉ dùng 1 pin, hoặc tăng điện trở biến trở để hạn chế dòng điện qua đèn.',
-        };
-      }
-      if (allBatteriesDead) {
-        return {
-          whereVi: 'Pin trong khay đã hết điện.',
-          whyVi:
-            'Pin đã yếu dần sau thời gian dài sử dụng hoặc sau khi bị đoản mạch: sức điện động còn gần bằng 0 V nên không đẩy được dòng điện qua mạch.',
-          fixVi: 'Bấm "Thay pin mới" để lắp pin mới vào khay, rồi đóng công tắc để kiểm tra lại.',
-        };
-      }
-      return {
-        whereVi: 'Mạch chưa khép kín từ cực dương (+) về cực âm (−) của nguồn.',
-        whyVi:
-          'Dòng điện chỉ chạy khi có một vòng kín liên tục: pin → dây → thiết bị → dây → pin. Thiếu một đoạn dây, cầu dao đang mở, hoặc một thiết bị chưa được nối vào đều làm I = 0 A.',
-        fixVi: 'Kiểm tra từng đầu dây: kéo đầu dây rời tới cọc cần cắm; nhớ đóng cầu dao K; kiểm tra 2 khay pin đã nối cầu BAT1_NEG – BAT2_POS khi dùng 2 pin.',
-      };
-    case 2:
-      return {
-        whereVi: 'Vôn kế đang mắc nối tiếp trong mạch chính.',
-        whyVi: `Vôn kế có điện trở trong rất lớn (10.000 Ω) nên nó chặn gần hết dòng điện: I chỉ còn khoảng ${Math.abs(result.totalCurrentA).toFixed(4)} A, bóng đèn không đủ dòng để sáng, trong khi vôn kế chỉ gần bằng điện áp nguồn (${Math.abs(result.voltmeterReadingV).toFixed(2)} V).`,
-        fixVi: 'Tháo dây vôn kế khỏi mạch chính. Mắc vôn kế SONG SONG với bóng đèn: một đầu vào cọc BULB_POS, một đầu vào cọc BULB_NEG — khi đó vôn kế đo đúng hiệu điện thế qua đèn.',
-      };
-    case 3:
-      return {
-        whereVi: 'Đoản mạch: hai cực nguồn bị nối tắt (hoặc ampe kế mắc song song với nguồn/đèn).',
-        whyVi: `Điện trở toàn mạch gần bằng 0 Ω nên theo định luật Ohm, dòng điện vọt lên rất lớn (I ≈ ${result.totalCurrentA.toFixed(1)} A). Dây dẫn và pin nóng lên nhanh, có thể gây bỏng hoặc cháy. Bóng đèn không sáng vì dòng điện đi tắt qua dây nối tắt.`,
-        fixVi: 'Tháo ngay dây nối tắt 2 cực nguồn. Nếu ampe kế đang mắc song song, rút dây ra và mắc ampe kế NỐI TIẾP vào mạch chính. Chỉ đóng công tắc khi đã kiểm tra lại toàn bộ sơ đồ.',
-      };
-    case 4:
-      return {
-        whereVi: 'Kim đồng hồ quay ngược, đập vào chốt 0.',
-        whyVi:
-          'Cọc (+) của đồng hồ đang nối về phía cực âm của nguồn (hoặc ngược lại): dòng điện (ampe kế) hoặc hiệu điện thế (vôn kế) đi vào đồng hồ theo chiều ngược, nên kim lệch sang trái vạch 0.',
-        fixVi: 'Đổi 2 đầu dây ở đồng hồ: cọc đỏ (+) về phía cực dương nguồn, cọc đen (−) về phía cực âm nguồn. Với ampe kế, cọc AM_NEG về phía âm, cọc 0,6A/3A về phía dương.',
-      };
-    case 5:
-      return {
-        whereVi: 'Kim vọt quá thang đo hoặc cắm sai cọc thang đo.',
-        whyVi:
-          result.ammeterRangeMaxA === 0.6 && Math.abs(result.ammeterReadingA) > 0.6
-            ? `Dòng điện thực tế ${Math.abs(result.ammeterReadingA).toFixed(2)} A lớn hơn thang đo 0,6 A đang chọn, kim vọt kịch khung phải và có thể làm hỏng đồng hồ.`
-            : 'Đồng hồ chỉ đo đúng khi dùng 1 cọc âm (−) và 1 cọc dương (+). Cắm cả 2 dây vào 2 cọc dương mà bỏ trống cọc âm thì đồng hồ không tạo thành mạch đo.',
-        fixVi: 'Chọn thang đo lớn hơn: chuyển dây ampe kế sang cọc 3 A (hoặc vôn kế sang cọc 12 V). Luôn cắm đủ 1 cọc âm (−) và 1 cọc dương (+) trên đồng hồ.',
-      };
-    case 6:
-    default:
-      return {
-        whereVi: 'Mạch kín hoạt động đúng.',
-        whyVi: `Dòng điện chạy theo định luật Ohm và Kirchhoff: U_nguồn = ${result.sourceVoltageV.toFixed(2)} V, I = ${result.totalCurrentA.toFixed(2)} A, U_đèn = ${result.bulbVoltageV.toFixed(2)} V, P_đèn = ${result.bulbPowerW.toFixed(2)} W. Độ sáng của đèn tỉ lệ với công suất thật qua dây tóc.`,
-        fixVi: 'Thử thay đổi biến trở để xem độ sáng và số chỉ ampe kế thay đổi; thử mắc thêm 1 bóng đèn nối tiếp (sáng yếu hơn) hoặc song song (dòng tổng tăng).',
-      };
-  }
-}
-
 interface DisjointSet {
   parent: Map<string, string>;
   find: (x: string) => string;
@@ -612,79 +531,26 @@ export function solveDcCircuitGraph(
   // dùng được trong mọi nhánh, kể cả các return sớm trước vòng tạo element.
   let blownFuseWired = false;
   let burnedBulbWired = false;
-  let allBatteriesDead = false;
   const fuseBlownIds: string[] = [];
   const bulbBurnedIds: string[] = [];
 
   type PartialResult = Omit<
     DcCircuitSolverResult,
-    'diagnostic' | 'wireCurrentA' | 'terminalVoltageV' | 'fuseBlownInstanceIds' | 'bulbBurnedInstanceIds' | 'fuseCurrentA'
+    'wireCurrentA' | 'terminalVoltageV' | 'fuseBlownInstanceIds' | 'bulbBurnedInstanceIds' | 'fuseCurrentA'
   >;
 
   /**
-   * Đợt 3.10 — Hoàn thiện kết quả: điền diagnostic "sai ở đâu — vì sao —
-   * sửa thế nào", các map dòng qua dây / điện thế cọc, danh sách cầu chì đứt
-   * và đèn cháy. Khi mạch hở do cầu chì đứt hoặc đèn cháy, ghi đè tiêu đề và
-   * thông báo cảnh báo để học sinh biết đúng nguyên nhân.
+   * Đợt bỏ panel mạch điện 2026-12-04 — Hoàn thiện kết quả: chỉ gắn
+   * các map dòng qua dây / điện thế cọc và danh sách cầu chì đứt /
+   * đèn cháy. Không còn tiêu đề/thông báo chẩn đoán: học sinh tự
+   * phát hiện lỗi qua hiện tượng trên mô hình 3D.
    */
   const finish = (
     partial: PartialResult,
     extra?: { wireCurrentA?: Record<string, number>; terminalVoltageV?: Record<string, number>; fuseCurrentA?: number },
   ): DcCircuitSolverResult => {
-    // Đợt 3.10 — Cầu chì đứt / đèn cháy là nguyên nhân GỐC của mạch hở: kể
-    // cả khi vôn kế song song với đèn cháy khiến bộ giải nhận diện TH2
-    // (vôn kế đang gánh dòng chính qua chỗ đèn hở), vẫn báo đúng nguyên
-    // nhân là đèn cháy / cầu chì đứt và xếp về TH1 (mạch hở).
-    let effective = partial;
-    if (
-      (blownFuseWired || burnedBulbWired) &&
-      (partial.caseId === 1 || partial.caseId === 2)
-    ) {
-      effective = {
-        ...partial,
-        caseId: 1,
-        isCircuitClosed: false,
-        totalCurrentA: 0,
-        bulbCurrentA: 0,
-        bulbVoltageV: 0,
-        bulbPowerW: 0,
-        ammeterReadingA: 0,
-      };
-    }
-    let warningTitleVi = effective.warningTitleVi;
-    let warningMessageVi = effective.warningMessageVi;
-    if (effective.caseId === 1 && (blownFuseWired || burnedBulbWired)) {
-      if (blownFuseWired && burnedBulbWired) {
-        warningTitleVi = 'Trường hợp 1: Cầu chì đã đứt và bóng đèn đã cháy — mạch hở';
-        warningMessageVi =
-          'Cầu chì đã đứt (do dòng điện vượt quá 1 A) và bóng đèn đã cháy. Mạch đang hở nên không có dòng điện. Hãy thay cầu chì mới và thay bóng đèn mới rồi lắp lại mạch.';
-      } else if (blownFuseWired) {
-        warningTitleVi = 'Trường hợp 1: Cầu chì đã đứt — mạch hở';
-        warningMessageVi =
-          'Cầu chì đã đứt vì dòng điện qua nó vượt quá 1 A (đoản mạch hoặc ampe kế mắc song song). Mạch đang hở nên không có dòng điện. Hãy bấm "Thay cầu chì mới" rồi lắp lại mạch.';
-      } else {
-        warningTitleVi = 'Trường hợp 1: Bóng đèn đã cháy — mạch hở';
-        warningMessageVi =
-          'Bóng đèn đã cháy (dây tóc nóng trắng rồi đứt vì công suất vượt quá định mức). Mạch đang hở nên không có dòng điện. Hãy bấm "Thay bóng đèn mới" rồi lắp lại mạch.';
-      }
-    } else if (effective.caseId === 1 && allBatteriesDead) {
-      warningTitleVi = 'Trường hợp 1: Pin đã hết điện';
-      warningMessageVi =
-        'Pin đã yếu hẳn sau thời gian dài sử dụng hoặc đoản mạch (sức điện động gần bằng 0 V). Hãy bấm "Thay pin mới" để lắp pin mới vào khay.';
-    }
-
-    const diagnostic = buildCircuitDiagnostic(
-      effective.caseId,
-      effective,
-      blownFuseWired,
-      burnedBulbWired,
-      allBatteriesDead,
-    );
     return {
-      ...effective,
-      warningTitleVi,
-      warningMessageVi,
-      diagnostic,
+      ...partial,
       wireCurrentA: extra?.wireCurrentA ?? {},
       terminalVoltageV: extra?.terminalVoltageV ?? {},
       fuseBlownInstanceIds: [...fuseBlownIds],
@@ -695,8 +561,6 @@ export function solveDcCircuitGraph(
 
   if (wires.length === 0) {
     return finish({
-      caseId: 1,
-      statusSeverity: 'open',
       isCircuitClosed: false,
       isShortCircuit: false,
       sourceVoltageV: 0,
@@ -712,9 +576,6 @@ export function solveDcCircuitGraph(
       voltmeterReadingV: 0,
       voltmeterRangeMaxV: 6.0,
       voltmeterNeedleAngleRad: computeMeterNeedleAngle(0, 6.0, false),
-      warningTitleVi: 'Trường hợp 1: Mạch hở (Chưa nối dây)',
-      warningMessageVi:
-        'Mạch điện đang hở (I = 0A). Hãy nhấp vào các cọc cắm trên thiết bị để nối dây bắp chuối tạo thành mạch kín.',
       deviceStates,
     });
   }
@@ -748,7 +609,6 @@ export function solveDcCircuitGraph(
 
   // Kiểm tra Cầu dao K: nếu đóng (switchClosed === true) thì nối liền SW_RED và SW_GREEN
   let anySwitchOpenInWiredCircuit = false;
-  let anySwitchBypassed = false;
 
   for (const inst of instances) {
     const arch = archetypeLookup(inst);
@@ -756,9 +616,6 @@ export function solveDcCircuitGraph(
       const redCount = terminalWireCount.get(makeKey(inst.instanceId, 'SW_RED')) ?? 0;
       const greenCount = terminalWireCount.get(makeKey(inst.instanceId, 'SW_GREEN')) ?? 0;
       const isClosed = Boolean(inst.instanceState.switchClosed);
-      if ((redCount >= 2 && greenCount === 0) || (greenCount >= 2 && redCount === 0)) {
-        anySwitchBypassed = true;
-      }
       if (isClosed) {
         dsu.union(makeKey(inst.instanceId, 'SW_RED'), makeKey(inst.instanceId, 'SW_GREEN'));
       } else if (redCount > 0 && greenCount > 0) {
@@ -767,10 +624,11 @@ export function solveDcCircuitGraph(
     }
   }
 
-  // Kiểm tra lỗi cắm sai cọc thang đo trên Ampe kế / Vôn kế (Trường hợp 5a: cắm vào cả 2 cọc dương đỏ mà bỏ trống cọc âm '-')
-  let wrongDualPositiveMeterError: string | null = null;
+  // Kiểm tra lỗi cắm sai cọc thang đo trên Ampe kế / Vôn kế (cắm vào cả 2 cọc dương đỏ mà bỏ trống cọc âm '-')
+  // Đợt bỏ panel 2026-12-04: chỉ còn là cờ rẽ nhánh (không còn chuỗi chẩn đoán).
+  let wrongDualPositiveMeter = false;
   // Kiểm tra lỗi Bóng đèn cắm 2 dây vào cùng 1 cọc mà bỏ trống cọc kia
-  let bulbSingleTerminalBypassWarning: string | null = null;
+  let bulbSingleTerminalBypass = false;
 
   const elements: ResistiveElement[] = [];
   let totalConfiguredBatteryEmf = 0;
@@ -848,8 +706,7 @@ export function solveDcCircuitGraph(
       const negCount = terminalWireCount.get(makeKey(inst.instanceId, 'BULB_NEG')) ?? 0;
       const posCount = terminalWireCount.get(makeKey(inst.instanceId, 'BULB_POS')) ?? 0;
       if ((negCount >= 2 && posCount === 0) || (posCount >= 2 && negCount === 0)) {
-        bulbSingleTerminalBypassWarning =
-          'SAI: Cắm cả 2 dây vào cùng 1 cọc của bóng đèn làm dòng điện đi tắt, bóng đèn không sáng!';
+        bulbSingleTerminalBypass = true;
       }
       // Đợt 3.10 — Bóng đã cháy = dây tóc đứt = mạch hở tại đèn (không tạo
       // element). Ghi nhận để finish() đổi cảnh báo thành "thay đèn mới".
@@ -941,8 +798,7 @@ export function solveDcCircuitGraph(
       const has3 = hasWireAt(inst.instanceId, 'AM_3A');
 
       if (!hasNeg && has06 && has3) {
-        wrongDualPositiveMeterError =
-          'SAI: Phải sử dụng 1 cọc âm (-) và 1 cọc dương (+)! Bạn đang cắm cả 2 dây vào 2 cọc dương (0.6A và 3A) của Ampe kế mà bỏ trống cọc âm (-).';
+        wrongDualPositiveMeter = true;
       } else if (hasNeg && (has06 || has3)) {
         const activePosTerm: CircuitTerminalId = has3 ? 'AM_3A' : 'AM_06A';
         const rangeMax = has3 ? 3.0 : 0.6;
@@ -964,8 +820,7 @@ export function solveDcCircuitGraph(
       const has12 = hasWireAt(inst.instanceId, 'VM_12V');
 
       if (!hasNeg && has6 && has12) {
-        wrongDualPositiveMeterError =
-          'SAI: Phải sử dụng 1 cọc âm (-) và 1 cọc dương (+)! Bạn đang cắm cả 2 dây vào 2 cọc dương (6V và 12V) của Vôn kế mà bỏ trống cọc âm (-).';
+        wrongDualPositiveMeter = true;
       } else if (hasNeg && (has6 || has12)) {
         const activePosTerm: CircuitTerminalId = has12 ? 'VM_12V' : 'VM_6V';
         const rangeMax = has12 ? 12.0 : 6.0;
@@ -984,11 +839,9 @@ export function solveDcCircuitGraph(
     }
   }
 
-  // Trường hợp 5a: Cắm vào 2 cọc đỏ bỏ trống cọc âm (-)
-  if (wrongDualPositiveMeterError) {
+  // Cắm vào 2 cọc đỏ bỏ trống cọc âm (-)
+  if (wrongDualPositiveMeter) {
     return finish({
-      caseId: 5,
-      statusSeverity: 'warning',
       isCircuitClosed: false,
       isShortCircuit: false,
       sourceVoltageV: totalConfiguredBatteryEmf,
@@ -1004,8 +857,6 @@ export function solveDcCircuitGraph(
       voltmeterReadingV: 0,
       voltmeterRangeMaxV: 6.0,
       voltmeterNeedleAngleRad: computeMeterNeedleAngle(0, 6.0, false),
-      warningTitleVi: 'Trường hợp 5: Cắm sai cọc thang đo',
-      warningMessageVi: 'SAI: Phải sử dụng 1 cọc âm (-) và 1 cọc dương (+)!',
       deviceStates,
     });
   }
@@ -1015,14 +866,8 @@ export function solveDcCircuitGraph(
     (e) => e.kind === 'battery_tray_1' || e.kind === 'battery_tray_2',
   );
 
-  // Đợt 3.10 — Pin đã hết (sức điện động ≈ 0 V ở mọi khay đang tham gia).
-  allBatteriesDead =
-    batteryElements.length > 0 && batteryElements.every((e) => Math.abs(e.emfVolts) < 0.05);
-
   if (batteryElements.length === 0 || anyBatteryTrayEmptyOrMissingBridge) {
     return finish({
-      caseId: 1,
-      statusSeverity: 'open',
       isCircuitClosed: false,
       isShortCircuit: false,
       sourceVoltageV: 0,
@@ -1038,17 +883,12 @@ export function solveDcCircuitGraph(
       voltmeterReadingV: 0,
       voltmeterRangeMaxV: 6.0,
       voltmeterNeedleAngleRad: computeMeterNeedleAngle(0, 6.0, false),
-      warningTitleVi: 'Trường hợp 1: Chưa lắp pin vào khay nguồn',
-      warningMessageVi:
-        'Khay pin đang trống hoặc chưa lắp đúng chiều. Hãy lắp Viên Pin đại 1.5V vào SLOT_1 / SLOT_2 trên Giá đỡ pin.',
       deviceStates,
     });
   }
 
   if (unbridgedDualTrayWarning) {
     return finish({
-      caseId: 1,
-      statusSeverity: 'warning',
       isCircuitClosed: false,
       isShortCircuit: false,
       sourceVoltageV: 0,
@@ -1064,9 +904,6 @@ export function solveDcCircuitGraph(
       voltmeterReadingV: 0,
       voltmeterRangeMaxV: 6.0,
       voltmeterNeedleAngleRad: computeMeterNeedleAngle(0, 6.0, false),
-      warningTitleVi: 'Trường hợp 1: Mạch hở (Chưa nối cầu giữa 2 khay pin)',
-      warningMessageVi:
-        'Muốn lấy nguồn 3.0V từ 2 khay pin, bạn bắt buộc phải nối 1 dây cầu từ BAT1_NEG sang BAT2_POS và lấy nguồn ra ở BAT1_POS (+) và BAT2_NEG (-). Hiện tại mạch đang hở (U = 0V)!',
       deviceStates,
     });
   }
@@ -1076,8 +913,6 @@ export function solveDcCircuitGraph(
     if (bat.nodePos === bat.nodeNeg) {
       // Đoản mạch trực tiếp hai cực nguồn!
       return finish({
-        caseId: 3,
-        statusSeverity: 'danger',
         isCircuitClosed: true,
         isShortCircuit: true,
         sourceVoltageV: Math.abs(bat.emfVolts),
@@ -1093,9 +928,6 @@ export function solveDcCircuitGraph(
         voltmeterReadingV: 0,
         voltmeterRangeMaxV: 6.0,
         voltmeterNeedleAngleRad: computeMeterNeedleAngle(0, 6.0, false),
-        warningTitleVi: 'Trường hợp 3: ĐOẢN MẠCH (CHẬP MẠCH NGUỒN)',
-        warningMessageVi:
-          'NGUY HIỂM: Đoản mạch (Chập mạch) do mắc Ampe kế song song hoặc nối tắt hai cực nguồn!',
         deviceStates,
       });
     }
@@ -1285,7 +1117,7 @@ export function solveDcCircuitGraph(
         deviceStates[el.instanceId].voltmeterNeedleAngleRad = angle;
       }
 
-      // Kiểm tra Trường hợp 2: Vôn kế mắc nối tiếp vào mạch chính
+      // Vôn kế mắc nối tiếp vào mạch chính (điện trở trong lớn nên chặn dòng)
       // Dòng qua Vôn kế xấp xỉ dòng tổng của nguồn (I ≈ 0.00015A - 0.00035A) và bóng đèn không sáng (I_bulb < 0.01A), trong khi U_voltmeter >= 1.0V
       const iVolt = uAbs / el.resistanceOhm;
       elementCurrentsById.set(el.id, { currentA: iVolt, voltageV: uAbs });
@@ -1352,9 +1184,9 @@ export function solveDcCircuitGraph(
     }
   }
 
-  // Phân loại chính xác 6 Trường hợp Vật lý bắt buộc:
+  // Các nhánh vật lý (không còn phân loại trường hợp — chỉ tính số đo):
 
-  // Trường hợp 3: Mắc Ampe kế SONG SONG với nguồn hoặc bóng đèn / Đoản mạch (I_short > 4.5A hoặc chập mạch khiến đèn tắt mà dòng qua nguồn/Ampe kế cực lớn)
+  // Đoản mạch: mắc Ampe kế SONG SONG với nguồn hoặc bóng đèn / nối tắt 2 cực nguồn
   const isShortCircuit =
     totalSourceCurrentA > 4.2 ||
     Math.abs(ammeterReadingA) > 4.2 ||
@@ -1377,8 +1209,6 @@ export function solveDcCircuitGraph(
       }
     }
     return finish({
-      caseId: 3,
-      statusSeverity: 'danger',
       isCircuitClosed: true,
       isShortCircuit: true,
       sourceVoltageV: activeSourceVoltageV,
@@ -1394,18 +1224,13 @@ export function solveDcCircuitGraph(
       voltmeterReadingV,
       voltmeterRangeMaxV,
       voltmeterNeedleAngleRad,
-      warningTitleVi: 'Trường hợp 3: NGUY HIỂM - ĐOẢN MẠCH (CHẬP MẠCH)',
-      warningMessageVi:
-        'NGUY HIỂM: Đoản mạch (Chập mạch) do mắc Ampe kế song song hoặc nối tắt hai cực nguồn!',
       deviceStates,
     }, { wireCurrentA, terminalVoltageV, fuseCurrentA: maxFuseCurrentA });
   }
 
-  // Trường hợp 2: Mắc Vôn kế NỐI TIẾP vào mạch chính
+  // Vôn kế NỐI TIẾP vào mạch chính
   if (voltmeterCarryingMainCurrent) {
     return finish({
-      caseId: 2,
-      statusSeverity: 'warning',
       isCircuitClosed: true,
       isShortCircuit: false,
       sourceVoltageV: activeSourceVoltageV,
@@ -1421,18 +1246,13 @@ export function solveDcCircuitGraph(
       voltmeterReadingV,
       voltmeterRangeMaxV,
       voltmeterNeedleAngleRad,
-      warningTitleVi: 'Trường hợp 2: Mắc Vôn kế nối tiếp vào mạch chính',
-      warningMessageVi:
-        'SAI: Vôn kế đang mắc nối tiếp làm cản trở dòng điện! Hãy mắc Vôn kế song song với bóng đèn.',
       deviceStates,
     }, { wireCurrentA, terminalVoltageV, fuseCurrentA: maxFuseCurrentA });
   }
 
-  // Trường hợp 4: Cắm ngược cực '+' và '-' của Ampe kế hoặc Vôn kế
+  // Cắm ngược cực '+' và '-' của Ampe kế hoặc Vôn kế
   if (ammeterReversed || voltmeterReversed) {
     return finish({
-      caseId: 4,
-      statusSeverity: 'warning',
       isCircuitClosed: totalSourceCurrentA > 0.005,
       isShortCircuit: false,
       sourceVoltageV: activeSourceVoltageV,
@@ -1449,17 +1269,13 @@ export function solveDcCircuitGraph(
       voltmeterReadingV,
       voltmeterRangeMaxV,
       voltmeterNeedleAngleRad,
-      warningTitleVi: 'Trường hợp 4: Cắm ngược cực đồng hồ đo',
-      warningMessageVi: 'SAI: Cắm ngược cực (+) và (-) của đồng hồ đo!',
       deviceStates,
     }, { wireCurrentA, terminalVoltageV, fuseCurrentA: maxFuseCurrentA });
   }
 
-  // Trường hợp 5b: Dòng điện thực tế I > 0.6A nhưng cắm ở cọc AM_06A
+  // Quá thang đo: dòng điện thực tế I > 0.6A nhưng cắm ở cọc AM_06A
   if (ammeterOverRange) {
     return finish({
-      caseId: 5,
-      statusSeverity: 'warning',
       isCircuitClosed: true,
       isShortCircuit: false,
       sourceVoltageV: activeSourceVoltageV,
@@ -1476,17 +1292,12 @@ export function solveDcCircuitGraph(
       voltmeterReadingV,
       voltmeterRangeMaxV,
       voltmeterNeedleAngleRad,
-      warningTitleVi: 'Trường hợp 5: Quá thang đo Ampe kế (0.6A)',
-      warningMessageVi:
-        'QUÁ THANG ĐO: Dòng điện vượt quá 0.6A, hãy rút dây chuyển sang cọc 3A!',
       deviceStates,
     }, { wireCurrentA, terminalVoltageV, fuseCurrentA: maxFuseCurrentA });
   }
 
-  if (bulbSingleTerminalBypassWarning) {
+  if (bulbSingleTerminalBypass) {
     return finish({
-      caseId: 1,
-      statusSeverity: 'warning',
       isCircuitClosed: false,
       isShortCircuit: false,
       sourceVoltageV: activeSourceVoltageV,
@@ -1502,20 +1313,14 @@ export function solveDcCircuitGraph(
       voltmeterReadingV,
       voltmeterRangeMaxV,
       voltmeterNeedleAngleRad,
-      warningTitleVi: 'Trường hợp 1: Đèn tắt do cắm dây cùng 1 cọc',
-      warningMessageVi: bulbSingleTerminalBypassWarning,
       deviceStates,
     }, { wireCurrentA, terminalVoltageV, fuseCurrentA: maxFuseCurrentA });
   }
 
-  // Trường hợp 1: Mạch hở / Mở cầu dao / Thiếu dây (I ≈ 0A)
+  // Mạch hở / cầu dao mở / thiếu dây (I ≈ 0 A): học sinh tự thấy
+  // đèn không sáng, kim đồng hồ chỉ 0 — không còn thông báo chỉ lỗi.
   if (totalSourceCurrentA < 0.005) {
-    const openReason = anySwitchOpenInWiredCircuit
-      ? 'Cầu dao K đang mở (I = 0A). Hãy nhấp vào Cầu dao K trên bàn để đóng mạch điện.'
-      : 'Mạch điện chưa khép kín từ cực Dương (+) về cực Âm (-) của nguồn (I = 0A). Hãy kiểm tra lại các đầu dây cắm.';
     return finish({
-      caseId: 1,
-      statusSeverity: 'open',
       isCircuitClosed: false,
       isShortCircuit: false,
       sourceVoltageV: activeSourceVoltageV,
@@ -1531,22 +1336,12 @@ export function solveDcCircuitGraph(
       voltmeterReadingV,
       voltmeterRangeMaxV,
       voltmeterNeedleAngleRad,
-      warningTitleVi: anySwitchOpenInWiredCircuit
-        ? 'Trường hợp 1: Cầu dao K đang NGẮT (Mạch hở)'
-        : 'Trường hợp 1: Mạch hở / Thiếu dây',
-      warningMessageVi: openReason,
       deviceStates,
     }, { wireCurrentA, terminalVoltageV, fuseCurrentA: maxFuseCurrentA });
   }
 
-  // Trường hợp 6: Mạch điện kín hoạt động chuẩn xác
-  const bypassNote = anySwitchBypassed
-    ? ' (Lưu ý: Bạn đang cắm cả 2 dây vào cùng 1 cọc của Cầu dao nên dòng điện đi tắt không qua cầu dao!)'
-    : '';
-
+  // Mạch điện kín hoạt động chuẩn xác (Ohm + Kirchhoff).
   return finish({
-    caseId: 6,
-    statusSeverity: 'normal',
     isCircuitClosed: true,
     isShortCircuit: false,
     sourceVoltageV: activeSourceVoltageV,
@@ -1562,8 +1357,6 @@ export function solveDcCircuitGraph(
     voltmeterReadingV,
     voltmeterRangeMaxV,
     voltmeterNeedleAngleRad,
-    warningTitleVi: 'Trường hợp 6: Mạch điện kín hoạt động đúng chuẩn vật lý',
-    warningMessageVi: `I = ${totalSourceCurrentA.toFixed(2)} A | U_đèn = ${bulbVoltageV.toFixed(2)} V | P_đèn = ${bulbPowerW.toFixed(2)} W | R_biến_trở = ${rheostatEffectiveOhm.toFixed(1)} Ω${bypassNote}`,
     deviceStates,
   }, { wireCurrentA, terminalVoltageV, fuseCurrentA: maxFuseCurrentA });
 }

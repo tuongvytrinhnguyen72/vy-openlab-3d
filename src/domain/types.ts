@@ -134,6 +134,7 @@ export type ProceduralArchetype =
   | 'dc-ammeter'
   | 'dc-voltmeter'
   | 'dc-fuse-1a'
+  | 'dc-wire-banana'
   | 'dc-series-circuit-kit'
   | 'thermal-heating-vessel'
   | 'ice-cubes-tray'

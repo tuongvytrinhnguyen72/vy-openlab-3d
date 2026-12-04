@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { SceneInstance } from '../domain/types';
 import {
   isScopeScreenLit,
+  isScopePowerPlugOnBench,
   polylineLengthM,
-  scopePowerPlugRestWorld,
+  scopePowerPlugRestOnBenchWorld,
   scopePowerSocketWorld,
   SCOPE_POWER_CORD_LENGTH_M,
 } from './scopePower';
@@ -4185,11 +4186,14 @@ export function isScopePowerCordConnected(
  * hết slack thì dây căng (rt.powerCordTaut = true, LabViewport3D báo
  * một lần) — không tự rút phích.
  *
- * Phích: ban đầu nằm trên sàn cạnh ổ (vị trí nghỉ, chưa ghim); khi ghim
- * thì đứng thẳng chấu xuống ở miệng ổ 3 chân; khi nắp ổ đậy mà phích
- * đang ghim thì phích ẩn dưới nắp (dây luồn qua khe mép nắp như đợt 2/3)
- * — vẫn ghim, không tự rút. Máy rời bàn thì ẩn dây + phích (nhưng giữ
- * nguyên trạng thái ghim để máy về lại bàn thì khôi phục).
+ * Phích: ban đầu nằm TRÊN MẶT BÀN phía sau máy (vị trí nghỉ, chưa
+ * ghim — theo đính chính của Tran 15:50 +07 ngày 2026-12-04: "BAN ĐẦU
+ * DÂY PHẢI Ở TRÊN BÀN"); khi ghim thì đứng thẳng chấu xuống ở miệng ổ
+ * 3 chân; khi nắp ổ đậy mà phích đang ghim thì phích ẩn dưới nắp (dây
+ * luồn qua khe mép nắp như đợt 2/3) — vẫn ghim, không tự rút. Dây đi
+ * trên mặt bàn khi phích còn trên bàn, chỉ luồn xuống gầm bàn khi phích
+ * đã ghim vào ổ (hoặc rơi xuống sàn). Máy rời bàn thì ẩn dây + phích
+ * (nhưng giữ nguyên trạng thái ghim để máy về lại bàn thì khôi phục).
  */
 function updateScopePowerCable(
   scopeObj: THREE.Object3D,
@@ -4206,10 +4210,12 @@ function updateScopePowerCable(
   const onBench = Math.abs(scopeY - benchSurfaceY) <= 0.05;
   const yaw = inst.transform.rotationRad[1] ?? 0;
 
-  // Đặt phích vào vị trí nghỉ (sàn cạnh ổ) ở khung hình đầu tiên có ổ.
-  if (outlet && !rt.powerPlugPlaced) {
-    outlet.group.getWorldPosition(_pcV2);
-    rt.powerPlugWorldPos.copy(scopePowerPlugRestWorld(_pcV2.x, _pcV2.z));
+  // Đặt phích vào vị trí nghỉ TRÊN MẶT BÀN phía sau máy ở khung hình
+  // đầu tiên (chưa ghim, dây nằm gọn trên bàn — không cần ổ mới đặt được).
+  if (!rt.powerPlugPlaced) {
+    rt.powerPlugWorldPos.copy(
+      scopePowerPlugRestOnBenchWorld(scopeX, scopeZ, yaw, benchSurfaceY),
+    );
     rt.powerPlugPlaced = true;
   }
   // Khi đang ghim, phích ở đúng miệng ổ 3 chân (theo ổ, không theo chuột).
@@ -4316,29 +4322,53 @@ function updateScopePowerCable(
     _pcV3.z += plugDirZ * 0.055;
   }
 
-  // Dây trắng đủ dài, võng tự nhiên: từ mép bàn chùng xuống gầm bàn rồi
-  // cong vào phích. Độ võng theo slack = chiều dài dây − độ dài đường đi
-  // (clamp 0–0,22 m); hết slack thì dây căng (rt.powerCordTaut = true).
+  // Dây trắng đủ dài, võng tự nhiên. Phích còn trên bàn: dây đi gọn
+  // trên mặt bàn từ ổ AC sau máy tới phích (chỉ chùng nhẹ trên mặt bàn,
+  // không luồn xuống gầm). Phích đã ghim / rơi xuống sàn: dây từ mép bàn
+  // chùng xuống gầm bàn rồi cong vào phích như trước. Độ võng theo slack
+  // = chiều dài dây − độ dài đường đi; hết slack thì dây căng
+  // (rt.powerCordTaut = true).
+  const plugOnBench =
+    !rt.powerPlugPlugged &&
+    isScopePowerPlugOnBench(rt.powerPlugWorldPos.y, benchSurfaceY);
   const midX = (_pcV3.x + edgeX + rearX * 0.05) / 2;
   const midZ = (_pcV3.z + edgeZ + rearZ * 0.05) / 2;
-  const basePts = [
-    _pcV1.clone(),
-    new THREE.Vector3(
-      _pcV1.x + rearX * 0.07,
-      _pcV1.y - 0.01,
-      _pcV1.z + rearZ * 0.07,
-    ),
-    new THREE.Vector3(edgeX - rearX * 0.02, topY, edgeZ - rearZ * 0.02),
-    new THREE.Vector3(edgeX + rearX * 0.05, underY, edgeZ + rearZ * 0.05),
-    new THREE.Vector3(midX, underY, midZ),
-    new THREE.Vector3(_pcV3.x, underY, _pcV3.z),
-    _pcV3.clone(),
-  ];
+  const benchMidX = (_pcV1.x + _pcV3.x) / 2;
+  const benchMidZ = (_pcV1.z + _pcV3.z) / 2;
+  const basePts = plugOnBench
+    ? [
+        _pcV1.clone(),
+        new THREE.Vector3(
+          _pcV1.x + rearX * 0.07,
+          _pcV1.y - 0.01,
+          _pcV1.z + rearZ * 0.07,
+        ),
+        new THREE.Vector3(benchMidX, topY, benchMidZ),
+        _pcV3.clone(),
+      ]
+    : [
+        _pcV1.clone(),
+        new THREE.Vector3(
+          _pcV1.x + rearX * 0.07,
+          _pcV1.y - 0.01,
+          _pcV1.z + rearZ * 0.07,
+        ),
+        new THREE.Vector3(edgeX - rearX * 0.02, topY, edgeZ - rearZ * 0.02),
+        new THREE.Vector3(edgeX + rearX * 0.05, underY, edgeZ + rearZ * 0.05),
+        new THREE.Vector3(midX, underY, midZ),
+        new THREE.Vector3(_pcV3.x, underY, _pcV3.z),
+        _pcV3.clone(),
+      ];
   const slackM = SCOPE_POWER_CORD_LENGTH_M - polylineLengthM(basePts);
   rt.powerCordTaut = slackM <= 0.02;
-  const dipM = Math.max(0, Math.min(0.22, slackM));
+  // Dây trên bàn chỉ chùng tối đa 4 mm (không chìm qua mặt bàn); dây
+  // luồn gầm bàn chùng tới 0,22 m như trước.
+  const dipM = plugOnBench
+    ? Math.max(0, Math.min(0.004, slackM))
+    : Math.max(0, Math.min(0.22, slackM));
+  const dipIndex = plugOnBench ? 2 : 4;
   const ptsWorld = basePts.map((p, i) =>
-    i === 4 ? new THREE.Vector3(p.x, p.y - dipM, p.z) : p,
+    i === dipIndex ? new THREE.Vector3(p.x, p.y - dipM, p.z) : p,
   );
 
   _pcMat1.copy(scopeObj.matrixWorld).invert();

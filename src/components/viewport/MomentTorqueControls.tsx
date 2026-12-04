@@ -9,7 +9,6 @@ import {
   FlaskConical,
   Gauge,
   Info,
-  Layers,
   Package,
   PackageOpen,
   Pause,
@@ -17,7 +16,6 @@ import {
   Plus,
   RotateCcw,
   Sliders,
-  Trash2,
   X,
 } from 'lucide-react';
 import { AssetDefinition, SceneInstance } from '../../domain/types';
@@ -617,8 +615,11 @@ export const MomentTorqueControls: React.FC<MomentTorqueControlsProps> = ({
   onDeselect,
   onNotify,
 }) => {
-  const [activeDockTab, setActiveDockTab] = useState<'controls' | 'table' | 'params'>(
-    'controls',
+  // Đợt sửa 2026-12-04 việc 4 (Tran 15:24 +07): bỏ tab "Hộp quả nặng &
+  // Lỗ treo" — quả nặng chỉ cần lấy ra được và dùng được bằng kéo-thả 3D,
+  // không cần thẻ quả / ô "Đang chọn" / nút "Gắn nhanh" ở dưới khung 3D.
+  const [activeDockTab, setActiveDockTab] = useState<'table' | 'params'>(
+    'table',
   );
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview');
@@ -739,9 +740,6 @@ export const MomentTorqueControls: React.FC<MomentTorqueControlsProps> = ({
       DEFAULT_VISUAL_LAYERS.showAllHoleMarkers,
   };
 
-  const selectedWeightId: string | null =
-    boxInstance?.instanceState.momentSelectedWeightId ?? 'W1';
-
   const activeScenarioId: string | null =
     standInstance?.instanceState.momentActiveScenarioId ?? null;
 
@@ -774,12 +772,6 @@ export const MomentTorqueControls: React.FC<MomentTorqueControlsProps> = ({
       : isObserving
         ? 'OBSERVING'
         : 'UPDATE_CONFIGURATION';
-
-  const selectedWeight =
-    weights.find((w) => w.id === selectedWeightId) ?? weights[0];
-  const selectedCalc = summary.calculations.find(
-    (c) => c.weightId === selectedWeight?.id,
-  );
 
   const handleAssignWeightToHole = (
     weightId: string,
@@ -1226,18 +1218,6 @@ export const MomentTorqueControls: React.FC<MomentTorqueControlsProps> = ({
             <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
               <button
                 type="button"
-                onClick={() => setActiveDockTab('controls')}
-                className={`px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
-                  activeDockTab === 'controls'
-                    ? 'bg-sky-500 text-slate-950 font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>Hộp quả nặng & Lỗ treo</span>
-              </button>
-              <button
-                type="button"
                 onClick={() => setActiveDockTab('table')}
                 className={`px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                   activeDockTab === 'table'
@@ -1310,154 +1290,6 @@ export const MomentTorqueControls: React.FC<MomentTorqueControlsProps> = ({
             </div>
           </div>
 
-          {/* TAB 1: Weight Tray & Quick Hole Assignment */}
-          {activeDockTab === 'controls' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
-              <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                {weights.map((w, idx) => {
-                  const isSelected = selectedWeight?.id === w.id;
-                  const dotColors = [
-                    'bg-sky-400',
-                    'bg-emerald-400',
-                    'bg-amber-400',
-                    'bg-violet-400',
-                    'bg-rose-400',
-                    'bg-teal-400',
-                  ];
-                  return (
-                    <div
-                      key={w.id}
-                      onClick={() =>
-                        boxInstance &&
-                        onUpdateState(boxInstance.instanceId, {
-                          momentSelectedWeightId: w.id,
-                        })
-                      }
-                      className={`cursor-pointer rounded-xl p-2 border transition-colors flex flex-col justify-between gap-1.5 ${
-                        isSelected
-                          ? 'bg-slate-800 border-sky-400'
-                          : w.isAttached
-                            ? 'bg-slate-950 border-slate-700 hover:border-slate-500'
-                            : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-                          <span
-                            className={`w-2 h-2 rounded-full ${dotColors[idx % dotColors.length]}`}
-                          />
-                          Quả #{idx + 1}
-                        </span>
-                        <span className="text-[10px] font-mono text-slate-400">
-                          {(w.massKg * 1000).toFixed(0)}g
-                        </span>
-                      </div>
-
-                      <div
-                        className="flex items-center gap-1"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <select
-                          aria-label={`Chọn lỗ treo cho ${w.label}`}
-                          value={w.holeId ?? ''}
-                          onChange={(e) =>
-                            handleAssignWeightToHole(
-                              w.id,
-                              e.target.value ? e.target.value : null,
-                            )
-                          }
-                          className="w-full bg-slate-900 border border-slate-700 rounded-md px-1.5 py-1 text-[11px] font-mono text-slate-100 focus:outline-none focus:border-sky-400"
-                        >
-                          <option value="">Ở trong hộp</option>
-                          <optgroup label="Vị trí chính SGK (Hình 18.1)">
-                            <option value="A">Lỗ A (x = -0.30m)</option>
-                            <option value="B">Lỗ B (x = -0.15m)</option>
-                            <option value="O">Trục O (x = 0.00m)</option>
-                            <option value="C">Lỗ C (x = +0.30m)</option>
-                          </optgroup>
-                          <optgroup label="Tất cả các lỗ cách đều">
-                            {BEAM_HOLES.map((h) => (
-                              <option key={h.id} value={h.id}>
-                                Lỗ {h.displayName} (
-                                {h.xFromPivotMeters >= 0 ? '+' : ''}
-                                {h.xFromPivotMeters.toFixed(2)}m)
-                              </option>
-                            ))}
-                          </optgroup>
-                        </select>
-                        {w.isAttached && (
-                          <button
-                            type="button"
-                            onClick={() => handleAssignWeightToHole(w.id, null)}
-                            className="p-1 rounded bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 transition-colors cursor-pointer"
-                            title="Tháo quả nặng về hộp"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="lg:col-span-4 bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex flex-col justify-between gap-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-sky-300">
-                    Đang chọn: {selectedWeight?.label} (P ={' '}
-                    {((selectedWeight?.massKg ?? 0.1) * gravityMps2).toFixed(2)} N)
-                  </span>
-                  <span className="font-mono text-[11px] text-slate-400">
-                    {selectedCalc
-                      ? `M = ${
-                          selectedCalc.torqueNm >= 0
-                            ? `+${selectedCalc.torqueNm.toFixed(3)}`
-                            : selectedCalc.torqueNm.toFixed(3)
-                        } N·m`
-                      : 'Chưa treo lên thanh'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[11px] text-slate-400 mr-1">
-                    Gắn nhanh vào:
-                  </span>
-                  {(['A', 'B', 'O', 'C'] as const).map((primaryId) => {
-                    const active = selectedWeight?.holeId === primaryId;
-                    return (
-                      <button
-                        key={primaryId}
-                        type="button"
-                        onClick={() =>
-                          selectedWeight &&
-                          handleAssignWeightToHole(selectedWeight.id, primaryId)
-                        }
-                        className={`px-2.5 py-1 rounded-md text-xs font-mono font-semibold border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-sky-500 text-slate-950 border-sky-400'
-                            : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
-                        }`}
-                      >
-                        Lỗ {primaryId}
-                      </button>
-                    );
-                  })}
-                  {selectedWeight?.isAttached && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleAssignWeightToHole(selectedWeight.id, null)
-                      }
-                      className="px-2.5 py-1 rounded-md text-xs font-medium bg-rose-950/80 hover:bg-rose-900 text-rose-200 border border-rose-700/50 transition-colors ml-auto cursor-pointer"
-                    >
-                      Tháo về hộp
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* TAB 2: Dynamic Physics Data Table */}
           {activeDockTab === 'table' && (
             <div className="space-y-2">
@@ -1465,8 +1297,7 @@ export const MomentTorqueControls: React.FC<MomentTorqueControlsProps> = ({
                 <div className="text-center py-4 text-xs text-slate-400 bg-slate-950 rounded-xl border border-slate-800">
                   Chưa có quả nặng nào được treo trên thanh. Hãy kéo quả nặng từ
                   hộp 3D thả vào lỗ{' '}
-                  <strong className="text-slate-200">A, B, O, C</strong> hoặc chọn
-                  lỗ ở tab bên cạnh.
+                  <strong className="text-slate-200">A, B, O, C</strong> trên thanh.
                 </div>
               ) : (
                 <div className="overflow-x-auto max-h-36">

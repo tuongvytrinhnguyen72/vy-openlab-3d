@@ -1039,9 +1039,9 @@ function testIntegration(): void {
   console.log('G. Model 3D + catalog + animation + danger store:');
 
   check(
-    'G1. Catalog có đúng 127 mục (114 thiết bị + 13 mẫu vật) sau khi xóa tủ hút',
-    MOCK_EQUIPMENT_ASSETS.length === 127 &&
-      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 114 &&
+    'G1. Catalog có đúng 128 mục (115 thiết bị + 13 mẫu vật) sau khi xóa tủ hút + thêm dây điện',
+    MOCK_EQUIPMENT_ASSETS.length === 128 &&
+      MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'equipment').length === 115 &&
       MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen').length === 13,
     `count=${MOCK_EQUIPMENT_ASSETS.length}`,
   );

@@ -44,6 +44,10 @@ import {
   TransformToolMode,
   ViewportDisplayMode,
 } from './three-runtime/LabViewport3D';
+import {
+  isDcWireCatalogAsset,
+} from './domain/dcCircuitSolverEngine';
+import { findDippedStripInVessel } from './domain/stripDocking';
 import { computePascalSimulationMetrics } from './three-runtime/ProceduralLabModels';
 import {
   emptyBenchScene,
@@ -559,6 +563,9 @@ export default function App() {
   // 3. 3D Viewport Tool & Layer State
   const [toolMode, setToolMode] = useState<TransformToolMode>('translate');
   const [viewMode, setViewMode] = useState<ViewportDisplayMode>('lab-scene');
+  // Đợt bỏ panel mạch điện 2026-12-04 — số lần học sinh lấy món dây điện
+  // từ danh mục: LabViewport3D tạo 1 sợi dây rời trên bàn cho mỗi lần tăng.
+  const [dcWireSpawnRequests, setDcWireSpawnRequests] = useState(0);
   const [showGrid, setShowGrid] = useState<boolean>(false);
   const [showAxes, setShowAxes] = useState<boolean>(false);
   const [showLabels, setShowLabels] = useState<boolean>(true);
@@ -1393,6 +1400,14 @@ export default function App() {
         // để lỗi không bao giờ im lặng nữa.
         console.warn('[OpenLab] Không tìm thấy dụng cụ để đặt lên bàn:', assetId);
         notify(`Không tìm thấy dụng cụ "${assetId}" — không đặt được lên bàn.`, 'error');
+        return;
+      }
+
+      // Đợt bỏ panel mạch điện 2026-12-04 — Dây điện là món trong danh mục
+      // nhưng KHÔNG tạo instance: dây là vật 3D rời do LabViewport3D quản
+      // lý (circuitWires). Tăng bộ đếm để viewport tạo 1 sợi dây mới.
+      if (isDcWireCatalogAsset(asset)) {
+        setDcWireSpawnRequests((n) => n + 1);
         return;
       }
 
@@ -4191,6 +4206,16 @@ export default function App() {
       // thụ theo tiến trình phản ứng), KHÔNG hard-code theo lọ.
       // Giấy quỳ tím dùng CHUNG phép đo pH này (cùng một dung dịch) —
       // chỉ khác cách hiển thị: màu quỳ theo azolitmin (litmusColorForPh).
+      // Đợt sửa 2026-12-04 việc 3 — Kẹp gắp lấy giấy ra khỏi bình: mẩu
+      // giấy đang nhúng trong bình đích (nếu có).
+      const tongsGrabStrip =
+        slot === 'tongs-grab-strip' && targetInst
+          ? findDippedStripInVessel(
+              scene.instances,
+              targetInst,
+              (inst) => assetsMap.get(inst.assetId)?.geometry.proceduralArchetype,
+            )
+          : undefined;
       const isLitmusStripDip =
         slot === 'litmus-strip-dip' &&
         (draggedArch === 'litmus-paper-strip-blue' ||
@@ -4282,6 +4307,34 @@ export default function App() {
           : null;
 
       const draftInstances = scene.instances.map((inst) => {
+        // KẸP GẮP LẤY GIẤY RA KHỎI BÌNH (đợt sửa 2026-12-04 việc 3):
+        // mẩu giấy đang nhúng được gắp ra, đặt phẳng lên bàn cạnh bình
+        // (vẫn giữ màu đã đo, dùng tiếp được cho dung dịch khác).
+        if (
+          slot === 'tongs-grab-strip' &&
+          tongsGrabStrip &&
+          targetInst &&
+          inst.instanceId === tongsGrabStrip.instanceId
+        ) {
+          const vPos = targetInst.transform.positionM;
+          return {
+            ...inst,
+            transform: {
+              ...inst.transform,
+              positionM: [
+                Number((vPos[0] + 0.09).toFixed(3)),
+                0,
+                Number(vPos[2].toFixed(3)),
+              ] as [number, number, number],
+              rotationRad: [0, inst.transform.rotationRad[1] ?? 0, 0] as [
+                number,
+                number,
+                number,
+              ],
+            },
+            instanceState: { ...inst.instanceState },
+          };
+        }
         // Case A: Dispenser-Outlet Docking (giữ Bình cấp nước đứng yên, đặt dụng cụ hứng đúng dưới vòi và đẩy nhẹ bình cũ nếu trùng vị trí)
         if (
           slot === 'dispenser-outlet' &&
@@ -4533,6 +4586,33 @@ export default function App() {
                     };
                   })()
                 : {}),
+              // TÁI SỬ DỤNG: rót dung dịch ra khỏi pipette vào bình —
+              // số mol thực tế trong pipette vơi theo tỉ lệ thể tích còn
+              // lại (như bình nguồn ở trên, nhưng ở pipette*Mmol).
+              ...(slot === 'pour-liquid' &&
+              draggedArch === 'glass-dropper-pipette' &&
+              pourAmountMl > 0 &&
+              curBaseMl > 0.5
+                ? (() => {
+                    const remainFrac = Math.max(
+                      0,
+                      (curBaseMl - pourAmountMl) / curBaseMl,
+                    );
+                    const r3 = (v: number | undefined) =>
+                      Number(((v ?? 0) * remainFrac).toFixed(3));
+                    return {
+                      pipetteAcidMmol: r3(inst.instanceState.pipetteAcidMmol),
+                      pipetteBaseMmol: r3(inst.instanceState.pipetteBaseMmol),
+                      pipetteCuMmol: r3(inst.instanceState.pipetteCuMmol),
+                      pipetteBr2Mmol: r3(inst.instanceState.pipetteBr2Mmol),
+                      pipetteAgMmol: r3(inst.instanceState.pipetteAgMmol),
+                      pipetteDissolvedMmol: scaleDissolvedMmol(
+                        inst.instanceState.pipetteDissolvedMmol,
+                        remainFrac,
+                      ),
+                    };
+                  })()
+                : {}),
               // TÁI SỬ DỤNG: nhỏ 1 giọt từ pipette lên giấy — số mol
               // thực tế trong pipette cũng vơi 1 mL theo tỉ lệ.
               ...(slot === 'ph-strip-drop' &&
@@ -4592,6 +4672,7 @@ export default function App() {
               // If pouring liquid, transferring ice, spoon transfer, docking weight to Pascal press, or placing on side-shelf/bench, keep it unattached
               attachedToInstanceId:
                 slot === 'pour-liquid' ||
+                slot === 'tongs-grab-strip' ||
                 slot === 'spoon-scoop' ||
                 slot === 'spoon-drop' ||
                 slot === 'bench' ||
@@ -4602,6 +4683,7 @@ export default function App() {
                   : targetInstanceId,
               attachmentSlot:
                 slot === 'pour-liquid' ||
+                slot === 'tongs-grab-strip' ||
                 slot === 'spoon-scoop' ||
                 slot === 'spoon-drop' ||
                 slot === 'side-shelf' ||
@@ -4874,28 +4956,61 @@ export default function App() {
           // phần), nếu không tính từ dung dịch tinh khiết của nguồn
           // (HCl 1 mmol/mL, H₂SO₄ 2 mmol/mL, NaOH 0,1 mmol/mL,
           // CuSO₄ 0,69 mmol/mL, Br₂ 0,21 mmol/mL, AgNO₃ 0,1 mmol/mL).
+          // Nguồn là pipette thì số mol nằm ở pipette*Mmol (pipette hút
+          // từ bình mang đúng số mol thực tế đã theo dõi).
+          const isPipettePourSource =
+            draggedArch === 'glass-dropper-pipette';
+          const pipetteTrackedMoles =
+            isPipettePourSource &&
+            pipetteHasTrackedMoles(draggedInst.instanceState);
+          const pipetteMoleTotal = pipetteTrackedMoles
+            ? (draggedInst.instanceState.pipetteAcidMmol ?? 0) +
+              (draggedInst.instanceState.pipetteBaseMmol ?? 0) +
+              (draggedInst.instanceState.pipetteCuMmol ?? 0) +
+              (draggedInst.instanceState.pipetteBr2Mmol ?? 0) +
+              (draggedInst.instanceState.pipetteAgMmol ?? 0)
+            : 0;
           const srcMoleTotal =
             (draggedInst.instanceState.phAcidMmol ?? 0) +
             (draggedInst.instanceState.phBaseMmol ?? 0) +
             (draggedInst.instanceState.phCuMmol ?? 0) +
             (draggedInst.instanceState.phBr2Mmol ?? 0) +
-            (draggedInst.instanceState.phAgMmol ?? 0);
+            (draggedInst.instanceState.phAgMmol ?? 0) +
+            pipetteMoleTotal;
           const pourFrac =
             srcMoleTotal > 0 && sourceAvailMl > 0.5
               ? Math.min(1, pourAmountMl / sourceAvailMl)
               : 0;
           const pouredEq =
             srcMoleTotal > 0
-              ? {
-                  acid:
-                    (draggedInst.instanceState.phAcidMmol ?? 0) * pourFrac,
-                  base:
-                    (draggedInst.instanceState.phBaseMmol ?? 0) * pourFrac,
-                  cu: (draggedInst.instanceState.phCuMmol ?? 0) * pourFrac,
-                  br2:
-                    (draggedInst.instanceState.phBr2Mmol ?? 0) * pourFrac,
-                  ag: (draggedInst.instanceState.phAgMmol ?? 0) * pourFrac,
-                }
+              ? pipetteTrackedMoles
+                ? {
+                    acid:
+                      (draggedInst.instanceState.pipetteAcidMmol ?? 0) *
+                      pourFrac,
+                    base:
+                      (draggedInst.instanceState.pipetteBaseMmol ?? 0) *
+                      pourFrac,
+                    cu:
+                      (draggedInst.instanceState.pipetteCuMmol ?? 0) *
+                      pourFrac,
+                    br2:
+                      (draggedInst.instanceState.pipetteBr2Mmol ?? 0) *
+                      pourFrac,
+                    ag:
+                      (draggedInst.instanceState.pipetteAgMmol ?? 0) *
+                      pourFrac,
+                  }
+                : {
+                    acid:
+                      (draggedInst.instanceState.phAcidMmol ?? 0) * pourFrac,
+                    base:
+                      (draggedInst.instanceState.phBaseMmol ?? 0) * pourFrac,
+                    cu: (draggedInst.instanceState.phCuMmol ?? 0) * pourFrac,
+                    br2:
+                      (draggedInst.instanceState.phBr2Mmol ?? 0) * pourFrac,
+                    ag: (draggedInst.instanceState.phAgMmol ?? 0) * pourFrac,
+                  }
               : {
                   ...pourEquivalents(srcSub, pourAmountMl),
                   ag: srcSub === 'agno3' ? 0.1 * pourAmountMl : 0,
@@ -4904,7 +5019,9 @@ export default function App() {
           const pouredDissolved =
             srcMoleTotal > 0
               ? scaleDissolvedMmol(
-                  draggedInst.instanceState.vesselDissolvedMmol,
+                  pipetteTrackedMoles
+                    ? draggedInst.instanceState.pipetteDissolvedMmol
+                    : draggedInst.instanceState.vesselDissolvedMmol,
                   pourFrac,
                 )
               : {};
@@ -5295,7 +5412,7 @@ export default function App() {
             );
           } else if (rx === 'caco3-h2so4') {
             notify(
-              `⚗️ Phản ứng: CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑ — Quan sát bọt khí CO₂ sủi mạnh và vẩn đục trắng CaSO₄ lắng đáy trong ${targetAsset?.name.vi}!`,
+              `⚗️ Phản ứng: CaCO₃ + H₂SO₄ → CaSO₄ + H₂O + CO₂↑ — Quan sát CaCO₃ tan dần và bọt khí CO₂ sủi lên trong ${targetAsset?.name.vi}!`,
               'success',
             );
           } else if (rx === 'zn-cuso4') {
@@ -5388,6 +5505,12 @@ export default function App() {
           `⚠️ ${targetAsset?.name.vi ?? 'Bình'} chưa có dung dịch để thử — rót dung dịch vào bình trước rồi mới nhúng quỳ.`,
           'warning',
         );
+      } else if (slot === 'tongs-grab-strip' && tongsGrabStrip) {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🔧 Đã gắp mẩu giấy ra khỏi ${targetAsset?.name.vi ?? 'bình'} — giấy vẫn dùng được tiếp, thử dung dịch khác được.`,
+          'success',
+        );
       } else if (slot === 'ph-strip-drop' && phDropMeasurement) {
         labSoundEngine.play('dock-hover-snap', 0.9);
         notify(
@@ -5444,7 +5567,7 @@ export default function App() {
             );
           } else if (rx === 'caco3-h2so4') {
             notify(
-              `⚗️ Rót +${pourAmountMl.toFixed(1)} mL H₂SO₄ vào CaCO₃ → Sủi bọt khí CO₂↑ + vẩn đục trắng CaSO₄↓ (CaCO₃ + H₂SO₄ → CaSO₄↓ + H₂O + CO₂↑)!`,
+              `⚗️ Rót +${pourAmountMl.toFixed(1)} mL H₂SO₄ vào CaCO₃ → CaCO₃ tan dần + sủi bọt khí CO₂↑ (CaCO₃ + H₂SO₄ → CaSO₄ + H₂O + CO₂↑)!`,
               'success',
             );
           } else if (rx === 'zn-cuso4') {
@@ -8417,6 +8540,7 @@ export default function App() {
                       onDropAssetIntoScene={(assetId, posM) =>
                         handleAddAssetToScene(assetId, posM)
                       }
+                      dcWireSpawnRequests={dcWireSpawnRequests}
                       onToolModeChange={setToolMode}
                       onViewModeChange={setViewMode}
                       onToggleGrid={() => setShowGrid((v) => !v)}
@@ -8587,6 +8711,7 @@ export default function App() {
               onDropAssetIntoScene={(assetId, posM) =>
                 handleAddAssetToScene(assetId, posM)
               }
+              dcWireSpawnRequests={dcWireSpawnRequests}
               onToolModeChange={setToolMode}
               onViewModeChange={setViewMode}
               onToggleGrid={() => setShowGrid((v) => !v)}

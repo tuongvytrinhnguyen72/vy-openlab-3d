@@ -186,13 +186,13 @@ function connectedComponent(start: string): Set<string> {
 function testAudit(): void {
   console.log('A. Kiểm toán phủ catalog');
   check(
-    `A1. Tổng số node = 127 (61 cũ + 66 mới)`,
-    NEURAL_DEVICE_NODES.length === 127,
+    `A1. Tổng số node = 128 (61 cũ + 67 mới)`,
+    NEURAL_DEVICE_NODES.length === 128,
     `got ${NEURAL_DEVICE_NODES.length}`,
   );
   check(
     `A2. Catalog có ${MOCK_EQUIPMENT_ASSETS.length} mục`,
-    MOCK_EQUIPMENT_ASSETS.length === 127,
+    MOCK_EQUIPMENT_ASSETS.length === 128,
     `got ${MOCK_EQUIPMENT_ASSETS.length}`,
   );
   const nodeByAsset = new Map(NEURAL_DEVICE_NODES.map((n) => [n.assetId, n]));
@@ -257,8 +257,8 @@ function testAudit(): void {
 function testEdges(): void {
   console.log('B. Cạnh synapse');
   check(
-    `B1. Tổng số cạnh = 175 (72 cũ + 103 mới)`,
-    NEURAL_SYNAPSE_EDGES.length === 173,
+    `B1. Tổng số cạnh = 177`,
+    NEURAL_SYNAPSE_EDGES.length === 177,
     `got ${NEURAL_SYNAPSE_EDGES.length}`,
   );
   const badSource = NEURAL_SYNAPSE_EDGES.filter((e) => !nodeIds.has(e.source));
