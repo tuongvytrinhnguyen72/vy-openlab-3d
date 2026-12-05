@@ -47,7 +47,14 @@ import {
   validateBeforeSave,
   validateDesignerInput,
 } from '../src/domain/aiEquipmentDesignerUtils';
-import type { AiGeneratedPartSpec } from '../src/services/aiEquipmentBuilderService';
+import type {
+  AiEquipmentInputSpec,
+  AiGeneratedPartSpec,
+} from '../src/services/aiEquipmentBuilderService';
+import {
+  buildHtmlModuleFromBlueprint,
+  synthesizeSmartBlueprint,
+} from '../src/services/aiEquipmentBuilderService';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const readSource = (rel: string): string =>
@@ -543,6 +550,106 @@ function testOperatingPrinciples(): void {
   );
 }
 
+/**
+ * G. Dựng tại máy khi AI hết hạn mức (lỗi Preview 05/12/2026): trang
+ *    thiết kế hiện "Error: Quota exceeded" nhưng không có nút chọn nguyên
+ *    lý vì bước đó chỉ hiện khi đã có blueprint (chỉ AI build mới tạo).
+ *    Phải dựng được phác thảo + gói module NGAY TẠI MÁY từ thông tin đã
+ *    nhập (không cần AI) để tới được bước duyệt phác thảo → chọn nguyên
+ *    lý → lưu. Yêu cầu chọn nguyên lý trước khi lưu vẫn giữ nguyên.
+ */
+function testLocalBuildWithoutAi(): void {
+  console.log('G. Dựng tại máy không cần AI (lỗi Preview 05/12)');
+  const spec: AiEquipmentInputSpec = {
+    templateId: 'graduated-glassware',
+    nameVi: 'Ống đong chia độ',
+    category: 'volume-measurement',
+    subject: 'chemistry',
+    heightCm: 16,
+    widthCm: 12,
+    depthCm: 10,
+    massG: 200,
+    focalLengthCm: null,
+    capacityMl: 100,
+    rangeMax: 100,
+    leastCount: 0.1,
+    unitLabel: 'ml',
+    material: 'Thủy tinh Borosilicate',
+    description: 'Ống đong chia độ 100 ml',
+    appearancePrompt: 'Ống đong chia độ 100 ml',
+    operationPrompt: 'Đo thể tích chất lỏng',
+    clarificationMemory: [],
+  };
+  const blueprint = synthesizeSmartBlueprint(spec);
+  check(
+    'G1a Bộ tổng hợp tại máy dựng được blueprint (không cần gọi AI)',
+    blueprint.nameVi === 'Ống đong chia độ' &&
+      blueprint.assetId.startsWith('OL3D-AI-') &&
+      blueprint.slug.length > 0,
+  );
+  check(
+    'G1b Blueprint có khối phác thảo 2D để duyệt (customParts không rỗng)',
+    Array.isArray(blueprint.customParts) &&
+      blueprint.customParts.length > 0,
+  );
+  const html = buildHtmlModuleFromBlueprint(spec, blueprint);
+  check(
+    'G2a Bộ dựng module tại máy cho ra file HTML chứa assetId',
+    html.length > 1000 && html.includes(blueprint.assetId),
+  );
+  const manifestMatch =
+    html.match(
+      /<script[^>]*id="ol3d-module-manifest"[^>]*>([\s\S]*?)<\/script>/,
+    ) ?? html.match(/<script type="application\/json"[^>]*>([\s\S]*?)<\/script>/);
+  let manifestAssetId = '';
+  if (manifestMatch) {
+    try {
+      const parsed = JSON.parse(
+        manifestMatch[1].trim().replace(/,\s*([\]}])/g, '$1'),
+      ) as { asset?: { assetId?: string }; assetId?: string };
+      manifestAssetId = parsed.asset?.assetId ?? parsed.assetId ?? '';
+    } catch {
+      manifestAssetId = '';
+    }
+  }
+  check(
+    'G2b Manifest trong HTML tự dựng parse được và đúng assetId (đủ để lưu vào kho)',
+    manifestAssetId === blueprint.assetId,
+  );
+
+  const designer = readSource(
+    'src/components/student/StudentAiEquipmentDesignerView.tsx',
+  );
+  check(
+    'G3a Có nút dựng phác thảo tại máy (không cần AI) trên giao diện',
+    designer.includes('Dựng phác thảo 2D ngay (không cần AI)') &&
+      designer.includes('handleBuildLocallyFromForm'),
+  );
+  check(
+    'G3b Nút tại máy dùng đúng bộ tổng hợp + bộ dựng module tại máy',
+    designer.includes('synthesizeSmartBlueprint(localSpec)') &&
+      designer.includes('buildHtmlModuleFromBlueprint('),
+  );
+  check(
+    'G3c Dựng tại máy vẫn bắt duyệt phác thảo 2D trước (không bỏ bước)',
+    designer.includes('setIs2DSketchApproved(false)') &&
+      designer.includes("setPreviewMode('sketch-2d')"),
+  );
+  check(
+    'G3d Dựng tại máy đặt lại nguyên lý đã chọn về null (vẫn phải chọn mới lưu được)',
+    designer.includes('setSelectedOperatingPrinciple(null)'),
+  );
+  check(
+    'G3e Khi AI hết hạn mức, banner nói rõ đã dựng tại máy (không để lỗi Quota chặn)',
+    designer.includes("result.source === 'smart-synthesizer'") &&
+      designer.includes('AI tạm hết hạn mức'),
+  );
+  check(
+    'G3f Yêu cầu chọn nguyên lý trước khi lưu vẫn còn (không gỡ bỏ)',
+    designer.includes('validateBeforeSave(selectedOperatingPrinciple)'),
+  );
+}
+
 async function main(): Promise<void> {
   testRounding();
   testSketchNormalization();
@@ -550,6 +657,7 @@ async function main(): Promise<void> {
   testSingleCountAndFallbackSvg();
   testCleanLanguageAndQa();
   testOperatingPrinciples();
+  testLocalBuildWithoutAi();
   console.log(`\naiEquipmentDesignerFixes: ${checks - failures}/${checks} kiểm tra đạt.`);
   if (failures > 0) {
     console.log(`THẤT BẠI: ${failures} kiểm tra.`);

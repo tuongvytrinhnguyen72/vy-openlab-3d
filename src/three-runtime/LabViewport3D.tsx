@@ -484,6 +484,7 @@ import { readDroppedAssetId } from './benchDropUtils';
 import { neuralConnectionEngine } from '../domain/neuralConnectionEngine';
 import {
   MICROSCOPE_COARSE_STEP,
+  MICROSCOPE_EYEPIECE_TILT_RAD,
   MICROSCOPE_FINE_STEP,
   MICROSCOPE_OBJECTIVES,
   MICROSCOPE_SLIDES,
@@ -2009,6 +2010,16 @@ function getRecommended360ScaleAndFraming(asset: AssetDefinition): {
       defaultScale: 1.35,
       cameraPos: [0.34, BENCH_SURFACE_Y + 0.32, 0.56],
       cameraTargetYOffset: 0.21,
+    };
+  }
+  if (arch === 'skeleton') {
+    // Bộ xương cao 1,768 m — thu nhỏ còn ~0,88 m và lùi camera ra xa thì
+    // mới thấy trọn bộ xương trong khung 360° (mặc định 1.45× / camera
+    // 0,54 m chỉ thấy được một lát cắt của xương).
+    return {
+      defaultScale: 0.5,
+      cameraPos: [0.55, BENCH_SURFACE_Y + 0.55, 0.95],
+      cameraTargetYOffset: 0.44,
     };
   }
   return {
@@ -5337,15 +5348,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     }
 
     obj.updateMatrixWorld(true);
-    // Tọa độ cục bộ của đầu trên ống thị kính (`eyepiece_tube`: pos(0, 0.215, 0.018), rotX=0.55, h=0.068)
+    // Tọa độ cục bộ của đầu trên ống thị kính (`eyepiece_tube`: pos(0, 0.213, 0.014),
+    // nghiêng MICROSCOPE_EYEPIECE_TILT_RAD = 45°, h=0.068)
     const localEyepieceTop = new THREE.Vector3(0, 0.244, 0.036);
     const worldEyepieceTop = obj.localToWorld(localEyepieceTop.clone());
     const worldQuat = new THREE.Quaternion();
     obj.getWorldQuaternion(worldQuat);
     const worldOpticalAxis = new THREE.Vector3(
       0,
-      Math.cos(0.55),
-      Math.sin(0.55),
+      Math.cos(MICROSCOPE_EYEPIECE_TILT_RAD),
+      Math.sin(MICROSCOPE_EYEPIECE_TILT_RAD),
     )
       .applyQuaternion(worldQuat)
       .normalize();
@@ -25012,9 +25024,24 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
         if (targetAsset) {
           setLoadingCount((c) => c + 1);
-          const loaded = await openLabAssetLoader.loadInstanceMesh(targetAsset);
+          let loaded: Awaited<
+            ReturnType<typeof openLabAssetLoader.loadInstanceMesh>
+          > | null = null;
+          try {
+            loaded = await openLabAssetLoader.loadInstanceMesh(targetAsset);
+          } catch (err) {
+            console.warn(
+              '[OpenLab] Không dựng được mô hình 3D xem 360° cho',
+              targetAsset.assetId,
+              err,
+            );
+          }
           setLoadingCount((c) => Math.max(0, c - 1));
           if (isCancelled) return;
+          if (!loaded) {
+            requestRenderRef.current();
+            return;
+          }
 
           const framing = getRecommended360ScaleAndFraming(targetAsset);
           const arch = targetAsset.geometry.proceduralArchetype;
@@ -25181,9 +25208,24 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         }
         if (!group) {
           setLoadingCount((c) => c + 1);
-          const loaded = await openLabAssetLoader.loadInstanceMesh(asset);
+          // Một món dựng lỗi KHÔNG được làm đứt cả vòng đồng bộ (trước đây
+          // xương lỗi clone đã chặn luôn mọi món đặt sau nó, kể cả kính
+          // hiển vi): bỏ qua món lỗi, dựng tiếp các món còn lại.
+          let loaded: Awaited<
+            ReturnType<typeof openLabAssetLoader.loadInstanceMesh>
+          > | null = null;
+          try {
+            loaded = await openLabAssetLoader.loadInstanceMesh(asset);
+          } catch (err) {
+            console.warn(
+              '[OpenLab] Không dựng được mô hình 3D cho',
+              asset.assetId,
+              err,
+            );
+          }
           setLoadingCount((c) => Math.max(0, c - 1));
           if (isCancelled) return;
+          if (!loaded) continue;
 
           group = loaded.root;
           group.userData.instanceId = inst.instanceId;
@@ -33507,41 +33549,52 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   {activeAsset.geometry.proceduralArchetype ===
                     'optical-microscope' && (
                     <>
+                      {/* Đủ 4 vật kính 4×/10×/40×/100× (mặc định 4×) — nút sáng
+                          theo đúng vật kính đang dùng; trước đây chỉ có 3 nút
+                          cứng và nút 40× lúc nào cũng sáng dù không phải. */}
+                      {MICROSCOPE_OBJECTIVES.map((mag) => {
+                        const isActive =
+                          (activeInstance.instanceState.magnification ?? 4) ===
+                          mag;
+                        const action =
+                          mag === 4
+                            ? 'microscope-4x'
+                            : mag === 10
+                              ? 'microscope-10x'
+                              : mag === 40
+                                ? 'microscope-40x'
+                                : 'microscope-100x';
+                        return (
+                          <button
+                            key={mag}
+                            type="button"
+                            onClick={() =>
+                              onQuickLabAction(
+                                action,
+                                activeInstance.instanceId,
+                              )
+                            }
+                            className={`px-2.5 py-1 rounded-[7px] border border-white/25 font-mono text-[12px] cursor-pointer transition-colors ${
+                              isActive
+                                ? 'bg-[#1E6BFF]/70 hover:bg-[#1E6BFF]/90 text-white font-bold'
+                                : 'bg-slate-900/45 hover:bg-slate-900/70 text-slate-100 font-semibold'
+                            }`}
+                          >
+                            🔬 {mag}×
+                          </button>
+                        );
+                      })}
                       <button
                         type="button"
                         onClick={() =>
-                          onQuickLabAction(
-                            'microscope-10x',
+                          enterMicroscopeEyepieceView(
                             activeInstance.instanceId,
                           )
                         }
-                        className="px-2.5 py-1 rounded-[7px] bg-slate-900/45 hover:bg-slate-900/70 border border-white/25 text-slate-100 font-mono text-[12px] font-semibold cursor-pointer transition-colors"
+                        className="px-2.5 py-1 rounded-[7px] bg-emerald-600/70 hover:bg-emerald-600/90 border border-white/25 text-white font-mono text-[12px] font-bold cursor-pointer transition-colors"
+                        title="Nhìn qua thị kính để quan sát tiêu bản"
                       >
-                        🔬 10×
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onQuickLabAction(
-                            'microscope-40x',
-                            activeInstance.instanceId,
-                          )
-                        }
-                        className="px-2.5 py-1 rounded-[7px] bg-[#1E6BFF]/70 hover:bg-[#1E6BFF]/90 border border-white/25 text-white font-mono text-[12px] font-bold cursor-pointer transition-colors"
-                      >
-                        🔬 40×
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onQuickLabAction(
-                            'microscope-100x',
-                            activeInstance.instanceId,
-                          )
-                        }
-                        className="px-2.5 py-1 rounded-[7px] bg-sky-600/70 hover:bg-sky-600/90 border border-white/25 text-white font-mono text-[12px] font-bold cursor-pointer transition-colors"
-                      >
-                        🔬 100×
+                        👁 Nhìn qua thị kính
                       </button>
                     </>
                   )}

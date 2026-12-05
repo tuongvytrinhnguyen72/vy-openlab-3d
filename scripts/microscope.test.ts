@@ -87,6 +87,7 @@ import {
   totalMagnification,
 } from '../src/domain/microscopeOptics';
 import { BEHAVIOR_DEFINITIONS } from '../src/three-runtime/BehaviorRegistry';
+import { OpenLabAssetLoader } from '../src/three-runtime/AssetLoader';
 import {
   applyInstanceStateToObject3D,
   buildProceduralEquipmentGroup,
@@ -728,11 +729,135 @@ function testStaleNumbers(): void {
   );
 }
 
+/**
+ * E. Lỗi Preview 05/12/2026 — kính hiển vi không dựng được / thiếu nút:
+ *    (1) xương lỗi clone làm đứt vòng đồng bộ nên kính đặt sau xương
+ *    không bao giờ được dựng (thấy "tấm trắng phẳng" là nắp ổ điện sàn,
+ *    không phải kính); loader phải dựng được kính độc lập.
+ *    (2) Thanh điều khiển trên bàn chỉ có 3 nút cứng 10×/40×/100×, nút
+ *    40× lúc nào cũng sáng; mặc định sinh ra là 40× thay vì 4×.
+ *    (3) Chữ "3 vật kính" mâu thuẫn với tên nhóm "4x, 10x, 40x, 100x".
+ *    (4) Thị kính chỉ mở bằng cách bấm vào mô hình 3D (mô hình chưa
+ *    dựng thì không mở được) — cần có nút trên thanh điều khiển.
+ */
+async function testPreviewFixes(): Promise<void> {
+  console.log('E. Lỗi Preview 05/12 — kính dựng được + đủ 4 vật kính + mặc định 4×');
+  const loader = new OpenLabAssetLoader();
+  const micAsset = MOCK_EQUIPMENT_ASSETS.find(
+    (a) => a.assetId === 'OL3D-EQP-MIC-0001',
+  );
+  check('E1a Có mục kính OL3D-EQP-MIC-0001', micAsset !== undefined);
+  if (micAsset) {
+    const loaded1 = await loader.loadInstanceMesh(micAsset);
+    let meshes = 0;
+    const names = new Set<string>();
+    loaded1.root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) meshes += 1;
+      if (o.name) names.add(o.name);
+    });
+    const box = new THREE.Box3().setFromObject(loaded1.root);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    check(
+      'E1b Loader dựng được kính: 22 mesh, cao 0,245 m, đứng trên bàn (y ≥ 0)',
+      meshes === 22 &&
+        Math.abs(size.y - 0.245) < 0.005 &&
+        box.min.y >= -0.001,
+      `meshes=${meshes} height=${size.y.toFixed(3)} minY=${box.min.y.toFixed(3)}`,
+    );
+    check(
+      'E1c Đủ nút đặt tên: vật kính, thị kính, 2 núm lấy nét, đèn, bàn kính',
+      ['plunger', 'eyepiece_tube', 'coarse_knob', 'fine_knob',
+        'microscope_lamp', 'stage', 'c_arm'].every((n) => names.has(n)),
+      `names=${[...names].sort().join(',')}`,
+    );
+    const loaded2 = await loader.loadInstanceMesh(micAsset);
+    check(
+      'E1d Lần load thứ hai vẫn dựng được (không phụ thuộc thứ tự/xương)',
+      loaded2.root !== loaded1.root,
+    );
+  }
+
+  const appSrc = fs.readFileSync('src/App.tsx', 'utf8');
+  const conditionalDefaults = (
+    appSrc.match(/optical-microscope' \? 4 : 40/g) ?? []
+  ).length;
+  check(
+    'E2a Mặc định sinh kính là 4× (nhỏ nhất), dụng cụ khác vẫn 40× — đủ 2 chỗ spawn',
+    conditionalDefaults === 2,
+    `got ${conditionalDefaults}`,
+  );
+  check(
+    'E2b Không còn chỗ spawn nào đặt cứng magnification: 40 cho mọi món',
+    !/magnification: 40,/.test(appSrc),
+  );
+
+  const viewportSrc = fs.readFileSync(
+    'src/three-runtime/LabViewport3D.tsx',
+    'utf8',
+  );
+  check(
+    'E3a Thanh điều khiển trên bàn có nút 4× (không chỉ 10×/40×/100×)',
+    viewportSrc.includes("'microscope-4x'"),
+  );
+  check(
+    'E3b Thanh điều khiển có nút mở thị kính (không chỉ bấm vào mô hình 3D)',
+    viewportSrc.includes('Nhìn qua thị kính') &&
+      viewportSrc.includes('enterMicroscopeEyepieceView('),
+  );
+  check(
+    'E3c Nút vật kính sáng theo đúng vật kính đang dùng (so với instanceState)',
+    viewportSrc.includes(
+      '(activeInstance.instanceState.magnification ?? 4) ===',
+    ),
+  );
+  check(
+    'E3d Trục quang thị kính dùng đúng góc nghiêng 45° (không còn hằng 0.55 cũ)',
+    viewportSrc.includes('MICROSCOPE_EYEPIECE_TILT_RAD') &&
+      !viewportSrc.includes('Math.cos(0.55)'),
+  );
+
+  const no3Objectives = (file: string): boolean =>
+    !fs.readFileSync(file, 'utf8').includes('3 vật kính');
+  check(
+    'E4a Không còn chữ "3 vật kính" trong mạng nơ-ron',
+    no3Objectives('src/domain/neuralNetworkTopology.ts'),
+  );
+  check(
+    'E4b Không còn chữ "3 vật kính" trong chú thích ảnh thiết bị',
+    no3Objectives('src/three-runtime/EquipmentImagePreviewController.ts'),
+  );
+  check(
+    'E4c Không còn chữ "3 vật kính" trong bộ dựng dụng cụ AI',
+    no3Objectives('src/services/aiEquipmentBuilderService.ts'),
+  );
+  const aiBuilderSrc = fs.readFileSync(
+    'src/services/aiEquipmentBuilderService.ts',
+    'utf8',
+  );
+  check(
+    'E4d Mẫu kính do AI dựng cũng có 4 vật kính (đỏ 4×, vàng 10×, lam 40×, trắng 100×)',
+    aiBuilderSrc.includes('0xDC2626, 0xEAB308, 0x2563EB, 0xF8FAFC') &&
+      aiBuilderSrc.includes('oi < 4'),
+  );
+  const topologySrc = fs.readFileSync(
+    'src/domain/neuralNetworkTopology.ts',
+    'utf8',
+  );
+  check(
+    'E4e Node mạng nơ-ron ghi đúng 4 vật kính + dải phóng đại 40×..1000×',
+    topologySrc.includes('4 vật kính DIN') &&
+      topologySrc.includes('Mâm 4 vật kính 4x, 10x, 40x, 100x') &&
+      topologySrc.includes('40x..1000x'),
+  );
+}
+
 async function main(): Promise<void> {
   testOptics();
   testModel();
   testCatalog();
   testStaleNumbers();
+  await testPreviewFixes();
   console.log(`\nmicroscope: ${checks - failures}/${checks} kiểm tra đạt.`);
   if (failures > 0) {
     console.log(`THẤT BẠI: ${failures} kiểm tra.`);

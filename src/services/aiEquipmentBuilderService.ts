@@ -244,7 +244,7 @@ export const PARAMETRIC_3D_TEMPLATES: ParametricTemplateDefinition[] = [
     badgeIcon: '🔬',
     defaultCategory: 'biology-microscopy',
     geometryStructureSummaryVi:
-      'Chân đế hình móng ngựa đúc nguyên khối, thân giá đỡ cong, bàn để tiêu bản có kẹp giữ, đèn chiếu sáng, mâm xoay 3 vật kính và ống thị kính nghiêng 45°.',
+      'Chân đế hình móng ngựa đúc nguyên khối, thân giá đỡ cong, bàn để tiêu bản có kẹp giữ, đèn chiếu sáng, mâm xoay 4 vật kính và ống thị kính nghiêng 45°.',
     mappedParametersVi: [
       'Chiều cao × Rộng × Bề dày kính hiển vi (cm)',
       'Độ phóng đại thị kính / vật kính (40× → 400×)',
@@ -2599,7 +2599,7 @@ export function synthesizeSmartBlueprint(
     structuralComponents = [
       'Chân đế kính hiển vi hình móng ngựa và thân giá đỡ cong cứng cáp',
       'Bàn để tiêu bản có kẹp giữ, gương/đèn chiếu sáng và ốc chỉnh tinh/sơ cấp',
-      'Mâm xoay 3 vật kính và ống thị kính nghiêng 45°',
+      'Mâm xoay 4 vật kính và ống thị kính nghiêng 45°',
     ];
   } else {
     // custom-apparatus: Dụng cụ chuyên biệt bóc tách trực tiếp từ hình ảnh thực tế + mô tả ngoại hình + hoạt động
@@ -5245,7 +5245,7 @@ ${JSON.stringify(manifestJson, null, 2)}
         glassSlide.position.set(0, stageY + 0.008, d * 0.08);
         group.add(glassSlide);
 
-        // Mâm xoay 3 vật kính (Revolving Nosepiece Turret)
+        // Mâm xoay 4 vật kính (Revolving Nosepiece Turret)
         var turretGroup = new THREE.Group();
         turretGroup.name = 'dynamic_pivot';
         turretGroup.position.set(0, stageY + armH * 0.28, d * 0.06);
@@ -5256,9 +5256,9 @@ ${JSON.stringify(manifestJson, null, 2)}
         );
         turretGroup.add(turretDisc);
 
-        var objColors = [0xDC2626, 0xEAB308, 0x2563EB];
-        for (var oi = 0; oi < 3; oi++) {
-          var ang = (oi * Math.PI * 2) / 3;
+        var objColors = [0xDC2626, 0xEAB308, 0x2563EB, 0xF8FAFC];
+        for (var oi = 0; oi < 4; oi++) {
+          var ang = (oi * Math.PI) / 2;
           var objLen = 0.032 + oi * 0.008;
           var objGroup = new THREE.Group();
           objGroup.position.set(Math.cos(ang) * w * 0.11, -objLen / 2 - 0.006, Math.sin(ang) * w * 0.11);

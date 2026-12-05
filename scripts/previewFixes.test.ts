@@ -16,7 +16,10 @@
  *   không test được bằng unit test — kiểm chứng bằng Preview.
  */
 
+import { readFileSync } from 'node:fs';
 import { MOCK_EQUIPMENT_ASSETS } from '../src/data/mockCatalog';
+import permanentlyDeletedAssets from '../src/data/permanentlyDeletedAssets.json';
+import trashedEquipment from '../src/data/trashedEquipment.json';
 import {
   NEURAL_DEVICE_NODES,
   NEURAL_SYNAPSE_EDGES,
@@ -160,6 +163,61 @@ console.log('C. Công thức LaTeX → Unicode (lỗi 4)');
     'C1h Không còn dấu $ hay lệnh LaTeX trong kết quả',
     !latexToUnicode('4\\text{Al} + 3\\text{O}_2 \\rightarrow 2\\text{Al}_2\\text{O}_3').includes('$') &&
       !latexToUnicode('4\\text{Al} + 3\\text{O}_2 \\rightarrow 2\\text{Al}_2\\text{O}_3').includes('\\'),
+  );
+}
+
+console.log('D. Số đếm 116 vs 129 (lỗi Preview 05/12/2026 — KHÔNG phải thiếu món)');
+{
+  // Trang chủ + thư viện hiện "116 thiết bị" trong khi catalog có 129 mục.
+  // Không thiếu món nào: 13 mục bị trừ là 13 THIẾT BỊ đã xóa vĩnh viễn theo
+  // danh sách chủ đích permanentlyDeletedAssets.json (còn nằm trong
+  // mockCatalog làm dữ liệu, nhưng repository lọc ra lúc chạy); 13 mẫu vật
+  // còn đủ, nằm ở tab riêng "Vật mẫu" trong thư viện.
+  const catalogIds = new Set(MOCK_EQUIPMENT_ASSETS.map((a) => a.assetId));
+  const deletedList = permanentlyDeletedAssets as unknown as string[];
+  const deletedPresent = deletedList.filter((id) => catalogIds.has(id));
+  const deletedKinds = new Set(
+    MOCK_EQUIPMENT_ASSETS.filter((a) => deletedPresent.includes(a.assetId)).map(
+      (a) => a.kind,
+    ),
+  );
+  const specimens = MOCK_EQUIPMENT_ASSETS.filter((a) => a.kind === 'specimen');
+  const specimensDeleted = specimens.filter((a) =>
+    deletedPresent.includes(a.assetId),
+  );
+  const visibleTotal = MOCK_EQUIPMENT_ASSETS.length - deletedPresent.length;
+  check(
+    'D1a Danh sách xóa vĩnh viễn có 20 id, 13 id còn trong catalog',
+    deletedList.length === 20 && deletedPresent.length === 13,
+    `list=${deletedList.length} present=${deletedPresent.length}`,
+  );
+  check(
+    'D1b 13 id bị trừ đều là thiết bị (không có mẫu vật nào bị xóa)',
+    deletedKinds.size === 1 && deletedKinds.has('equipment'),
+    `kinds=${[...deletedKinds].join(',')}`,
+  );
+  check(
+    'D1c Số đếm hiển thị 116 = 129 catalog − 13 đã xóa vĩnh viễn',
+    visibleTotal === 116,
+    `got ${visibleTotal}`,
+  );
+  check(
+    'D1d 13 mẫu vật còn đủ trong catalog (0 mẫu vật bị xóa)',
+    specimens.length === 13 && specimensDeleted.length === 0,
+    `specimens=${specimens.length} deleted=${specimensDeleted.length}`,
+  );
+  check(
+    'D1e Thùng rác khởi đầu rỗng (không món nào bị giấu thêm)',
+    Array.isArray(trashedEquipment) && trashedEquipment.length === 0,
+  );
+  const sidebarSrc = readFileSync(
+    'src/components/student/StudentEquipmentSidebar.tsx',
+    'utf8',
+  );
+  check(
+    'D1f Thư viện có tab riêng "Vật mẫu" cho 13 mẫu vật (không bị chìm trong 116)',
+    sidebarSrc.includes("{ id: 'specimens', label: 'Vật mẫu' }") &&
+      sidebarSrc.includes("asset.kind === 'specimen'"),
   );
 }
 

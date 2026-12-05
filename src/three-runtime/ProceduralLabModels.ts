@@ -4279,7 +4279,15 @@ export function buildProceduralEquipmentGroup(
     // chân đế (0,36 m) để không bị lơ lửng trên sàn.
     case 'skeleton': {
       addContactShadow(root, 0.36, 0.33);
-      root.add(buildSkeletonModel());
+      const skeletonModel = buildSkeletonModel();
+      // Runtime (spinGroup / regionGroups / detached) gắn trên root TRONG
+      // của buildSkeletonModel; đưa thêm tham chiếu lên root ngoài để
+      // getSkeletonRuntime(instanceGroup) tìm được — lookup chỉ đi lên cây
+      // cha, không tìm xuống con. (Không clone nhóm này: xem AssetLoader —
+      // runtime có tham chiếu vòng nên clone sẽ ném lỗi JSON.)
+      root.userData.skeletonRuntime =
+        skeletonModel.userData.skeletonRuntime;
+      root.add(skeletonModel);
       break;
     }
 

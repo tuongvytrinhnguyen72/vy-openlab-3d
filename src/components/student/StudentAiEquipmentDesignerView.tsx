@@ -27,6 +27,7 @@ import {
   evaluateEquipmentClarificationNeed,
   getParametricTemplateById,
   generateAiEquipmentDesign,
+  synthesizeSmartBlueprint,
 } from '../../services/aiEquipmentBuilderService';
 // FIX 1–5: logic thuần cho studio AI (làm tròn, chuẩn hóa phác thảo,
 // tự điền mẫu, kiểm tra dữ liệu, gợi ý hỏi đáp, nguyên lý hoạt động).
@@ -801,7 +802,9 @@ export const StudentAiEquipmentDesignerView: React.FC<
       setIs2DSketchApproved(false);
       setPreviewMode('sketch-2d');
       setStatusBanner(
-        `AI đã lập xong "Bản phác thảo cấu trúc 2D" cho "${cleanedName}". Vui lòng kiểm tra sơ đồ cấu tạo 2D và bấm [✔ Phác thảo đã OK, Tiến hành dựng 3D]!`,
+        result.source === 'smart-synthesizer'
+          ? `AI tạm hết hạn mức nên đã dựng "Bản phác thảo cấu trúc 2D" cho "${cleanedName}" NGAY TẠI MÁY (không cần AI). Vui lòng kiểm tra sơ đồ cấu tạo 2D và bấm [✔ Phác thảo đã OK, Tiến hành dựng 3D]!`
+          : `AI đã lập xong "Bản phác thảo cấu trúc 2D" cho "${cleanedName}". Vui lòng kiểm tra sơ đồ cấu tạo 2D và bấm [✔ Phác thảo đã OK, Tiến hành dựng 3D]!`,
       );
     } catch {
       setStatusBanner(
@@ -810,6 +813,85 @@ export const StudentAiEquipmentDesignerView: React.FC<
     } finally {
       setIsAiGenerating(false);
       setIsRefiningModel(false);
+    }
+  };
+
+  /**
+   * Dựng phác thảo 2D + gói module NGAY TẠI MÁY (không cần AI) từ thông tin
+   * đã nhập ở Bước 1–2: dùng khi AI hết hạn mức ("Quota exceeded") hoặc
+   * người dùng chưa muốn nhờ AI. Bản phác thảo vẫn phải được duyệt ở
+   * Bước 3 rồi mới hiện bước chọn nguyên lý và lưu được — không bỏ qua
+   * bước nào, chỉ bỏ qua cuộc gọi AI.
+   */
+  const handleBuildLocallyFromForm = () => {
+    if (isAiGenerating) return;
+    const localName = nameVi.trim() || 'Dụng cụ thí nghiệm 3D';
+    const parsedCap = parseOptionalDecimal(capacityMl);
+    const localSpec: AiEquipmentInputSpec = {
+      templateId: selectedTemplateId || undefined,
+      nameVi: localName,
+      category:
+        (category as EquipmentCategoryId) || 'measuring-instrument',
+      subject,
+      heightCm: parseDecimalNumber(heightCm, 16),
+      widthCm: parseDecimalNumber(widthCm, 12),
+      depthCm: parseDecimalNumber(depthCm, 10),
+      massG: parseDecimalNumber(massG, 200),
+      focalLengthCm: parseOptionalDecimal(focalLengthCm),
+      capacityMl: parsedCap,
+      rangeMax: parsedCap || 100,
+      leastCount: 0.1,
+      unitLabel: parsedCap ? 'ml' : 'đơn vị',
+      material:
+        material.trim() ||
+        'Hợp kim Kim loại, Thủy tinh Borosilicate & Nhựa kỹ thuật ABS',
+      description: description.trim() || localName,
+      appearancePrompt: description.trim() || localName,
+      operationPrompt: operationPrompt.trim(),
+      referenceUrl: referenceUrl.trim() || undefined,
+      imageDataUrl: uploadedImageDataUrl,
+      imageDataUrls: uploadedImages.map((img) => img.dataUrl),
+      detectedImagePrimaryHex,
+      detectedImageSecondaryHex,
+      detectedImageAccentHex,
+      imageVisionTelemetry: detectedImageVisionTelemetry,
+      clarificationMemory,
+    };
+    try {
+      const localBlueprint = synthesizeSmartBlueprint(localSpec);
+      // FIX 1 — Chuẩn hóa khối phác thảo như đường AI (tổng chiều cao các
+      // khối = chiều cao đã nhập, Ø khối chính = Ø đã nhập).
+      const normalizedBlueprint: AiEquipmentBlueprint = {
+        ...localBlueprint,
+        customParts: localBlueprint.customParts
+          ? normalizeSketchParts(
+              localBlueprint.customParts,
+              localBlueprint.baseShapeType === 'Cylinder',
+            )
+          : localBlueprint.customParts,
+      };
+      const localHtml = buildHtmlModuleFromBlueprint(
+        localSpec,
+        normalizedBlueprint,
+      );
+      const localPkg = htmlEquipmentModuleRegistry.parseHtmlModule(localHtml);
+      setGeneratedBlueprint(normalizedBlueprint);
+      setSelectedOperatingPrinciple(null);
+      setGeneratedHtmlSource(localHtml);
+      setGeneratedPackage({ ...localPkg });
+      livePkgRef.current = localPkg;
+      setLiveControlValue(normalizedBlueprint.controlDefault);
+      setClarificationCheck(null);
+      setShowRefinementBox(true);
+      setIs2DSketchApproved(false);
+      setPreviewMode('sketch-2d');
+      setStatusBanner(
+        `Đã dựng xong "Bản phác thảo cấu trúc 2D" cho "${normalizedBlueprint.nameVi}" NGAY TẠI MÁY (không cần AI). Vui lòng kiểm tra sơ đồ cấu tạo 2D và bấm [✔ Phác thảo đã OK, Tiến hành dựng 3D]!`,
+      );
+    } catch {
+      setStatusBanner(
+        'Không dựng được phác thảo từ thông tin đã nhập. Vui lòng kiểm tra lại tên, kích thước và thử lại.',
+      );
     }
   };
 
@@ -3323,6 +3405,27 @@ export const StudentAiEquipmentDesignerView: React.FC<
                             : 'Nhờ AI phân tích và chế tạo dụng cụ'}
                         </span>
                       </button>
+                      <button
+                        type="button"
+                        onClick={handleBuildLocallyFromForm}
+                        disabled={
+                          isAiGenerating || designerValidationErrors.length > 0
+                        }
+                        className="w-full mt-2 py-3 px-5 rounded-[12px] bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[14px] font-black flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+                        title="Dựng phác thảo 2D từ thông tin đã nhập ngay tại máy, không cần AI — dùng khi AI hết hạn mức"
+                      >
+                        <span role="img" aria-hidden="true" className="text-lg">
+                          📐
+                        </span>
+                        <span>
+                          Dựng phác thảo 2D ngay (không cần AI)
+                        </span>
+                      </button>
+                      <p className="mt-1.5 text-[12px] font-semibold opacity-70 leading-relaxed text-center">
+                        AI hết hạn mức vẫn dựng được: nút này dùng phác thảo
+                        tại máy, sau đó vẫn duyệt phác thảo rồi chọn nguyên lý
+                        mới lưu được.
+                      </p>
                     </>
                   );
                 })()}

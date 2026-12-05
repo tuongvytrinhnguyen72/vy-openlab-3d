@@ -156,7 +156,7 @@ export const PREINSTALLED_LIBRARY_REAL_PHOTOS: Record<
     slug: 'optical-microscope-chromosome-slide',
     ext: 'webp',
     mimeType: 'image/webp',
-    caption: 'Kính hiển vi quang học 3 vật kính quan sát tiêu bản tế bào và nhiễm sắc thể',
+    caption: 'Kính hiển vi quang học 4 vật kính quan sát tiêu bản tế bào và nhiễm sắc thể',
     sourceCredit: 'Wikimedia Commons (CC BY-SA)',
   },
   'OL3D-EQP-GLV-0001': {

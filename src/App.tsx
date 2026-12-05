@@ -1575,7 +1575,7 @@ export default function App() {
               galvanometerDeflection: 0.6,
               multimeterMode: 'V',
               multimeterValue: 12.0,
-              magnification: 40,
+              magnification: arch === 'optical-microscope' ? 4 : 40,
               temperatureC:
                 arch === 'ice-cubes-tray'
                   ? -5.0
@@ -2160,7 +2160,7 @@ export default function App() {
             galvanometerDeflection: 0.6,
             multimeterMode: 'V',
             multimeterValue: 12.0,
-            magnification: 40,
+            magnification: kArch === 'optical-microscope' ? 4 : 40,
             isHeating: true,
             weightsPiston1: 0,
             weightsPiston2: 0,

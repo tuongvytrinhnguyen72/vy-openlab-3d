@@ -57,6 +57,7 @@ import {
   NEURAL_DEVICE_NODES,
   NEURAL_SYNAPSE_EDGES,
 } from '../src/domain/neuralNetworkTopology';
+import { OpenLabAssetLoader } from '../src/three-runtime/AssetLoader';
 import {
   buildSkeletonModel,
   detachSkeletonRegion,
@@ -537,11 +538,56 @@ function testCatalogUnchanged(): void {
   );
 }
 
+/**
+ * E. Tháo/lắp qua nhóm dựng bằng OpenLabAssetLoader (khóa lỗi Preview
+ *    05/12/2026): trước đây loader clone prototype làm vỡ runtime nên
+ *    bấm "Tháo xương này ra" không có gì xảy ra và nút "Lắp lại tất cả"
+ *    không bao giờ hiện (nó chỉ render khi detached > 0).
+ */
+async function testLoaderDetachFlow(): Promise<void> {
+  console.log('E. Tháo/lắp qua nhóm dựng bằng OpenLabAssetLoader');
+  const loader = new OpenLabAssetLoader();
+  const skelAsset = MOCK_EQUIPMENT_ASSETS.find(
+    (a) => a.assetId === 'OL3D-EQP-SKL-0001',
+  );
+  check('E1 Có mục xương OL3D-EQP-SKL-0001', skelAsset !== undefined);
+  if (!skelAsset) return;
+  const loaded = await loader.loadInstanceMesh(skelAsset);
+  const rt = getSkeletonRuntime(loaded.root);
+  check('E2 Runtime tìm được từ nhóm đã load', rt !== null);
+  if (!rt) return;
+  check(
+    'E3a Tháo xương đùi (femur) được — như bấm "Tháo xương này ra"',
+    detachSkeletonRegion(rt, 'femur') === true,
+  );
+  check(
+    'E3b Đã tháo: isSkeletonRegionDetached(femur) = true',
+    isSkeletonRegionDetached(rt, 'femur') === true,
+  );
+  check(
+    'E3c Điều kiện hiện "Lắp lại tất cả": detached.length > 0',
+    [...rt.detached].length > 0,
+    `detached=${JSON.stringify([...rt.detached])}`,
+  );
+  check(
+    'E4a Lắp lại tất cả trả về đúng xương đã tháo',
+    (() => {
+      const done = reassembleAllSkeletonRegions(rt);
+      return done.length === 1 && done[0] === 'femur';
+    })(),
+  );
+  check(
+    'E4b Sau khi lắp lại tất cả: không còn xương nào tháo rời',
+    [...rt.detached].length === 0,
+  );
+}
+
 async function main(): Promise<void> {
   testData();
   testDetachModel();
   testDetachedIdentity();
   testCatalogUnchanged();
+  await testLoaderDetachFlow();
   console.log(`\nskeletonDetach: ${checks - failures}/${checks} kiểm tra đạt.`);
   if (failures > 0) {
     console.log(`THẤT BẠI: ${failures} kiểm tra.`);

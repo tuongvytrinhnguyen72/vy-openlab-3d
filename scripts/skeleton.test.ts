@@ -17,6 +17,7 @@
  */
 
 import * as THREE from 'three';
+import * as fs from 'node:fs';
 
 // --- Shim DOM tối thiểu cho builder (texture canvas) — chỉ dùng trong test Node. ---
 function installDomShim(): void {
@@ -57,13 +58,16 @@ import {
   NEURAL_DEVICE_NODES,
   NEURAL_SYNAPSE_EDGES,
 } from '../src/domain/neuralNetworkTopology';
+import { OpenLabAssetLoader } from '../src/three-runtime/AssetLoader';
 import { buildProceduralEquipmentGroup } from '../src/three-runtime/ProceduralLabModels';
 import {
   buildSkeletonModel,
   countSkeletonModelStats,
+  detachSkeletonRegion,
   findSkeletonRegionId,
   getSkeletonRegionFocusWorld,
   getSkeletonRuntime,
+  reassembleAllSkeletonRegions,
   rollSkeletonWheels,
   setSkeletonRegionHighlight,
   setSkeletonYaw,
@@ -551,10 +555,102 @@ function testCatalog(): void {
   );
 }
 
+/**
+ * D. Đường dựng thật qua OpenLabAssetLoader (khóa lỗi Preview 05/12/2026):
+ *    prototype + clone() làm vỡ SkeletonRuntime (userData JSON hóa
+ *    Group/Map/Set có tham chiếu vòng → clone ném "Converting circular
+ *    structure to JSON") nên xương không bao giờ vào scene, tháo rời
+ *    không chạy, và vòng đồng bộ đứt khiến cả kính hiển vi đặt sau xương
+ *    cũng không dựng được. Xương phải đi đường dựng mới từng phiên bản
+ *    (AssetLoader) + runtime phải tìm được từ root ngoài.
+ */
+async function testLoaderPath(): Promise<void> {
+  console.log('D. Đường dựng thật qua OpenLabAssetLoader (lỗi Preview 05/12)');
+  const loader = new OpenLabAssetLoader();
+  const skelAsset = MOCK_EQUIPMENT_ASSETS.find(
+    (a) => a.assetId === 'OL3D-EQP-SKL-0001',
+  );
+  check('D1 Có mục xương OL3D-EQP-SKL-0001', skelAsset !== undefined);
+  if (!skelAsset) return;
+  const loaded1 = await loader.loadInstanceMesh(skelAsset);
+  let meshes1 = 0;
+  loaded1.root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) meshes1 += 1;
+  });
+  const box1 = new THREE.Box3().setFromObject(loaded1.root);
+  const size1 = new THREE.Vector3();
+  box1.getSize(size1);
+  check(
+    'D2a Loader dựng được xương (198 mesh, cao ~1,77 m, không rỗng)',
+    meshes1 === 198 && size1.y > 1.7 && size1.y < 1.85,
+    `meshes=${meshes1} height=${size1.y.toFixed(2)}`,
+  );
+  const rt1 = getSkeletonRuntime(loaded1.root);
+  check(
+    'D2b Runtime tìm được từ root ngoài (không chỉ root trong)',
+    rt1 !== null,
+  );
+  check(
+    'D2c Runtime còn nguyên: spinGroup là Group, regionGroups/detached còn hàm',
+    rt1 !== null &&
+      rt1.spinGroup instanceof THREE.Group &&
+      typeof rt1.regionGroups?.get === 'function' &&
+      typeof rt1.detached?.has === 'function',
+  );
+  if (rt1) {
+    check(
+      'D2d Tháo xương đùi qua runtime của nhóm đã load: tháo được',
+      detachSkeletonRegion(rt1, 'femur') === true,
+    );
+    check(
+      'D2e Xương đùi đã vào tập detached (điều kiện hiện nút "Lắp lại tất cả")',
+      rt1.detached.has('femur'),
+    );
+    const done = reassembleAllSkeletonRegions(rt1);
+    check(
+      'D2f Lắp lại tất cả trả về đúng xương đã tháo',
+      done.length === 1 && done[0] === 'femur',
+      `got ${JSON.stringify(done)}`,
+    );
+  }
+  const loaded2 = await loader.loadInstanceMesh(skelAsset);
+  const rt2 = getSkeletonRuntime(loaded2.root);
+  check(
+    'D3 Lần load thứ hai vẫn dựng mới, root khác, runtime còn nguyên (không clone vỡ)',
+    loaded2.root !== loaded1.root &&
+      rt2 !== null &&
+      rt2.spinGroup instanceof THREE.Group &&
+      typeof rt2.regionGroups?.get === 'function',
+  );
+
+  const assetLoaderSrc = fs.readFileSync(
+    'src/three-runtime/AssetLoader.ts',
+    'utf8',
+  );
+  check(
+    'D4 AssetLoader đưa xương vào đường dựng mới (không qua prototype clone)',
+    assetLoaderSrc.includes("proceduralArchetype === 'skeleton'"),
+  );
+  const viewportSrc = fs.readFileSync(
+    'src/three-runtime/LabViewport3D.tsx',
+    'utf8',
+  );
+  check(
+    'D5 Khung 360° riêng cho xương (thu nhỏ 0.5×, camera lùi xa) để thấy trọn 1,77 m',
+    viewportSrc.includes("arch === 'skeleton'") &&
+      viewportSrc.includes('defaultScale: 0.5'),
+  );
+  check(
+    'D6 Vòng đồng bộ không đứt khi một món dựng lỗi (try/catch quanh loadInstanceMesh)',
+    viewportSrc.includes('Không dựng được mô hình 3D cho'),
+  );
+}
+
 async function main(): Promise<void> {
   testData();
   testModel();
   testCatalog();
+  await testLoaderPath();
   console.log(`\nskeleton: ${checks - failures}/${checks} kiểm tra đạt.`);
   if (failures > 0) {
     console.log(`THẤT BẠI: ${failures} kiểm tra.`);

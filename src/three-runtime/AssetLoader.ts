@@ -77,7 +77,14 @@ export class OpenLabAssetLoader {
       isHoachatBottleArchetype(asset.geometry.proceduralArchetype) ||
       asset.geometry.proceduralArchetype === 'chemical-lab-spoon' ||
       asset.geometry.proceduralArchetype === 'moment-torque-stand' ||
-      asset.geometry.proceduralArchetype === 'moment-hooked-weight-box'
+      asset.geometry.proceduralArchetype === 'moment-hooked-weight-box' ||
+      // Bộ xương người: buildSkeletonModel gắn SkeletonRuntime (Group/Map/Set
+      // sống + tham chiếu vòng) vào userData — Object3D.clone() JSON hóa
+      // userData nên clone sẽ ném "Converting circular structure to JSON"
+      // và KHÔNG có nhóm nào được thêm vào scene (xương vô hình, tháo rời
+      // không chạy, đồng thời làm đứt vòng đồng bộ khiến các món đặt sau
+      // xương cũng không bao giờ được dựng). Dựng mới từng phiên bản.
+      asset.geometry.proceduralArchetype === 'skeleton'
     ) {
       // Với dụng cụ tùy chỉnh / AI hoặc hệ quang học có Canvas màn hứng quang phổ & rig động trong userData,
       // khởi tạo trực tiếp từng phiên bản để bảo toàn nguyên vẹn HTMLCanvasElement & THREE.CanvasTexture.
