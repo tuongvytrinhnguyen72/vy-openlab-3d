@@ -6547,7 +6547,7 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     "physicsFidelityLevel": "L3",
     "materialCategory": "stainless-steel",
     "tags": ["kep-gap", "panh", "tongs", "kep", "vat-nong", "cam-vat-nong", "hoa-chat"],
-    "summary": "Kẹp gắp kim loại dài 22 cm bằng thép không gỉ, hai càng có răng cưa ở đầu kẹp. Nguyên lý: kẹp giữ vật nóng / hóa chất nguy hiểm ở khoảng cách an toàn, tay không chạm trực tiếp. Dùng để gắp mẩu natri ra khỏi lọ dầu (thí nghiệm 2Na + Cl₂ → 2NaCl) và mọi thao tác cầm vật nóng trong phòng thí nghiệm.",
+    "summary": "Kẹp gắp kim loại dài ~15 cm bằng thép không gỉ Inox 304, hai nhánh thép dẹt đối xứng hàn chập + bo tròn ở đuôi, mở chữ V nhẹ (hở ~1,2 cm ở đầu mũi lúc nghỉ), vân khía ngang chống trượt ở giữa mặt ngoài 2 nhánh, răng cưa nhỏ ở mặt trong 2 đầu mũi. Nguyên lý: kẹp giữ vật nóng / hóa chất nguy hiểm ở khoảng cách an toàn, tay không chạm trực tiếp. Dùng để gắp mẩu natri ra khỏi lọ dầu (thí nghiệm 2Na + Cl₂ → 2NaCl), hạt kẽm, mẩu giấy pH và dây sắt xoắn, và mọi thao tác cầm vật nóng trong phòng thí nghiệm.",
     "textbookRef": {
       "bookTitle": "Khoa học tự nhiên 9 — Kết nối tri thức với cuộc sống",
       "chapter": "Kim loại",
@@ -6566,18 +6566,21 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "proceduralArchetype": "metal-tongs",
       "upAxis": "Y",
       "anchor": "base-center",
-      "boundingBoxM": { "width": 0.22, "height": 0.012, "depth": 0.03 },
+      "boundingBoxM": { "width": 0.154, "height": 0.004, "depth": 0.02 },
       "dimensions": {
-        "height": { "value": 12, "unit": "mm", "status": "verified" },
-        "widthOrDiameter": { "value": 220, "unit": "mm", "status": "verified" },
-        "depth": { "value": 30, "unit": "mm", "status": "verified" }
+        "height": { "value": 4, "unit": "mm", "status": "verified" },
+        "widthOrDiameter": { "value": 154, "unit": "mm", "status": "verified" },
+        "depth": { "value": 20, "unit": "mm", "status": "verified" }
       },
-      "triangleCount": 900,
-      "materialCount": 2,
+      "triangleCount": 1356,
+      "materialCount": 6,
       "namedNodes": [
-        { "nodeName": "root", "role": "root", "description": "Kẹp gắp kim loại dài 22 cm" },
-        { "nodeName": "tips", "role": "body", "description": "Đầu kẹp có răng cưa giữ vật" },
-        { "nodeName": "sodium", "role": "body", "description": "Mẩu natri đang được kẹp giữ (hiện khi lấy natri)" }
+        { "nodeName": "root", "role": "root", "description": "Kẹp gắp kim loại dài ~15 cm (Inox 304)" },
+        { "nodeName": "tips", "role": "body", "description": "Đầu kẹp có răng cưa giữ vật, hở ~1,2 cm lúc nghỉ" },
+        { "nodeName": "sodium", "role": "body", "description": "Mẩu natri đang được kẹp giữ (hiện khi lấy natri)" },
+        { "nodeName": "zinc", "role": "body", "description": "Hạt kẽm đang được kẹp giữ (hiện khi múc hạt kẽm)" },
+        { "nodeName": "phstrip", "role": "body", "description": "Mẩu giấy pH đang được kẹp giữ (hiện khi gắp mẩu giấy)" },
+        { "nodeName": "wire", "role": "body", "description": "Dây sắt xoắn đang được kẹp giữ (hiện khi chuẩn bị dây Fe)" }
       ],
       "scaleValidation": "verified"
     },
@@ -6588,7 +6591,7 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
     "measurementMetadata": {
       "isMeasuringInstrument": false,
       "zeroOffsetSupported": false,
-      "referenceStandard": "Panh thép · Kẹp gắp 22 cm"
+      "referenceStandard": "Panh thép Inox 304 · Kẹp gắp ~15 cm"
     },
     "capabilities": [
       { "id": "selectable", "state": "implemented" },

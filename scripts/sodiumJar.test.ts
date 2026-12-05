@@ -26,6 +26,15 @@
  *  E. Tích hợp qua model thật: catalog có lọ OL3D-EQP-CHM-NA, model lọ
  *     có nắp bấm được (`isNaClSodiumCap`), các dụng cụ của quy trình
  *     (dao, kẹp, cân, đĩa, chậu) đều có trong catalog.
+ *  F. Đường kéo-thả kẹp gắp natri (Tran báo 23:55 +07 2026-12-05: dùng
+ *     kẹp gắp KHÔNG được — hệ slot chỉ có nhánh gắp giấy, không có nhánh
+ *     nào cho lọ natri): định tuyến gắp natri bằng kẹp + action engine
+ *     đúng như nút bấm (NaCl 'take-sodium' / NaH2O 'place-block-on-dish'),
+ *     nắp đóng thì cả slot lẫn engine đều chặn.
+ *  G. Model lọ natri sau khi sửa nắp xuyên thấu (Tran báo 23:55): nắp
+ *     đục + đậy kín chạm miệng lọ (y = 0,11, không còn hở 1 cm), thân
+ *     thủy tinh DoubleSide, có viền miệng lọ đọc được; vẫn đủ 3 khối
+ *     natri + lớp dầu.
  */
 
 function installDomShim(): void {
@@ -60,8 +69,15 @@ function installDomShim(): void {
 }
 installDomShim();
 
+import * as THREE from 'three';
 import { MOCK_EQUIPMENT_ASSETS } from '../src/data/mockCatalog';
 import { buildProceduralEquipmentGroup } from '../src/three-runtime/ProceduralLabModels';
+import {
+  buildSodiumBottleModel,
+  stepNaClSodiumBottleAnimation,
+} from '../src/three-runtime/NaCl3D';
+import { resolveTongsSodiumGrabTarget } from '../src/domain/tongsSodiumGrab';
+import { readFileSync } from 'node:fs';
 import {
   initialNaClState,
   naClReduce,
@@ -359,11 +375,173 @@ function testIntegration(): void {
   }
 }
 
+function testTongsGrabSodium(): void {
+  console.log('\nF. Đường kéo-thả kẹp gắp natri (Tran báo: kẹp không gắp được)');
+  check(
+    'F1. Có bình clo + chưa lấy natri → kẹp gắp cho Na+Cl₂',
+    resolveTongsSodiumGrabTarget(true, false, false, false) === 'na-cl',
+  );
+  check(
+    'F2. Bình clo đã lấy + có đĩa Petri chưa có khối → kẹp gắp cho Na+H₂O',
+    resolveTongsSodiumGrabTarget(true, true, true, false) === 'na-h2o',
+  );
+  check(
+    'F3. Cả hai thí nghiệm đã lấy natri → kẹp không gắp được gì',
+    resolveTongsSodiumGrabTarget(true, true, true, true) === null,
+  );
+  check(
+    'F4. Không có bình clo lẫn đĩa Petri → kẹp không gắp được gì',
+    resolveTongsSodiumGrabTarget(false, false, false, false) === null,
+  );
+  // F5/F6: action engine đúng như nút bấm trong panel (đường kéo-thả
+  // chạy đúng action này, kèm đủ guard của engine).
+  let c = initialNaClState();
+  c = naClReduce(c, { type: 'toggle-ppe' }).state;
+  c = naClReduce(c, { type: 'open-sodium-cap' }).state;
+  c = naClReduce(c, { type: 'choose-mass', massG: 0.5 }).state;
+  const rTake = naClReduce(c, { type: 'take-sodium', toolsReady: true });
+  check(
+    'F5. Na+Cl₂: kéo kẹp tới lọ mở nắp → take-sodium chạy, lấy được natri',
+    rTake.ok && rTake.state.sodiumTaken,
+    rTake.hint,
+  );
+  let cClosed = initialNaClState();
+  cClosed = naClReduce(cClosed, { type: 'toggle-ppe' }).state;
+  cClosed = naClReduce(cClosed, { type: 'choose-mass', massG: 0.5 }).state;
+  const rTakeClosed = naClReduce(cClosed, {
+    type: 'take-sodium',
+    toolsReady: true,
+  });
+  check(
+    'F6. Na+Cl₂: nắp lọ còn đóng → engine chặn, không lấy được natri',
+    rTakeClosed.ok === false && !rTakeClosed.state.sodiumTaken,
+    rTakeClosed.hint,
+  );
+  let s = initialNaH2OState();
+  s = naH2OReduce(s, { type: 'toggle-goggles' }).state;
+  s = naH2OReduce(s, { type: 'toggle-gloves' }).state;
+  s = naH2OReduce(s, { type: 'open-sodium-cap' }).state;
+  const rPlace = naH2OReduce(s, {
+    type: 'place-block-on-dish',
+    dishReady: true,
+    toolsReady: true,
+  });
+  check(
+    'F7. Na+H₂O: kéo kẹp tới lọ mở nắp → place-block-on-dish chạy, khối lên đĩa',
+    rPlace.ok && rPlace.state.blockOnDish,
+    rPlace.hint,
+  );
+  // F8: đường kéo-thả đã nối dây trong viewport (slot + chặn thả chuột).
+  const viewportSrc = readFileSync(
+    'src/three-runtime/LabViewport3D.tsx',
+    'utf-8',
+  );
+  check(
+    "F8. Viewport có slot 'tongs-grab-sodium' (kẹp + lọ natri + nắp mở)",
+    viewportSrc.includes("'tongs-grab-sodium'") &&
+      viewportSrc.includes("arch === 'chemical-bottle-na-metal'") &&
+      viewportSrc.includes('naClSodiumCapOpen'),
+  );
+  check(
+    'F9. Viewport chặn thả chuột gọi handleTongsGrabSodium cho slot này',
+    viewportSrc.includes('handleTongsGrabSodium'),
+  );
+}
+
+function testSodiumJarModel(): void {
+  console.log('\nG. Model lọ natri sau khi sửa nắp xuyên thấu');
+  const bottle = buildSodiumBottleModel();
+  const cap = bottle.getObjectByName('na_cap');
+  check('G1. Lọ có nắp na_cap', cap !== undefined);
+  if (cap) {
+    // Nắp là một Group chứa mesh nắp; mesh nắp phải đục (không trong suốt).
+    const capMeshes: THREE.Mesh[] = [];
+    cap.traverse((o) => {
+      if (o instanceof THREE.Mesh) capMeshes.push(o);
+    });
+    const capMesh = capMeshes[0] ?? null;
+    const mat = capMesh
+      ? (capMesh.material as THREE.MeshStandardMaterial)
+      : null;
+    check(
+      'G2. Vật liệu nắp đục (transparent=false, opacity=1)',
+      mat !== null && mat.transparent === false && mat.opacity === 1,
+      mat ? `transparent=${mat.transparent} opacity=${mat.opacity}` : 'không có mesh nắp',
+    );
+    // Nắp đậy kín chạm đúng miệng lọ (thân lọ cao 0,11 m) — không còn
+    // lơ lửng hở 1 cm như trước (lỗi Tran báo: đầu lọ xuyên thấu).
+    const closedInst = {
+      instanceState: { naClSodiumCapOpen: false },
+    } as unknown as Parameters<typeof stepNaClSodiumBottleAnimation>[1];
+    for (let i = 0; i < 60; i++) {
+      stepNaClSodiumBottleAnimation(bottle, closedInst, 0.016);
+    }
+    check(
+      'G3. Nắp đậy kín chạm miệng lọ (y ≈ 0,11), không hở',
+      approx(cap.position.y, 0.11, 0.005),
+      `y=${cap.position.y.toFixed(3)}`,
+    );
+  }
+  // Thân thủy tinh phải đọc được là lọ có thành + miệng (DoubleSide để
+  // nhìn từ trên xuống vẫn thấy thành xa phía trong).
+  let bodyMat: THREE.Material | null = null;
+  let rim: THREE.Object3D | null = null;
+  let sodiumCount = 0;
+  let oilFound = false;
+  bottle.traverse((o) => {
+    if (o.name === 'na_bottle_rim') rim = o;
+    if (o.name === 'na_oil') oilFound = true;
+    if (o instanceof THREE.Mesh) {
+      const m = o as THREE.Mesh;
+      if (m.name.endsWith('_body') && m.name.startsWith('na_chunk_')) {
+        sodiumCount += 1;
+      }
+      const mat = m.material as THREE.MeshPhysicalMaterial;
+      if (
+        mat &&
+        typeof mat.opacity === 'number' &&
+        mat.opacity < 0.5 &&
+        bodyMat === null
+      ) {
+        bodyMat = mat;
+      }
+    }
+  });
+  check(
+    'G4. Thân thủy tinh DoubleSide (nhìn từ trên không xuyên thấu)',
+    bodyMat !== null &&
+      (bodyMat as THREE.MeshPhysicalMaterial).side === THREE.DoubleSide,
+  );
+  check(
+    'G5. Có viền miệng lọ na_bottle_rim ở y ≈ 0,11, nhìn thấy được',
+    rim !== null &&
+      approx((rim as THREE.Object3D).position.y, 0.11, 0.005) &&
+      ((rim as THREE.Mesh).material as THREE.Material).opacity > 0.5,
+    rim ? `y=${(rim as THREE.Object3D).position.y.toFixed(3)}` : 'không có viền',
+  );
+  check(
+    'G6. Vẫn đủ 3 khối natri trong dầu + lớp dầu (không hồi quy)',
+    sodiumCount >= 3 && oilFound,
+    `sodium=${sodiumCount} oil=${oilFound}`,
+  );
+  const jar = MOCK_EQUIPMENT_ASSETS.find(
+    (a) => a.assetId === 'OL3D-EQP-CHM-NA',
+  );
+  check(
+    'G7. Catalog lọ natri cao 0,13 m sau khi hạ nắp (khớp model mới)',
+    jar !== undefined &&
+      approx(jar.geometry.boundingBoxM.height ?? 0, 0.13, 0.001),
+    `h=${jar?.geometry.boundingBoxM.height}`,
+  );
+}
+
 testBasinFlow();
 testDishFlow();
 testClosedCapBlocked();
 testCapDesync();
 testIntegration();
+testTongsGrabSodium();
+testSodiumJarModel();
 
 console.log(`\n${checks - failures}/${checks} checks passed, ${failures} failed.`);
 if (failures > 0) {

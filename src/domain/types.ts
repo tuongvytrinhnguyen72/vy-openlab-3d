@@ -760,6 +760,15 @@ export interface SceneInstance {
     naClNaNotHeatedAttempt?: boolean;
     /** Kẹp gắp đang giữ mẩu natri. */
     naClTongsHolding?: boolean;
+    /** Kẹp gắp đang giữ mẫu nào (ngoài mẩu natri NaCl): 'zinc' = hạt kẽm
+     *  múc từ lọ Zn, 'ph-strip' = mẩu giấy pH/quỳ trên bàn, 'iron-wire' =
+     *  dây sắt xoắn đã chuẩn bị cho Fe + Cl₂. 'none'/undefined = kẹp trống. */
+    tongsHeldKind?: 'none' | 'zinc' | 'ph-strip' | 'iron-wire';
+    /** Khối lượng chất rắn kẹp đang giữ (g) — hạt kẽm múc từ lọ Zn (5,0 g/lần). */
+    tongsHeldSolidMassG?: number;
+    /** Id của mẩu giấy pH/quỳ đang được kẹp giữ (mẩu thật ẩn khỏi bàn,
+     *  hiện ở đầu kẹp; thả ra thì hiện lại đúng vị trí). */
+    tongsHeldInstanceId?: string | null;
     /** Muỗng đốt đang đựng mẩu natri. */
     naClSpoonLoaded?: boolean;
     /** Mẩu natri trong muỗng đốt đã đun nóng (sáng cam). */
@@ -1138,7 +1147,15 @@ export interface SceneInstance {
       | 'litmus-strip-dip'
       | 'litmus-strip-drop'
       | 'tongs-grab-strip'
-      | 'tongs-grab-sodium';
+      | 'tongs-grab-sodium'
+      | 'tongs-grab-zinc'
+      | 'tongs-grab-wire'
+      | 'tongs-heat-wire'
+      | 'tongs-insert-wire'
+      | 'tongs-drop-sodium-spoon'
+      | 'tongs-drop-solid'
+      | 'tongs-grab-phstrip'
+      | 'tongs-drop-strip';
   };
 }
 

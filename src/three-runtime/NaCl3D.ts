@@ -98,6 +98,49 @@ const steelMat = new THREE.MeshStandardMaterial({
   envMapIntensity: 1.4,
 });
 
+/** Thép không gỉ Inox 304 cho kẹp gắp làm lại (đặc tả Tran 2026-12-05):
+ *  màu bạc sáng xước nhẹ #D1D5DB, metalness 0.9, roughness 0.25. */
+const inox304Mat = new THREE.MeshStandardMaterial({
+  color: 0xd1d5db,
+  metalness: 0.9,
+  roughness: 0.25,
+  envMapIntensity: 1.4,
+});
+
+/** Vân khía ngang chống trượt ở giữa mặt ngoài 2 nhánh kẹp: rãnh nổi
+ *  mảnh đều nhau, vẽ bằng CanvasTexture dùng làm bumpMap. Tạo lười
+ *  (lazy) trong buildMetalTongsModel để không chạm document lúc import. */
+let tongsKnurlBumpTex: THREE.CanvasTexture | null | undefined;
+function getTongsKnurlBumpTexture(): THREE.CanvasTexture | null {
+  if (tongsKnurlBumpTex !== undefined) return tongsKnurlBumpTex;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      tongsKnurlBumpTex = null;
+      return null;
+    }
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, 128, 32);
+    // Các rãnh đậm chạy dọc chiều cao mặt kẹp — trên mặt hộp, vạch đứng
+    // của canvas thành rãnh ngang qua bề rộng nhánh (vuông góc chiều dài).
+    ctx.fillStyle = '#2a2a2a';
+    for (let x = 0; x < 128; x += 8) ctx.fillRect(x, 0, 3, 32);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 1);
+    tex.needsUpdate = true;
+    tongsKnurlBumpTex = tex;
+    return tex;
+  } catch {
+    tongsKnurlBumpTex = null;
+    return null;
+  }
+}
+
 const sodiumMetalMat = new THREE.MeshStandardMaterial({
   color: 0xd7dde3,
   metalness: 0.85,
@@ -154,12 +197,51 @@ export function buildSodiumBottleModel(): THREE.Group {
   tagRuntime(root, 'sodium-bottle');
 
   // Thân lọ thủy tinh miệng rộng: Ø 7 cm, cao 11 cm.
+  // Thành lọ phải đọc được cả khi nhìn từ trên xuống lúc nắp đã mở
+  // (Tran báo 23:55 +07 2026-12-05: phần đầu lọ trong suốt, xuyên thấu
+  // luôn). clearGlassMat dùng FrontSide nên thành xa phía trong bị loại
+  // bỏ khi nhìn xuyên qua miệng lọ — dùng DoubleSide để thành trong
+  // phía xa vẫn hiện, cộng viền miệng dày bên dưới.
+  const bodyGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xcbe0f5,
+    transparent: true,
+    opacity: 0.28,
+    roughness: 0.03,
+    metalness: 0.02,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    envMapIntensity: 1.8,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
   const bodyGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.11, 32, 1, true);
-  const body = new THREE.Mesh(bodyGeo, clearGlassMat(0.28));
+  const body = new THREE.Mesh(bodyGeo, bodyGlassMat);
   body.name = 'na_bottle_body';
   body.position.y = 0.055;
   body.renderOrder = 4;
   root.add(body);
+  // Viền miệng lọ dày (miệng rộng Ø 7 cm): đọc được là miệng lọ thủy
+  // tinh ngay cả khi nắp đã mở — không còn khoảng trống xuyên thấu.
+  const rimGeo = new THREE.TorusGeometry(0.035, 0.0028, 12, 48);
+  const rim = new THREE.Mesh(
+    rimGeo,
+    new THREE.MeshPhysicalMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.65,
+      roughness: 0.05,
+      metalness: 0.02,
+      clearcoat: 1.0,
+      envMapIntensity: 1.8,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  rim.name = 'na_bottle_rim';
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.11;
+  rim.renderOrder = 5;
+  root.add(rim);
   const bottomGeo = new THREE.CircleGeometry(0.035, 32);
   const bottom = new THREE.Mesh(
     bottomGeo,
@@ -237,6 +319,9 @@ export function buildSodiumBottleModel(): THREE.Group {
   });
 
   // Nắp vặn nhựa đen (nhấp để mở/đóng — userData để viewport bắt tap).
+  // Nắp ĐẬY KÍN: đáy nắp chạm đúng miệng lọ (thân lọ cao 0,11 m) — trước
+  // đây nắp đặt ở y = 0,12 nên lơ lửng cách miệng lọ 1 cm, lọ không bao
+  // giờ trông như đậy kín (Tran báo 23:55 +07 2026-12-05).
   const capGroup = new THREE.Group();
   capGroup.name = 'na_cap';
   const capGeo = new THREE.CylinderGeometry(0.037, 0.037, 0.02, 32);
@@ -261,7 +346,7 @@ export function buildSodiumBottleModel(): THREE.Group {
     rib.rotation.y = -a;
     capGroup.add(rib);
   }
-  capGroup.position.set(0, 0.12, 0);
+  capGroup.position.set(0, 0.11, 0);
   capGroup.userData.isNaClSodiumCap = true;
   root.add(capGroup);
 
@@ -308,7 +393,7 @@ export function stepNaClSodiumBottleAnimation(
   const open = Boolean(inst.instanceState.naClSodiumCapOpen);
   const target = open
     ? new THREE.Vector3(0.062, 0.012, 0.025)
-    : new THREE.Vector3(0, 0.12, 0);
+    : new THREE.Vector3(0, 0.11, 0);
   const k = Math.min(1, dt * 7);
   cap.position.lerp(target, k);
   if (open) cap.rotation.z = THREE.MathUtils.lerp(cap.rotation.z, 1.35, k);
@@ -847,60 +932,218 @@ export function stepNaClFlaskAnimation(
 /* 3. Kẹp gắp kim loại dài — giữ vật nóng ở khoảng cách an toàn       */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* 3. Kẹp gắp kim loại dài — giữ vật nóng ở khoảng cách an toàn       */
+/* ------------------------------------------------------------------ */
+
+/** Kẹp làm lại theo đặc tả Tran 2026-12-05, bám ảnh mẫu
+ *  kep-dai-nguyen-cay-1.jpg: dài ~15 cm (2 nhánh thép dẹt đối xứng,
+ *  hàn chập + bo tròn ở đuôi, mở chữ V nhẹ, hở ~1,2 cm ở đầu mũi lúc
+ *  nghỉ). Góc nửa mở lúc nghỉ 0,0401 rad (≈2,3°) cho hở ≈ 1,2 cm ở
+ *  đầu mũi (2 × 0,072 × sin 0,0401 ≈ 0,0116 m). */
+export const TONGS_LENGTH_M = 0.144;
+export const TONGS_HALF_LEN_M = TONGS_LENGTH_M / 2;
+export const TONGS_REST_HALF_ANGLE_RAD = 0.0401;
+export const TONGS_CLOSED_HALF_ANGLE_RAD = 0.005;
+/** Đáy model cách mặt bàn 2 mm sau khi căn bằng Box3. */
+export const TONGS_REST_MIN_Y_M = 0.002;
+
 export function buildMetalTongsModel(): THREE.Group {
   const root = new THREE.Group();
   root.name = 'metal-tongs';
   tagRuntime(root, 'metal-tongs');
+  root.userData.tongsGripAngle = TONGS_REST_HALF_ANGLE_RAD;
 
-  // Hai càng thép dài 22 cm, chụm ở đầu kẹp, mở ở chuôi.
-  const armGeo = new THREE.BoxGeometry(0.22, 0.006, 0.014);
-  const armA = new THREE.Mesh(armGeo, steelMat);
-  armA.position.set(0, 0.004, 0.008);
-  armA.rotation.z = 0.03;
-  root.add(armA);
-  const armB = new THREE.Mesh(armGeo, steelMat);
-  armB.position.set(0, 0.004, -0.008);
-  armB.rotation.z = -0.03;
-  root.add(armB);
-  // Khớp nối ở chuôi.
-  const pivot = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.009, 0.009, 0.03, 16),
-    steelMat,
+  const knurlBump = getTongsKnurlBumpTexture();
+  const gripMat = knurlBump
+    ? new THREE.MeshStandardMaterial({
+        color: 0xd1d5db,
+        metalness: 0.9,
+        roughness: 0.25,
+        bumpMap: knurlBump,
+        bumpScale: 0.5,
+        envMapIntensity: 1.4,
+      })
+    : inox304Mat;
+
+  // Toàn bộ phần nhìn thấy gom vào `inner` để căn bằng Box3 ở cuối
+  // (hit-proxy vô hình + các mẩu đang giữ không tính vào hộp căn).
+  const inner = new THREE.Group();
+  inner.name = 'tongs_inner';
+
+  // Hai nhánh thép dẹt đối xứng, pivot tại đuôi (x = -0,072). Mỗi nhánh
+  // là một Group riêng để xoay khép/mở quanh trục Y ở đuôi.
+  const buildBranch = (side: 1 | -1): THREE.Group => {
+    const branch = new THREE.Group();
+    branch.name = side > 0 ? 'tongs_branch_a' : 'tongs_branch_b';
+    branch.position.set(-TONGS_HALF_LEN_M, 0.005, 0);
+    branch.rotation.y =
+      side > 0 ? -TONGS_REST_HALF_ANGLE_RAD : TONGS_REST_HALF_ANGLE_RAD;
+    // Thân nhánh: thanh thép dẹt dài 11,6 cm, rộng 1,1 cm, dày 2,2 mm.
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.116, 0.0022, 0.011),
+      inox304Mat,
+    );
+    bar.position.set(0.058, 0, 0);
+    branch.add(bar);
+    // Đầu mũi thon dần: hẹp còn 6 mm, dày 1,8 mm.
+    const tip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.028, 0.0018, 0.006),
+      inox304Mat,
+    );
+    tip.position.set(0.13, 0, 0);
+    branch.add(tip);
+    // Vân khía ngang chống trượt: tấm nổi mỏng ở giữa mặt ngoài nhánh
+    // (mặt trên), kèm bumpMap rãnh mảnh đều nhau.
+    const grip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.0008, 0.0116),
+      gripMat,
+    );
+    grip.name = side > 0 ? 'tongs_grip_a' : 'tongs_grip_b';
+    grip.position.set(0.055, 0.0015, 0);
+    branch.add(grip);
+    // Răng cưa nhỏ ở mặt trong 2 đầu mũi (3 mấu mỗi nhánh) giúp kẹp chặt.
+    for (const tx of [0.128, 0.134, 0.14]) {
+      const tooth = new THREE.Mesh(
+        new THREE.BoxGeometry(0.002, 0.0012, 0.0012),
+        inox304Mat,
+      );
+      tooth.position.set(tx, 0, -side * 0.0024);
+      branch.add(tooth);
+    }
+    return branch;
+  };
+  const branchA = buildBranch(1);
+  const branchB = buildBranch(-1);
+  inner.add(branchA, branchB);
+
+  // Mối hàn chập liền mạch ở đuôi: đĩa tròn nối 2 nhánh + đầu đuôi bo
+  // tròn (nửa cầu dẹt), đúng ảnh mẫu.
+  const weld = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.007, 0.007, 0.003, 20),
+    inox304Mat,
   );
-  pivot.rotation.x = Math.PI / 2;
-  pivot.position.set(-0.105, 0.004, 0);
-  root.add(pivot);
-  // Đầu kẹp có răng cưa (2 mấu nhỏ mỗi càng).
-  [0.008, -0.008].forEach((z) => {
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.008, 0.006), steelMat);
-    tip.position.set(0.115, 0.004, z * 0.7);
-    root.add(tip);
-  });
-  // Mẩu natri đang được kẹp giữ (hiện khi lấy natri).
+  weld.position.set(-TONGS_HALF_LEN_M, 0.005, 0);
+  inner.add(weld);
+  const tailCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.006, 16, 12),
+    inox304Mat,
+  );
+  tailCap.scale.set(1.4, 0.35, 1.1);
+  tailCap.position.set(-0.074, 0.005, 0);
+  inner.add(tailCap);
+
+  // Mẩu natri đang được kẹp giữ (hiện khi lấy natri). Đặt sao cho đáy
+  // mẩu vẫn ≥ mặt bàn + 2 mm khi kẹp nghỉ trên bàn (xem căn Box3 dưới).
   const held = new THREE.Mesh(
-    new THREE.BoxGeometry(0.012, 0.01, 0.01),
+    new THREE.BoxGeometry(0.01, 0.006, 0.008),
     sodiumMetalMat,
   );
   held.name = 'tongs_sodium';
   held.visible = false;
-  held.position.set(0.118, 0.004, 0);
-  root.add(held);
+  held.position.set(0.07, 0.0059, 0);
+  inner.add(held);
+  // Hạt kẽm đang được kẹp giữ (hiện khi múc hạt kẽm từ lọ Zn).
+  const heldZinc = new THREE.Mesh(
+    new THREE.SphereGeometry(0.004, 12, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0x9ca3af,
+      metalness: 0.7,
+      roughness: 0.35,
+    }),
+  );
+  heldZinc.name = 'tongs_zinc';
+  heldZinc.scale.set(1, 0.7, 1);
+  heldZinc.visible = false;
+  heldZinc.position.set(0.07, 0.0058, 0);
+  inner.add(heldZinc);
+  // Mẩu giấy pH đang được kẹp giữ (hiện khi gắp mẩu giấy trên bàn).
+  const heldStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.032, 0.0006, 0.009),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9 }),
+  );
+  heldStrip.name = 'tongs_phstrip';
+  heldStrip.visible = false;
+  heldStrip.position.set(0.072, 0.005, 0);
+  inner.add(heldStrip);
+  // Dây sắt xoắn đang được kẹp giữ (hiện khi chuẩn bị dây Fe + Cl₂):
+  // 3 vòng xuyến đọc như một đoạn lò xo ngắn ở đầu mũi kẹp.
+  const heldWire = new THREE.Group();
+  heldWire.name = 'tongs_wire';
+  heldWire.visible = false;
+  const wireMat = new THREE.MeshStandardMaterial({
+    color: 0x9aa3ab,
+    metalness: 0.9,
+    roughness: 0.35,
+  });
+  for (const wx of [0.066, 0.072, 0.078]) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.003, 0.0005, 6, 16),
+      wireMat,
+    );
+    ring.rotation.y = Math.PI / 2;
+    ring.position.set(wx, 0.0064, 0);
+    heldWire.add(ring);
+  }
+  inner.add(heldWire);
 
-  // Đợt sửa 2026-12-04 việc 2 — Hit-proxy vô hình bao quanh toàn bộ kẹp
-  // (22 cm): 2 càng thép chỉ dày 6 mm nên vùng bấm thật quá nhỏ, học
-  // sinh gần như không cầm/kéo được kẹp, nhất là trên cảm ứng. Hộp
-  // 0,26 × 0,04 × 0,06 m này là vùng bấm thiết kế; bộ lọc
-  // isPreciselyPickableHit cho qua nhờ cờ `tongsHitProxy` (theo đúng
-  // mẫu robervalWeightHitProxy của quả cân).
+  // Chống xuyên mặt bàn: căn bằng Box3().setFromObject() trên các phần
+  // nhìn thấy được sao cho box.min.y === 0,002 (mặt bàn + 2 mm) — tuyệt
+  // đối không chìm hay xuyên mặt gỗ. Các mẩu đang giữ (ẩn mặc định) và
+  // hit-proxy vô hình không tính vào hộp căn.
+  const levelBox = new THREE.Box3();
+  for (const part of [branchA, branchB, weld, tailCap]) {
+    levelBox.expandByObject(part);
+  }
+  inner.position.y = TONGS_REST_MIN_Y_M - levelBox.min.y;
+  root.add(inner);
+
+  // Hit-proxy vô hình bao quanh toàn bộ kẹp (~15 cm): 2 càng thép chỉ
+  // dày ~2 mm nên vùng bấm thật quá nhỏ, học sinh gần như không cầm/kéo
+  // được kẹp, nhất là trên cảm ứng. Hộp 0,19 × 0,04 × 0,06 m này là vùng
+  // bấm thiết kế; bộ lọc isPreciselyPickableHit cho qua nhờ cờ
+  // `tongsHitProxy` (theo đúng mẫu robervalWeightHitProxy của quả cân).
   const hitProxy = new THREE.Mesh(
-    new THREE.BoxGeometry(0.26, 0.04, 0.06),
+    new THREE.BoxGeometry(0.19, 0.04, 0.06),
     new THREE.MeshBasicMaterial({ visible: false }),
   );
-  hitProxy.position.set(0.005, 0.004, 0);
+  hitProxy.position.set(0.002, 0.005, 0);
   hitProxy.userData = { tongsHitProxy: true };
   root.add(hitProxy);
 
   return root;
+}
+
+/**
+ * Cơ chế đóng/mở 2 nhánh kẹp (pivot tại đuôi): khi đang giữ mẫu, 2
+ * nhánh khép mượt lại ôm sát mẫu; khi thả mẫu, 2 nhánh đàn hồi mở ra
+ * về trạng thái nghỉ (hở ~1,2 cm ở đầu mũi). Góc khép lưu trong
+ * userData.tongsGripAngle và nội suy mượt theo dt. Trả về true khi còn
+ * đang chuyển động (cần thêm khung hình).
+ */
+export function stepTongsGripAnimation(
+  obj: THREE.Object3D,
+  inst: SceneInstance,
+  dt: number,
+): boolean {
+  const st = inst.instanceState;
+  const holding =
+    Boolean(st.naClTongsHolding) ||
+    (st.tongsHeldKind !== undefined && st.tongsHeldKind !== 'none');
+  const target = holding
+    ? TONGS_CLOSED_HALF_ANGLE_RAD
+    : TONGS_REST_HALF_ANGLE_RAD;
+  const prev =
+    typeof obj.userData.tongsGripAngle === 'number'
+      ? (obj.userData.tongsGripAngle as number)
+      : TONGS_REST_HALF_ANGLE_RAD;
+  const next = prev + (target - prev) * (1 - Math.exp(-8 * dt));
+  obj.userData.tongsGripAngle = next;
+  const branchA = obj.getObjectByName('tongs_branch_a');
+  const branchB = obj.getObjectByName('tongs_branch_b');
+  if (branchA) branchA.rotation.y = -next;
+  if (branchB) branchB.rotation.y = next;
+  return Math.abs(target - next) > 0.0005;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1049,6 +1292,14 @@ export function applyNaClToolState(obj: THREE.Object3D, inst: SceneInstance): vo
   const st = inst.instanceState;
   const held = obj.getObjectByName('tongs_sodium');
   if (held) held.visible = Boolean(st.naClTongsHolding);
+  // Kẹp làm lại 2026-12-05: mẩu đang giữ theo tongsHeldKind (ngoài natri).
+  const heldKind = st.tongsHeldKind ?? 'none';
+  const heldZinc = obj.getObjectByName('tongs_zinc');
+  if (heldZinc) heldZinc.visible = heldKind === 'zinc';
+  const heldStrip = obj.getObjectByName('tongs_phstrip');
+  if (heldStrip) heldStrip.visible = heldKind === 'ph-strip';
+  const heldWire = obj.getObjectByName('tongs_wire');
+  if (heldWire) heldWire.visible = heldKind === 'iron-wire';
   const piece = obj.getObjectByName('spoon_sodium') as THREE.Mesh | undefined;
   if (piece) {
     piece.visible = Boolean(st.naClSpoonLoaded);

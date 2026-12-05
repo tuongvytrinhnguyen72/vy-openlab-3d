@@ -4182,6 +4182,29 @@ export default function App() {
         ? (draggedInst.instanceState.spoonSolidMassG ?? 5.0)
         : 0;
 
+      // Kẹp gắp — Smart Pickup & Release (đặc tả Tran 2026-12-05): kẹp
+      // múc hạt kẽm từ lọ Zn (mỗi lần 5,0 g như muỗng) và thả hạt kẽm
+      // vào cốc/bình nhận (chạy đúng phản ứng ống nghiệm như muỗng thả).
+      const isTongsScoopDock =
+        slot === 'tongs-grab-zinc' &&
+        draggedArch === 'metal-tongs' &&
+        Boolean(targetInst) &&
+        targetArch === 'chemical-bottle-zn' &&
+        Boolean(targetInst?.instanceState.capOpen);
+      const tongsScoopTransferG =
+        isTongsScoopDock && jarAvailSolidG > 0.2
+          ? Math.min(5.0, jarAvailSolidG)
+          : 0;
+      const isTongsDropDock =
+        slot === 'tongs-drop-solid' &&
+        draggedArch === 'metal-tongs' &&
+        Boolean(targetInst) &&
+        draggedInst.instanceState.tongsHeldKind === 'zinc' &&
+        (draggedInst.instanceState.tongsHeldSolidMassG ?? 0) > 0.05;
+      const tongsDropMassG = isTongsDropDock
+        ? (draggedInst.instanceState.tongsHeldSolidMassG ?? 5.0)
+        : 0;
+
       // Calculate automatic water dispensing when docking a vessel with the Water Dispenser ('dispenser-outlet')
       const isDraggingDispenser = draggedArch === 'water-dispenser';
       const dispenserPeer =
@@ -4278,9 +4301,46 @@ export default function App() {
         slot === 'litmus-strip-dip' &&
         (draggedArch === 'litmus-paper-strip-blue' ||
           draggedArch === 'litmus-paper-strip-red');
+      // Kẹp gắp — Smart Pickup & Release: mẩu giấy pH/quỳ đang được kẹp
+      // giữ (mẩu thật ẩn khỏi bàn, hiện ở đầu kẹp) và phép nhúng khi kẹp
+      // thả mẩu giấy vào bình có dung dịch (đo pH như nhúng tay).
+      const heldStripInst =
+        draggedArch === 'metal-tongs' &&
+        draggedInst.instanceState.tongsHeldKind === 'ph-strip' &&
+        draggedInst.instanceState.tongsHeldInstanceId
+          ? scene.instances.find(
+              (i) =>
+                i.instanceId ===
+                draggedInst.instanceState.tongsHeldInstanceId,
+            )
+          : undefined;
+      const heldStripArch = heldStripInst
+        ? assetsMap.get(heldStripInst.assetId)?.geometry.proceduralArchetype
+        : undefined;
+      const isTongsStripDip =
+        slot === 'tongs-drop-strip' &&
+        heldStripInst !== undefined &&
+        targetInst != null &&
+        (targetInst.instanceState.baseLiquidLevelMl ??
+          targetInst.instanceState.liquidLevelMl ??
+          0) > 0.5;
+      const isTongsLitmusStripDip =
+        isTongsStripDip &&
+        (heldStripArch === 'litmus-paper-strip-blue' ||
+          heldStripArch === 'litmus-paper-strip-red');
+      // Kẹp đặt mẩu giấy xuống (bàn / mặt kính đồng hồ): mẩu hiện lại
+      // tại vị trí kẹp, vẫn dùng được tiếp.
+      const isTongsStripPutdown =
+        draggedArch === 'metal-tongs' &&
+        draggedInst.instanceState.tongsHeldKind === 'ph-strip' &&
+        heldStripInst !== undefined &&
+        (slot === 'tongs-putdown-strip' ||
+          slot === 'bench' ||
+          slot === 'side-shelf');
       const phDipMeasurement =
         ((slot === 'ph-strip-dip' && draggedArch === 'ph-paper-strip') ||
-          isLitmusStripDip) &&
+          isLitmusStripDip ||
+          isTongsStripDip) &&
         targetInst &&
         (targetInst.instanceState.baseLiquidLevelMl ??
           targetInst.instanceState.liquidLevelMl ??
@@ -4311,11 +4371,13 @@ export default function App() {
             })()
           : null;
       // Giấy quỳ tím — Cách 1: màu quỳ theo pH vừa đo (azolitmin).
+      // Kẹp nhúng mẩu quỳ đang cầm: loại quỳ đọc từ mẩu đang giữ.
       const litmusDipMeasurement =
-        isLitmusStripDip && phDipMeasurement
+        (isLitmusStripDip || isTongsLitmusStripDip) && phDipMeasurement
           ? litmusColorForPh(
               phDipMeasurement.ph,
-              (draggedArch === 'litmus-paper-strip-red'
+              (heldStripArch === 'litmus-paper-strip-red' ||
+              draggedArch === 'litmus-paper-strip-red'
                 ? 'red'
                 : 'blue') as LitmusKind,
               phDipMeasurement.bleaching,
@@ -4600,6 +4662,36 @@ export default function App() {
                     spoonSolidMassG: 0,
                   }
                 : {}),
+              // Kẹp gắp — múc hạt kẽm từ lọ Zn: kẹp giữ hạt kẽm (5,0 g).
+              ...(isTongsScoopDock && tongsScoopTransferG > 0
+                ? {
+                    tongsHeldKind: 'zinc' as const,
+                    tongsHeldSolidMassG: Number(tongsScoopTransferG.toFixed(1)),
+                  }
+                : {}),
+              // Kẹp gắp — thả hạt kẽm vào bình: kẹp nhả ra trống.
+              ...(isTongsDropDock
+                ? {
+                    tongsHeldKind: 'none' as const,
+                    tongsHeldSolidMassG: 0,
+                  }
+                : {}),
+              // Kẹp gắp — gắp mẩu giấy trên bàn: kẹp giữ mẩu (mẩu thật
+              // ẩn khỏi bàn, hiện ở đầu kẹp).
+              ...(slot === 'tongs-grab-phstrip' && targetInst
+                ? {
+                    tongsHeldKind: 'ph-strip' as const,
+                    tongsHeldInstanceId: targetInst.instanceId,
+                  }
+                : {}),
+              // Kẹp gắp — thả mẩu giấy (nhúng vào bình / đặt xuống bàn):
+              // kẹp nhả ra trống.
+              ...(isTongsStripDip || isTongsStripPutdown
+                ? {
+                    tongsHeldKind: 'none' as const,
+                    tongsHeldInstanceId: null,
+                  }
+                : {}),
               // Rót dung dịch ra khỏi bình: số mol trong bình nguồn giảm
               // theo tỉ lệ thể tích còn lại (để đo pH sau này vẫn đúng).
               // TÁI SỬ DỤNG: chất tan cũng vơi theo đúng tỉ lệ.
@@ -4741,6 +4833,11 @@ export default function App() {
                 slot === 'tongs-grab-strip' ||
                 slot === 'spoon-scoop' ||
                 slot === 'spoon-drop' ||
+                slot === 'tongs-grab-zinc' ||
+                slot === 'tongs-drop-solid' ||
+                slot === 'tongs-grab-phstrip' ||
+                slot === 'tongs-drop-strip' ||
+                slot === 'tongs-putdown-strip' ||
                 slot === 'bench' ||
                 slot === 'side-shelf' ||
                 isIceTransferDock ||
@@ -4752,6 +4849,11 @@ export default function App() {
                 slot === 'tongs-grab-strip' ||
                 slot === 'spoon-scoop' ||
                 slot === 'spoon-drop' ||
+                slot === 'tongs-grab-zinc' ||
+                slot === 'tongs-drop-solid' ||
+                slot === 'tongs-grab-phstrip' ||
+                slot === 'tongs-drop-strip' ||
+                slot === 'tongs-putdown-strip' ||
                 slot === 'side-shelf' ||
                 isIceTransferDock ||
                 isPascalWeightDock
@@ -4868,17 +4970,21 @@ export default function App() {
           };
         }
 
-        // Spoon scoops solid from open jar
+        // Spoon scoops solid from open jar (kẹp gắp múc hạt kẽm cũng
+        // trừ đúng 5,0 g như muỗng).
         if (
-          isSpoonScoopDock &&
+          (isSpoonScoopDock || isTongsScoopDock) &&
           inst.instanceId === targetInstanceId &&
-          spoonScoopTransferG > 0
+          (spoonScoopTransferG > 0 || tongsScoopTransferG > 0)
         ) {
+          const transferG = isSpoonScoopDock
+            ? spoonScoopTransferG
+            : tongsScoopTransferG;
           return {
             ...inst,
             instanceState: {
               ...inst.instanceState,
-              solidMassG: Number(Math.max(0, jarAvailSolidG - spoonScoopTransferG).toFixed(1)),
+              solidMassG: Number(Math.max(0, jarAvailSolidG - transferG).toFixed(1)),
             },
           };
         }
@@ -4886,7 +4992,17 @@ export default function App() {
         // Spoon deposits solid into receiving vessel and checks for chemical reactions
         // (Zn/CaCO3 + HCl, Zn + CuSO4, Zn + Br2, Zn + S khi đun nóng).
         // Bình có thể chứa 2 chất rắn cùng lúc (ví dụ Zn + S để đun nóng).
-        if (isSpoonDropDock && inst.instanceId === targetInstanceId) {
+        // Kẹp gắp thả hạt kẽm dùng chung khối này (chỉ mang Zn, 5,0 g).
+        if (
+          (isSpoonDropDock || isTongsDropDock) &&
+          inst.instanceId === targetInstanceId
+        ) {
+          const dropSolidType: TubeSolidId = isSpoonDropDock
+            ? spoonDropSolidType
+            : 'zn';
+          const dropMassG = isSpoonDropDock
+            ? spoonDropMassG
+            : tongsDropMassG;
           const dropLiquidMl = inst.instanceState.liquidLevelMl ?? 0;
           const dropSub = inst.instanceState.liquidSubstance;
           // TÁI SỬ DỤNG — viên NaOH rắn thả vào dung dịch HNO₃ (từ R13
@@ -4895,7 +5011,7 @@ export default function App() {
           // NaOH tan ngay (không nằm lại trong ngăn rắn); kết tủa
           // Fe(OH)₃ (nếu có) được công bố kèm khối lượng.
           if (
-            spoonDropSolidType === 'naoh' &&
+            dropSolidType === 'naoh' &&
             (dropSub === 'hno3' || dropSub === 'fecl3') &&
             dropLiquidMl > 0.5
           ) {
@@ -4906,7 +5022,7 @@ export default function App() {
               phBaseMmol: Number(
                 (
                   (inst.instanceState.phBaseMmol ?? 0) +
-                  25 * spoonDropMassG
+                  25 * dropMassG
                 ).toFixed(3),
               ),
               liquidReaction: liqRx,
@@ -4931,18 +5047,18 @@ export default function App() {
           let nextSecondType = prevSecondType;
           let nextSecondMass = prevSecondMass;
           if (prevSolidType === 'none') {
-            nextSolidType = spoonDropSolidType;
-            nextSolidMass = spoonDropMassG;
-          } else if (prevSolidType === spoonDropSolidType) {
-            nextSolidMass = Number((prevSolidMass + spoonDropMassG).toFixed(1));
+            nextSolidType = dropSolidType;
+            nextSolidMass = dropMassG;
+          } else if (prevSolidType === dropSolidType) {
+            nextSolidMass = Number((prevSolidMass + dropMassG).toFixed(1));
           } else if (prevSecondType === 'none') {
-            nextSecondType = spoonDropSolidType;
-            nextSecondMass = spoonDropMassG;
-          } else if (prevSecondType === spoonDropSolidType) {
-            nextSecondMass = Number((prevSecondMass + spoonDropMassG).toFixed(1));
+            nextSecondType = dropSolidType;
+            nextSecondMass = dropMassG;
+          } else if (prevSecondType === dropSolidType) {
+            nextSecondMass = Number((prevSecondMass + dropMassG).toFixed(1));
           } else {
-            nextSolidType = spoonDropSolidType;
-            nextSolidMass = spoonDropMassG;
+            nextSolidType = dropSolidType;
+            nextSolidMass = dropMassG;
           }
           const curLiquidMl = inst.instanceState.liquidLevelMl ?? 0;
           const curSub = inst.instanceState.liquidSubstance;
@@ -4964,12 +5080,12 @@ export default function App() {
               vesselGasReaction: nextReaction,
               // Viên NaOH rắn thả vào bình → cộng 25 mmol OH⁻ / g vào số
               // mol base để đo pH (NaOH rắn hòa tan tạo dung dịch kiềm).
-              ...(spoonDropSolidType === 'naoh'
+              ...(dropSolidType === 'naoh'
                 ? {
                     phBaseMmol: Number(
                       (
                         (inst.instanceState.phBaseMmol ?? 0) +
-                        25 * spoonDropMassG
+                        25 * dropMassG
                       ).toFixed(3),
                     ),
                   }
@@ -4995,6 +5111,101 @@ export default function App() {
                     vesselLastReactionInputs: undefined,
                   }
                 : {}),
+            },
+          };
+        }
+
+        // Kẹp gắp — mẩu giấy trên bàn: mẩu thật ẩn khỏi bàn (hiện ở đầu
+        // kẹp, đồng bộ cùng 1 frame với kẹp khép nhánh).
+        if (
+          slot === 'tongs-grab-phstrip' &&
+          inst.instanceId === targetInstanceId
+        ) {
+          return { ...inst, visible: false };
+        }
+        // Kẹp gắp — nhúng mẩu giấy đang cầm vào bình: mẩu hiện lại ở tư
+        // thế nhúng (chúc đầu vào dung dịch) + ghi kết quả đo pH/quỳ
+        // như nhúng tay (màu loang trong 0,8 giây ở viewport).
+        if (
+          isTongsStripDip &&
+          heldStripInst &&
+          inst.instanceId === heldStripInst.instanceId
+        ) {
+          const tx =
+            targetInst?.transform.positionM[0] ?? finalPositionM[0];
+          const tz =
+            targetInst?.transform.positionM[2] ?? finalPositionM[2];
+          const dstH = targetInst
+            ? (assetsMap.get(targetInst.assetId)?.geometry.boundingBoxM
+                .height ?? 0.09)
+            : 0.09;
+          return {
+            ...inst,
+            visible: true,
+            transform: {
+              ...inst.transform,
+              positionM: [
+                tx,
+                Number((dstH + 0.012).toFixed(3)),
+                tz,
+              ] as [number, number, number],
+              rotationRad: [
+                0,
+                inst.transform.rotationRad[1] ?? 0,
+                dipTiltRadZ ?? 0,
+              ] as [number, number, number],
+            },
+            instanceState: {
+              ...inst.instanceState,
+              ...(phDipMeasurement && heldStripArch === 'ph-paper-strip'
+                ? {
+                    phStripState: 'measured' as const,
+                    phMeasuredPh: phDipMeasurement.ph,
+                    phMeasuredColorHex: phDipMeasurement.colorHex,
+                    phMeasuredAtSec: performance.now() * 0.001,
+                    phBleaching: phDipMeasurement.bleaching,
+                    phMeasuredSourceLabel: phDipMeasurement.sourceLabelVi,
+                    phMeasuredExplanation: phDipMeasurement.explanation,
+                  }
+                : {}),
+              ...(litmusDipMeasurement && phDipMeasurement
+                ? {
+                    litmusStripState: 'measured' as const,
+                    litmusMeasuredPh: phDipMeasurement.ph,
+                    litmusMeasuredColorHex: litmusDipMeasurement.colorHex,
+                    litmusMeasuredAtSec: performance.now() * 0.001,
+                    litmusBleaching:
+                      litmusDipMeasurement.state === 'bleached',
+                    litmusMeasuredSourceLabel:
+                      phDipMeasurement.sourceLabelVi,
+                    litmusMeasuredExplanation: litmusDipMeasurement.labelVi,
+                  }
+                : {}),
+            },
+          };
+        }
+        // Kẹp gắp — đặt mẩu giấy xuống bàn / mặt kính đồng hồ: mẩu hiện
+        // lại tại vị trí kẹp, vẫn dùng được tiếp.
+        if (
+          isTongsStripPutdown &&
+          heldStripInst &&
+          inst.instanceId === heldStripInst.instanceId
+        ) {
+          return {
+            ...inst,
+            visible: true,
+            transform: {
+              ...inst.transform,
+              positionM: [
+                finalPositionM[0],
+                0,
+                finalPositionM[2],
+              ] as [number, number, number],
+              rotationRad: [
+                0,
+                inst.transform.rotationRad[1] ?? 0,
+                0,
+              ] as [number, number, number],
             },
           };
         }
@@ -5566,6 +5777,80 @@ export default function App() {
             }
           }
         }
+      } else if (slot === 'tongs-grab-zinc' && isTongsScoopDock) {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🔧 Kẹp đã gắp 1 hạt kẽm (5,0 g) từ lọ Zn — kéo kẹp tới cốc/ống nghiệm có acid để thả vào.`,
+          'success',
+        );
+      } else if (slot === 'tongs-drop-solid' && targetInstanceId) {
+        if (isTongsDropDock) {
+          const updatedTarget = reconciledInstances.find(
+            (i) => i.instanceId === targetInstanceId,
+          );
+          const rx = updatedTarget?.instanceState.vesselGasReaction ?? 'none';
+          labSoundEngine.play('glass-clink', { intensity: 0.8 });
+          if (rx === 'zn-hcl') {
+            notify(
+              `⚗️ Phản ứng: Zn + 2HCl → ZnCl₂ + H₂↑ — Quan sát bọt khí hydrogen (H₂) sủi mạnh trong ${targetAsset?.name.vi}!`,
+              'success',
+            );
+          } else if (rx === 'zn-h2so4') {
+            notify(
+              `⚗️ Phản ứng: Zn + H₂SO₄ → ZnSO₄ + H₂↑ — Quan sát bọt khí hydrogen (H₂) sủi mạnh trong ${targetAsset?.name.vi}!`,
+              'success',
+            );
+          } else if (rx === 'zn-cuso4') {
+            notify(
+              `⚗️ Phản ứng: Zn + CuSO₄ → ZnSO₄ + Cu↓ — Đồng (Cu) màu đỏ bám xuống đáy và dung dịch nhạt màu xanh!`,
+              'success',
+            );
+          } else if (rx === 'zn-br2') {
+            notify(
+              `⚗️ Phản ứng: Zn + Br₂ → ZnBr₂ — Kẽm tan dần, dung dịch bromine vàng cam nhạt dần rồi mất màu!`,
+              'success',
+            );
+          } else {
+            notify(
+              `🧪 Đã cho ${tongsDropMassG.toFixed(1)} g Kẽm (Zn) vào ${targetAsset?.name.vi}.`,
+              'success',
+            );
+          }
+        }
+      } else if (slot === 'tongs-grab-phstrip') {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🔧 Kẹp đã gắp mẩu giấy lên — kéo kẹp tới bình có dung dịch để nhúng đo pH, hoặc đặt xuống bàn.`,
+          'success',
+        );
+      } else if (
+        slot === 'tongs-drop-strip' &&
+        phDipMeasurement &&
+        litmusDipMeasurement
+      ) {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🧪 Mẩu quỳ đã nhúng vào ${targetAsset?.name.vi} — ${litmusDipMeasurement.labelVi} (${phDipMeasurement.phLabel}).`,
+          'success',
+        );
+      } else if (slot === 'tongs-drop-strip' && phDipMeasurement) {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🧪 Mẩu giấy pH đã nhúng vào ${targetAsset?.name.vi} — ${phDipMeasurement.phLabel} (${phDipMeasurement.envLabelVi}). Bấm "So màu với bảng pH" để khoanh sáng ô pH đúng.`,
+          'success',
+        );
+      } else if (slot === 'tongs-drop-strip') {
+        labSoundEngine.play('glass-clink', { intensity: 0.7 });
+        notify(
+          `⚠️ ${targetAsset?.name.vi ?? 'Bình'} chưa có dung dịch để đo — rót dung dịch vào bình trước rồi mới nhúng giấy.`,
+          'warning',
+        );
+      } else if (slot === 'tongs-putdown-strip') {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🔧 Đã đặt mẩu giấy xuống — mẩu giấy vẫn dùng được tiếp, thử dung dịch khác được.`,
+          'success',
+        );
       } else if (slot === 'ph-strip-dip' && phDipMeasurement) {
         labSoundEngine.play('dock-hover-snap', 0.9);
         notify(

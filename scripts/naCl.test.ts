@@ -460,8 +460,11 @@ function testIntegration(): void {
     stepNaClSodiumBottleAnimation(bottle, closedInst, 0.016);
   }
   check(
-    'D6. Nắp lọ natri đậy kín: nắp ở đỉnh lọ (y ≈ 0,12), không xoay',
-    cap !== undefined && approx(cap.position.y, 0.12, 0.005) && approx(cap.rotation.z, 0, 0.05),
+    // Đợt sửa 2026-12-05 (lọ natri, Tran báo nắp xuyên thấu): nắp đậy kín
+    // phải chạm đúng miệng lọ — thân lọ cao 0,11 m nên nhóm nắp ở y = 0,11
+    // (trước đây lơ lửng ở 0,12, hở 1 cm so với miệng lọ).
+    'D6. Nắp lọ natri đậy kín: nắp ở đỉnh lọ (y ≈ 0,11, chạm miệng lọ), không xoay',
+    cap !== undefined && approx(cap.position.y, 0.11, 0.005) && approx(cap.rotation.z, 0, 0.05),
     `pos=(${cap?.position.x.toFixed(3)}, ${cap?.position.y.toFixed(3)}, ${cap?.position.z.toFixed(3)}) rotZ=${cap?.rotation.z.toFixed(3)}`,
   );
   const openInst = fakeInstance({ naClSodiumCapOpen: true });

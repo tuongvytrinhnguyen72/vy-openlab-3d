@@ -270,9 +270,12 @@ import {
 } from './Litmus3D';
 import { litmusColorForPh, type LitmusKind } from './hoachat/stoichiometry';
 import { LitmusControls } from '../components/viewport/LitmusControls';
+import { TongsControls } from '../components/viewport/TongsControls';
 import {
+  applyNaClToolState,
   stepNaClFlaskAnimation,
   stepNaClSodiumBottleAnimation,
+  stepTongsGripAnimation,
 } from './NaCl3D';
 import {
   activeAmberWarning,
@@ -520,6 +523,10 @@ import {
   resolveTongsSodiumGrabTarget,
   type TongsSodiumGrabTarget,
 } from '../domain/tongsSodiumGrab';
+import {
+  findTongsNearbyAction,
+  type TongsNearbyAction,
+} from '../domain/tongsCarry';
 import {
   BENCH_SURFACE_Y,
   DEFAULT_LAB_ROOM_CONFIG,
@@ -812,7 +819,16 @@ export type PhysicalDockTargetSlot =
   | 'litmus-strip-dip'
   | 'litmus-strip-drop'
   | 'tongs-grab-strip'
-  | 'tongs-grab-sodium';
+  | 'tongs-grab-sodium'
+  | 'tongs-grab-zinc'
+  | 'tongs-grab-wire'
+  | 'tongs-heat-wire'
+  | 'tongs-insert-wire'
+  | 'tongs-drop-sodium-spoon'
+  | 'tongs-drop-solid'
+  | 'tongs-grab-phstrip'
+  | 'tongs-drop-strip'
+  | 'tongs-putdown-strip';
 
 export type QuickLabActionType =
   | 'tare-balance'
@@ -6029,6 +6045,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           'iron-wire-coil',
     ) ?? null;
 
+  /** Kẹp gắp kim loại dài trên bàn (nếu có). */
+  const findTongs = () =>
+    instancesRef.current.find(
+      (i) =>
+        i.visible &&
+        assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
+          'metal-tongs',
+    ) ?? null;
+
   /** Bình tia (wash bottle) trên bàn (nếu có). */
   const findFeClWashBottle = () =>
     instancesRef.current.find(
@@ -6095,6 +6120,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           feClCharcoalAttached: true,
           feClTongsHoldingWire: true,
         });
+        // Kẹp gắp đang giữ dây sắt: hiện mẩu dây ở đầu mũi kẹp + khép
+        // 2 nhánh lại (stepTongsGripAnimation đọc cờ này).
+        const tongs = findTongs();
+        if (tongs) {
+          onUpdateInstanceStateRef.current?.(tongs.instanceId, {
+            tongsHeldKind: 'iron-wire' as const,
+          });
+        }
       }
       if (action.type === 'heat-wire' && result.ok) {
         onUpdateInstanceStateRef.current?.(wire.instanceId, {
@@ -6105,6 +6138,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         onUpdateInstanceStateRef.current?.(wire.instanceId, {
           feClWireInFlask: true,
         });
+        // Dây đã vào bình — kẹp nhả ra trống.
+        const tongs = findTongs();
+        if (tongs) {
+          onUpdateInstanceStateRef.current?.(tongs.instanceId, {
+            tongsHeldKind: 'none' as const,
+          });
+        }
       }
       if (action.type === 'reset') {
         onUpdateInstanceStateRef.current?.(wire.instanceId, {
@@ -6113,6 +6153,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           feClWireHeated: false,
           feClWireInFlask: false,
         });
+        const tongs = findTongs();
+        if (tongs) {
+          onUpdateInstanceStateRef.current?.(tongs.instanceId, {
+            tongsHeldKind: 'none' as const,
+          });
+        }
       }
     }
     // Đồng bộ bình tia: mỗi lần phun trừ 10 mL nước.
@@ -6599,6 +6645,134 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         toolsReady: naH2OToolsReady(),
       });
     }
+  };
+
+  /**
+   * Thả kẹp gắp lên dây sắt xoắn: chuẩn bị dây (gắn mẩu than, lót cát,
+   * kẹp giữ) — chạy đúng action 'prepare-wire' như nút bấm trong panel
+   * FeCl (guard PPE + đủ dụng cụ của engine vẫn áp dụng).
+   */
+  const handleTongsGrabWire = () => {
+    dispatchFeClAction({ type: 'prepare-wire', toolsReady: feClToolsReady() });
+  };
+
+  /** Thả kẹp đang giữ dây sắt lên đèn cồn: hơ nóng đầu dây. */
+  const handleTongsHeatWire = () => {
+    dispatchFeClAction({ type: 'heat-wire', lampLit: hasLitAlcoholLamp() });
+  };
+
+  /** Thả kẹp đang giữ dây sắt lên bình clo: đưa dây vào bình. */
+  const handleTongsInsertWire = () => {
+    dispatchFeClAction({ type: 'insert-wire' });
+  };
+
+  /**
+   * Thả kẹp đang giữ mẩu natri lên muỗng đốt: đặt mẩu vào muỗng (muỗng
+   * đựng natri), kẹp nhả ra trống. Chỉ là vá state — không qua engine
+   * (muỗng chưa đựng gì là điều kiện đã kiểm tra ở slot).
+   */
+  const handleTongsDropSodiumOnSpoon = (spoonInstanceId: string | null) => {
+    const tongs = findTongs();
+    const spoon = spoonInstanceId
+      ? instancesRef.current.find((i) => i.instanceId === spoonInstanceId)
+      : null;
+    if (!tongs || !spoon) return;
+    if (!tongs.instanceState.naClTongsHolding) return;
+    if (spoon.instanceState.naClSpoonLoaded) return;
+    onUpdateInstanceStateRef.current?.(spoon.instanceId, {
+      naClSpoonLoaded: true,
+    });
+    onUpdateInstanceStateRef.current?.(tongs.instanceId, {
+      naClTongsHolding: false,
+    });
+  };
+
+  /**
+   * Hành động gắp/thả gần nhất của kẹp tại vị trí hiện tại (để panel
+   * kẹp hiện nút "Gắp mẫu"/"Thả mẫu" đúng lúc + nhãn đúng mẫu/mục tiêu).
+   */
+  const computeTongsNearbyAction = (): TongsNearbyAction | null => {
+    const tongs = findTongs();
+    if (!tongs) return null;
+    const flask = findNaClFlask();
+    const dish = findNaH2ODish();
+    return findTongsNearbyAction(
+      tongs.transform.positionM,
+      {
+        naClTongsHolding: tongs.instanceState.naClTongsHolding,
+        tongsHeldKind: tongs.instanceState.tongsHeldKind,
+      },
+      instancesRef.current
+        .filter((i) => i.instanceId !== tongs.instanceId && i.visible)
+        .map((i) => ({
+          instanceId: i.instanceId,
+          archetype:
+            assetsMapRef.current.get(i.assetId)?.geometry
+              .proceduralArchetype ?? '',
+          positionM: i.transform.positionM,
+          state: i.instanceState,
+        })),
+      {
+        naClFlaskPresent: Boolean(flask),
+        naClSodiumTaken: Boolean(flask?.instanceState.naClSodiumTaken),
+        naH2ODishPresent: Boolean(dish),
+        naH2OBlockOnDish: Boolean(dish?.instanceState.naH2OBlockOnDish),
+      },
+    );
+  };
+
+  /**
+   * Thực thi một hành động gắp/thả của kẹp — dùng chung cho cả kéo-thả
+   * lẫn nút "Gắp mẫu"/"Thả mẫu" trong panel kẹp: slot chạy action của
+   * engine thì dispatch trực tiếp, slot App xử lý (Zn, giấy) thì gửi về
+   * App như một lần thả chuột tại vị trí kẹp hiện tại.
+   */
+  const performTongsDockAction = (
+    slot: string,
+    targetInstanceId: string | null,
+    tongsPos: [number, number, number],
+  ) => {
+    const tongs = findTongs();
+    if (!tongs) return;
+    switch (slot) {
+      case 'tongs-grab-sodium':
+        handleTongsGrabSodium();
+        break;
+      case 'tongs-grab-wire':
+        handleTongsGrabWire();
+        break;
+      case 'tongs-heat-wire':
+        handleTongsHeatWire();
+        break;
+      case 'tongs-insert-wire':
+        handleTongsInsertWire();
+        break;
+      case 'tongs-drop-sodium-spoon':
+        handleTongsDropSodiumOnSpoon(targetInstanceId);
+        break;
+      default:
+        onPhysicalDockRef.current?.(
+          tongs.instanceId,
+          targetInstanceId,
+          slot as PhysicalDockTargetSlot,
+          tongsPos,
+          undefined,
+        );
+        break;
+    }
+  };
+
+  /** Nút "Gắp mẫu" / "Thả mẫu" trong panel kẹp: chạy hành động gần nhất. */
+  const handleTongsButtonAction = () => {
+    const tongs = findTongs();
+    if (!tongs) return;
+    const action = computeTongsNearbyAction();
+    if (!action) return;
+    performTongsDockAction(
+      action.slot,
+      action.targetInstanceId,
+      tongs.transform.positionM,
+    );
   };
 
   /** Mở thí nghiệm Natri + Nước từ thẻ gợi ý: đặt đĩa Petri lên bàn. */
@@ -12473,6 +12647,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 if (stepNaClSodiumBottleAnimation(obj, inst, dt)) {
                   needsMoreFrames = true;
                 }
+              } else if (arch === 'metal-tongs') {
+                // Kẹp gắp làm lại 2026-12-05: đồng bộ mẩu đang giữ ở đầu
+                // mũi + khép/mở 2 nhánh mượt (pivot đuôi) theo trạng
+                // thái giữ — khép khi đang cầm mẫu, đàn hồi mở ra khi thả.
+                applyNaClToolState(obj, inst);
+                if (stepTongsGripAnimation(obj, inst, dt)) {
+                  needsMoreFrames = true;
+                }
               } else if (arch === 'iron-wire-coil') {
                 applyFeClWireState(obj, inst);
               } else if (arch === 'wash-bottle') {
@@ -14913,6 +15095,185 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             hint: `🔧 Kẹp gắp chạm tới mẩu natri trong ${otherAsset.name.vi} — Thả chuột để gắp mẩu natri ra khỏi lọ`,
             // Vòng bắt dính ở miệng lọ (thân lọ cao 0,11 m).
             snapRingPos: [ox, 0.112, oz],
+          };
+        }
+
+        // KẸP GẮP — Smart Pickup & Release (đặc tả Tran 2026-12-05):
+        // kẹp trống thì gắp mẫu, kẹp đang cầm mẫu thì thả đúng cặp.
+        const tongsHeldKind =
+          draggedInst.instanceState.tongsHeldKind ?? 'none';
+        const tongsEmpty =
+          draggedArch === 'metal-tongs' &&
+          !draggedInst.instanceState.naClTongsHolding &&
+          tongsHeldKind === 'none';
+        const tongsSettlePos: [number, number, number] = [
+          Number(
+            THREE.MathUtils.clamp(worldX, -BENCH_LIMIT_X, BENCH_LIMIT_X).toFixed(3),
+          ),
+          0,
+          Number(
+            THREE.MathUtils.clamp(worldZ, -BENCH_LIMIT_Z, BENCH_LIMIT_Z).toFixed(3),
+          ),
+        ];
+
+        // Kẹp gắp hạt kẽm từ lọ Zn (mở nắp) — như muỗng múc, mỗi lần 5 g.
+        // Nắp còn đóng thì chỉ hiện gợi ý khóa (không slot, không chẩn đoán).
+        if (
+          draggedArch === 'metal-tongs' &&
+          isHoachatSolidArchetype(arch) &&
+          arch === 'chemical-bottle-zn' &&
+          effectivePourDist < 0.175
+        ) {
+          const jarOpen = Boolean(other.instanceState.capOpen);
+          if (!jarOpen) {
+            return {
+              pos: [
+                Number(THREE.MathUtils.clamp(ox - 0.105, -BENCH_LIMIT_X, BENCH_LIMIT_X).toFixed(3)),
+                0,
+                Number(THREE.MathUtils.clamp(oz + 0.045, -BENCH_LIMIT_Z, BENCH_LIMIT_Z).toFixed(3)),
+              ],
+              targetInstanceId: null,
+              slot: 'bench',
+              hint: `🔒 Nắp lọ Zn đang đóng — Nhấp chuột trực tiếp vào nắp lọ để mở trước khi dùng kẹp gắp!`,
+              snapRingPos: [ox, 0.004, oz],
+            };
+          }
+          if (tongsEmpty) {
+            const jarH = otherAsset.geometry.boundingBoxM.height ?? 0.116;
+            return {
+              pos: [ox - 0.072, Number((jarH + 0.025).toFixed(3)), oz],
+              targetInstanceId: other.instanceId,
+              slot: 'tongs-grab-zinc',
+              hint: `🔧 Kẹp gắp chạm tới miệng lọ Zn — Thả chuột để gắp 1 hạt kẽm (5,0 g)`,
+              snapRingPos: [ox, Number((jarH + 0.002).toFixed(3)), oz],
+            };
+          }
+        }
+
+        // Kẹp gắp dây sắt xoắn trên bàn (chuẩn bị cho Fe + Cl₂).
+        if (
+          tongsEmpty &&
+          arch === 'iron-wire-coil' &&
+          !other.instanceState.feClTongsHoldingWire &&
+          !other.instanceState.feClWireInFlask &&
+          effectivePourDist < 0.175
+        ) {
+          return {
+            pos: tongsSettlePos,
+            targetInstanceId: other.instanceId,
+            slot: 'tongs-grab-wire',
+            hint: `🔧 Kẹp gắp chạm tới dây sắt xoắn — Thả chuột để kẹp giữ dây sắt (chuẩn bị cho thí nghiệm Fe + Cl₂)`,
+            snapRingPos: [ox, 0.004, oz],
+          };
+        }
+
+        // Kẹp đang giữ dây sắt → hơ nóng đầu dây trên đèn cồn.
+        if (
+          draggedArch === 'metal-tongs' &&
+          tongsHeldKind === 'iron-wire' &&
+          arch === 'alcohol-burner' &&
+          effectivePourDist < 0.175
+        ) {
+          return {
+            pos: tongsSettlePos,
+            targetInstanceId: other.instanceId,
+            slot: 'tongs-heat-wire',
+            hint: `🔥 Kẹp đang giữ dây sắt — Thả chuột để hơ nóng đầu dây trên đèn cồn`,
+            snapRingPos: [ox, 0.03, oz],
+          };
+        }
+
+        // Kẹp đang giữ dây sắt → đưa dây vào bình clo.
+        if (
+          draggedArch === 'metal-tongs' &&
+          tongsHeldKind === 'iron-wire' &&
+          arch === 'chlorine-flask-erlenmeyer' &&
+          effectivePourDist < 0.175
+        ) {
+          return {
+            pos: tongsSettlePos,
+            targetInstanceId: other.instanceId,
+            slot: 'tongs-insert-wire',
+            hint: `🧪 Kẹp đang giữ dây sắt — Thả chuột để đưa dây sắt vào bình clo`,
+            snapRingPos: [ox, 0.112, oz],
+          };
+        }
+
+        // Kẹp đang giữ mẩu natri → đặt mẩu vào muỗng đốt.
+        if (
+          draggedArch === 'metal-tongs' &&
+          Boolean(draggedInst.instanceState.naClTongsHolding) &&
+          arch === 'combustion-spoon' &&
+          !other.instanceState.naClSpoonLoaded &&
+          effectivePourDist < 0.175
+        ) {
+          return {
+            pos: tongsSettlePos,
+            targetInstanceId: other.instanceId,
+            slot: 'tongs-drop-sodium-spoon',
+            hint: `🥄 Kẹp đang giữ mẩu natri — Thả chuột để đặt mẩu natri vào muỗng đốt`,
+            snapRingPos: [ox, 0.012, oz],
+          };
+        }
+
+        // Kẹp đang giữ hạt kẽm → thả vào cốc/bình nhận (như muỗng thả).
+        if (
+          draggedArch === 'metal-tongs' &&
+          tongsHeldKind === 'zinc' &&
+          (otherIsReceivingVessel || arch === 'watch-glass-dish') &&
+          effectivePourDist < 0.175
+        ) {
+          const heldMass = draggedInst.instanceState.tongsHeldSolidMassG ?? 5.0;
+          const dstH = otherAsset.geometry.boundingBoxM.height ?? 0.09;
+          return {
+            pos: [ox - 0.072, Number((dstH + 0.024).toFixed(3)), oz],
+            targetInstanceId: other.instanceId,
+            slot: 'tongs-drop-solid',
+            hint: `🧪 Đưa kẹp vào ${otherAsset.name.vi} — Thả chuột để cho ${heldMass.toFixed(1)} g Zn vào cốc`,
+            snapRingPos: [ox, Number((dstH + 0.002).toFixed(3)), oz],
+          };
+        }
+
+        // Kẹp gắp mẩu giấy pH/quỳ tươi đang nằm trên bàn.
+        if (
+          tongsEmpty &&
+          (arch === 'ph-paper-strip' ||
+            arch === 'litmus-paper-strip-blue' ||
+            arch === 'litmus-paper-strip-red') &&
+          !other.instanceState.attachedToInstanceId &&
+          ((arch === 'ph-paper-strip' &&
+            (other.instanceState.phStripState ?? 'fresh') === 'fresh') ||
+            (arch !== 'ph-paper-strip' &&
+              (other.instanceState.litmusStripState ?? 'fresh') === 'fresh')) &&
+          effectivePourDist < 0.175
+        ) {
+          return {
+            pos: tongsSettlePos,
+            targetInstanceId: other.instanceId,
+            slot: 'tongs-grab-phstrip',
+            hint: `🔧 Kẹp gắp chạm tới mẩu giấy — Thả chuột để gắp mẩu giấy lên`,
+            snapRingPos: [ox, 0.004, oz],
+          };
+        }
+
+        // Kẹp đang giữ mẩu giấy → nhúng vào bình/ống nghiệm có dung dịch.
+        if (
+          draggedArch === 'metal-tongs' &&
+          tongsHeldKind === 'ph-strip' &&
+          otherIsReceivingVessel &&
+          otherCurMl > 0.5 &&
+          effectivePourDist < 0.175
+        ) {
+          const dstH = otherAsset.geometry.boundingBoxM.height ?? 0.09;
+          const dip = stripDipPose();
+          return {
+            pos: tongsSettlePos,
+            targetInstanceId: other.instanceId,
+            slot: 'tongs-drop-strip',
+            hint: `🧪 Kẹp đang giữ mẩu giấy — Thả chuột để nhúng mẩu giấy vào ${otherAsset.name.vi} đo pH`,
+            snapRingPos: [ox, Number((dstH + 0.002).toFixed(3)), oz],
+            dipTiltRadZ: dip?.tiltRadZ,
+            dipFromYM: dip ? Number(dip.rimYM.toFixed(3)) : undefined,
           };
         }
 
@@ -24630,8 +24991,23 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         // đúng action như nút bấm trong panel (kèm đủ guard của engine).
         // Kẹp ở lại vị trí thả gần lọ; báo về App bằng slot 'bench' để
         // App chỉ dọn vị trí kẹp như thả thường.
-        if (dock.slot === 'tongs-grab-sodium') {
-          handleTongsGrabSodium();
+        // KẸP GẮP — Smart Pickup & Release: các slot chạy action của
+        // engine (như nút bấm trong panel FeCl / vá state muỗng đốt).
+        // Các slot còn lại (tongs-grab-zinc, tongs-drop-solid,
+        // tongs-grab-phstrip, tongs-drop-strip) chảy tiếp về App để
+        // commit state + phản ứng ống nghiệm / phép đo pH.
+        if (
+          dock.slot === 'tongs-grab-sodium' ||
+          dock.slot === 'tongs-grab-wire' ||
+          dock.slot === 'tongs-heat-wire' ||
+          dock.slot === 'tongs-insert-wire' ||
+          dock.slot === 'tongs-drop-sodium-spoon'
+        ) {
+          performTongsDockAction(dock.slot, dock.targetInstanceId, [
+            dock.pos[0],
+            dock.pos[1],
+            dock.pos[2],
+          ]);
           dock = { ...dock, slot: 'bench', targetInstanceId: null };
         }
 
@@ -31589,6 +31965,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       );
                     })()}
 
+                  {/* Kẹp gắp kim loại dài — Smart Pickup & Release: nút
+                    "Gắp mẫu" / "Thả mẫu" chỉ bật khi kẹp đang ở gần
+                    mẫu/mục tiêu đúng cặp (cùng lúc vòng sáng gợi ý hiện
+                    trong khung 3D). */}
+                  {activeAsset.geometry.proceduralArchetype ===
+                    'metal-tongs' && (
+                    <TongsControls
+                      instance={activeInstance}
+                      nearbyAction={computeTongsNearbyAction()}
+                      onPerformAction={handleTongsButtonAction}
+                    />
+                  )}
+
                   {/* Bộ xương người — bảng điều khiển chế độ Quan sát & Tra cứu 360° + thẻ thông tin. */}
                   {activeAsset.geometry.proceduralArchetype === 'skeleton' &&
                     skeletonObserve?.instanceId ===
@@ -32061,7 +32450,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         ) ?? null;
                       const toolInfoByArch: Record<string, string> = {
                         'metal-tongs':
-                          'Kẹp gắp kim loại dài 22 cm — kẹp giữ vật nóng ở khoảng cách an toàn, tránh bỏng tay. Dùng lại cho mọi thao tác cầm vật nóng. Thí nghiệm này: gắp mẩu natri từ lọ ra, đặt vào muỗng đốt (bước 1).',
+                          'Kẹp gắp kim loại dài ~15 cm (Inox 304) — kẹp giữ vật nóng ở khoảng cách an toàn, tránh bỏng tay. Dùng lại cho mọi thao tác cầm vật nóng. Thí nghiệm này: gắp mẩu natri từ lọ ra, đặt vào muỗng đốt (bước 1).',
                         'combustion-spoon':
                           'Muỗng đốt / thìa sắt — lòng thìa đựng mẩu chất rắn, cán dài 25 cm đưa vào bình khí. Dùng lại cho mọi thí nghiệm đốt chất rắn trong bình khí. Thí nghiệm này: đựng mẩu natri, hơ trên đèn cồn rồi đưa NHANH vào bình clo (bước 2–4).',
                         'rubber-stopper-spoon':
