@@ -241,6 +241,7 @@ import {
   getSkeletonRegionCenterWorld,
   getSkeletonRegionFocusWorld,
   getSkeletonRuntime,
+  getSkeletonWholeBodyViewDir,
   isSkeletonRegionDetached,
   moveSkeletonDetachedRegion,
   reattachSkeletonRegion,
@@ -487,6 +488,7 @@ import {
   MICROSCOPE_EYEPIECE_TILT_RAD,
   MICROSCOPE_FINE_STEP,
   MICROSCOPE_OBJECTIVES,
+  MICROSCOPE_SHARP_BLUR_PX_MAX,
   MICROSCOPE_SLIDES,
   eyepieceImageFilter,
   getMicroscopeSlide,
@@ -514,6 +516,10 @@ import {
   isReceivingVesselArchetype,
   isStripArchetype,
 } from '../domain/stripDocking';
+import {
+  resolveTongsSodiumGrabTarget,
+  type TongsSodiumGrabTarget,
+} from '../domain/tongsSodiumGrab';
 import {
   BENCH_SURFACE_Y,
   DEFAULT_LAB_ROOM_CONFIG,
@@ -805,7 +811,8 @@ export type PhysicalDockTargetSlot =
   | 'ph-strip-drop'
   | 'litmus-strip-dip'
   | 'litmus-strip-drop'
-  | 'tongs-grab-strip';
+  | 'tongs-grab-strip'
+  | 'tongs-grab-sodium';
 
 export type QuickLabActionType =
   | 'tare-balance'
@@ -2014,11 +2021,14 @@ function getRecommended360ScaleAndFraming(asset: AssetDefinition): {
   }
   if (arch === 'skeleton') {
     // Bộ xương cao 1,768 m — thu nhỏ còn ~0,88 m và lùi camera ra xa thì
-    // mới thấy trọn bộ xương trong khung 360° (mặc định 1.45× / camera
-    // 0,54 m chỉ thấy được một lát cắt của xương).
+    // mới thấy trọn bộ xương trong khung 360° (khung cũ camera 0,54 m
+    // chỉ thấy được một lát cắt; khung sửa lần 1 [0,55; +0,55; 0,95]
+    // vẫn chỉ bao 6/8 góc desktop và 3/8 góc trên điện thoại dọc).
+    // [0,70; +0,60; 1,35] đã kiểm chứng bằng phép chiếu camera thật:
+    // 8/8 góc hộp bao trong khung cả màn hình ngang lẫn màn hình dọc.
     return {
       defaultScale: 0.5,
-      cameraPos: [0.55, BENCH_SURFACE_Y + 0.55, 0.95],
+      cameraPos: [0.7, BENCH_SURFACE_Y + 0.6, 1.35],
       cameraTargetYOffset: 0.44,
     };
   }
@@ -6296,6 +6306,23 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           'petri-dish',
     ) ?? null;
 
+  /**
+   * Kẹp gắp đang chĩa vào lọ natri thì gắp cho thí nghiệm nào (Tran báo
+   * 23:55 +07 2026-12-05): bình clo (Na + Cl₂) nếu chưa lấy natri, nếu
+   * không thì đĩa Petri (Na + H₂O) nếu chưa lấy khối natri. Lõi thuần
+   * nằm ở src/domain/tongsSodiumGrab.ts để test được bằng tsx.
+   */
+  const resolveTongsSodiumGrab = (): TongsSodiumGrabTarget | null => {
+    const flask = findNaClFlask();
+    const dish = findNaH2ODish();
+    return resolveTongsSodiumGrabTarget(
+      flask !== null,
+      Boolean(flask?.instanceState.naClSodiumTaken),
+      dish !== null,
+      Boolean(dish?.instanceState.naH2OBlockOnDish),
+    );
+  };
+
   /** Chậu thủy tinh trên bàn (nếu có). */
   const findNaH2OBasin = () =>
     instancesRef.current.find(
@@ -6547,6 +6574,30 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       });
     } else {
       setSodiumDropSuggestion(true);
+    }
+  };
+
+  /**
+   * Thả kẹp gắp lên lọ natri đang mở nắp: gắp mẩu natri ra khỏi lọ, chạy
+   * đúng action như nút bấm trong panel (NaCl: 'take-sodium' — kẹp giữ
+   * mẩu natri; NaH2O: 'place-block-on-dish' — khối natri lên đĩa Petri).
+   * Guard của engine (PPE, nắp mở, đã chọn khối lượng, đủ dụng cụ) vẫn
+   * áp dụng; không đạt thì engine trả hint hiện toast như bấm nút.
+   */
+  const handleTongsGrabSodium = () => {
+    const grab = resolveTongsSodiumGrab();
+    if (!grab) return;
+    if (grab === 'na-cl') {
+      dispatchNaClAction({
+        type: 'take-sodium',
+        toolsReady: naClToolsReady(),
+      });
+    } else {
+      dispatchNaH2OAction({
+        type: 'place-block-on-dish',
+        dishReady: true,
+        toolsReady: naH2OToolsReady(),
+      });
     }
   };
 
@@ -14834,6 +14885,35 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               snapRingPos: [ox, Number((dstH + 0.002).toFixed(3)), oz],
             };
           }
+        }
+
+        // KẸP GẮP LẤY NATRI RA KHỎI LỌ (Tran báo 23:55 +07 2026-12-05):
+        // kéo kẹp gắp tới lọ natri đang MỞ nắp, thả ra để gắp mẩu natri
+        // ra khỏi lọ — chạy đúng action như nút bấm trong panel. Trước
+        // đây hệ slot chỉ có nhánh kẹp-gắp-giấy nên kéo kẹp tới lọ không
+        // có slot nào, thả ra thì kẹp chỉ nằm xuống bàn, không gắp được
+        // gì. Nắp còn đóng thì KHÔNG hiện slot (khóa bằng hiện tượng:
+        // không có vòng bắt dính, không có chữ chẩn đoán).
+        if (
+          draggedArch === 'metal-tongs' &&
+          arch === 'chemical-bottle-na-metal' &&
+          Boolean(other.instanceState.naClSodiumCapOpen) &&
+          effectivePourDist < 0.175 &&
+          resolveTongsSodiumGrab() !== null
+        ) {
+          return {
+            // Kẹp ở đúng chỗ thả (gần lọ), không đè lên vị trí lọ.
+            pos: [
+              Number(THREE.MathUtils.clamp(worldX, -BENCH_LIMIT_X, BENCH_LIMIT_X).toFixed(3)),
+              0,
+              Number(THREE.MathUtils.clamp(worldZ, -BENCH_LIMIT_Z, BENCH_LIMIT_Z).toFixed(3)),
+            ],
+            targetInstanceId: other.instanceId,
+            slot: 'tongs-grab-sodium',
+            hint: `🔧 Kẹp gắp chạm tới mẩu natri trong ${otherAsset.name.vi} — Thả chuột để gắp mẩu natri ra khỏi lọ`,
+            // Vòng bắt dính ở miệng lọ (thân lọ cao 0,11 m).
+            snapRingPos: [ox, 0.112, oz],
+          };
         }
 
         // Giấy chỉ thị pH vạn năng — Cách 1: kéo mẩu giấy tươi nhúng nhẹ
@@ -24545,6 +24625,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           if (liqSurf) liqSurf.rotation.z = 0;
         }
 
+        // KẸP GẮP LẤY NATRI RA KHỎI LỌ (Tran báo 23:55 +07 2026-12-05):
+        // thả kẹp lên lọ natri đang mở nắp thì gắp mẩu natri ra — chạy
+        // đúng action như nút bấm trong panel (kèm đủ guard của engine).
+        // Kẹp ở lại vị trí thả gần lọ; báo về App bằng slot 'bench' để
+        // App chỉ dọn vị trí kẹp như thả thường.
+        if (dock.slot === 'tongs-grab-sodium') {
+          handleTongsGrabSodium();
+          dock = { ...dock, slot: 'bench', targetInstanceId: null };
+        }
+
         if (dock.slot === 'spoon-scoop') {
           onUpdateTransformRef.current(draggedId, finalPos, [0, 0, 0]);
         } else if (onPhysicalDockRef.current) {
@@ -25470,12 +25560,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       const viewportH = mountRef.current?.clientHeight ?? window.innerHeight;
       const isPortraitMobile = viewportW < 768 && viewportW < viewportH;
       if (preset === 'room-overview') {
+        // Camera cao + lùi xa để thấy cả bộ xương đứng ở góc phải phòng
+        // (6,6; −3,3) lẫn bàn giữa — preset cũ (0; 2,15; 2,85) ngắm tâm
+        // bàn nên bộ xương nằm hoàn toàn ngoài khung hình bên phải.
         cameraGoalPosRef.current = new THREE.Vector3(
           0.0,
-          isPortraitMobile ? 2.35 : 2.15,
-          isPortraitMobile ? 3.35 : 2.85,
+          isPortraitMobile ? 2.35 : 3.0,
+          isPortraitMobile ? 3.35 : 4.8,
         );
-        cameraGoalTargetRef.current = new THREE.Vector3(0.0, 0.88, -0.1);
+        cameraGoalTargetRef.current = new THREE.Vector3(
+          isPortraitMobile ? 0.0 : 0.8,
+          isPortraitMobile ? 0.88 : 0.7,
+          isPortraitMobile ? -0.1 : -0.5,
+        );
         onNotify(
           'Chế độ Xem Toàn Phòng Kín: Góc nhìn giới hạn bên trong phòng thí nghiệm 3D.',
           'info',
@@ -25519,15 +25616,22 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       if (!rt) return;
       const focus = new THREE.Vector3();
       const dist = getSkeletonRegionFocusWorld(rt, regionId, focus);
-      const viewDir = new THREE.Vector3().subVectors(
-        camera.position,
-        orbit.target,
-      );
-      if (viewDir.lengthSq() < 1e-6) viewDir.set(-0.45, 0.35, 0.82);
-      viewDir.normalize();
-      if (viewDir.y < 0.15) {
-        viewDir.y = 0.15;
+      const viewDir = new THREE.Vector3();
+      if (regionId === null) {
+        // Toàn thân: dùng hướng nhìn CỐ ĐỊNH (đứng phía trước-chếch của
+        // bộ xương, hơi chếch về giữa phòng) thay vì hướng camera hiện
+        // tại — hướng hiện tại có thể chỉ về phía vách sau, lúc đó kẹp
+        // giới hạn phòng sẽ bóp camera lại sát xương khiến toàn thân
+        // không lọt khung hình (lỗi Preview vòng 2).
+        getSkeletonWholeBodyViewDir(rt, focus, viewDir);
+      } else {
+        viewDir.subVectors(camera.position, orbit.target);
+        if (viewDir.lengthSq() < 1e-6) viewDir.set(-0.45, 0.35, 0.82);
         viewDir.normalize();
+        if (viewDir.y < 0.15) {
+          viewDir.y = 0.15;
+          viewDir.normalize();
+        }
       }
       const goalPos = focus.clone().addScaledVector(viewDir, dist);
       goalPos.y = THREE.MathUtils.clamp(goalPos.y, 0.3, 3.0);
@@ -33596,6 +33700,40 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                       >
                         👁 Nhìn qua thị kính
                       </button>
+                      {/* Dầu soi ở vật kính 100×: dòng trạng thái nhỏ ngay
+                          trên thanh điều khiển kính trong phòng lab (chỉ
+                          hiện khi đang ở 100×) — trước đây chỉ thấy bên
+                          trong khung thị kính nên học sinh không để ý.
+                          Không chặn, không popup, không chẩn đoán: chỉ
+                          báo trạng thái + nút nhỏ dầu khi chưa nhỏ. */}
+                      {(activeInstance.instanceState.magnification ?? 4) ===
+                        100 && (
+                        <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] border border-white/25 bg-slate-900/45 text-[12px] text-slate-100">
+                          <span>
+                            Dầu soi:{' '}
+                            {activeInstance.instanceState
+                              .microscopeOilOnSlide
+                              ? 'đã nhỏ'
+                              : 'chưa nhỏ'}
+                          </span>
+                          {!activeInstance.instanceState
+                            .microscopeOilOnSlide && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateInstanceStateRef.current?.(
+                                  activeInstance.instanceId,
+                                  { microscopeOilOnSlide: true },
+                                )
+                              }
+                              className="px-2 py-0.5 rounded-md bg-amber-500/80 hover:bg-amber-500 text-slate-900 text-[11px] font-bold cursor-pointer transition-colors"
+                              title="Nhỏ 1 giọt dầu soi lên tiêu bản (vật kính 100× mới nét rõ)"
+                            >
+                              Nhỏ 1 giọt dầu soi
+                            </button>
+                          )}
+                        </span>
+                      )}
                     </>
                   )}
 
@@ -36546,10 +36684,12 @@ function buildEquipmentMesh(THREE, ctx) {
                   </div>
                   <span
                     className={`text-xs font-semibold ${
-                      blurPx <= 0.15 ? 'text-emerald-400' : 'text-slate-400'
+                      blurPx <= MICROSCOPE_SHARP_BLUR_PX_MAX
+                        ? 'text-emerald-400'
+                        : 'text-slate-400'
                     }`}
                   >
-                    {blurPx <= 0.15 ? 'Ảnh rõ' : 'Ảnh mờ'}
+                    {blurPx <= MICROSCOPE_SHARP_BLUR_PX_MAX ? 'Ảnh rõ' : 'Ảnh mờ'}
                   </span>
                 </div>
 

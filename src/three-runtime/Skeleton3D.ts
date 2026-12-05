@@ -28,6 +28,31 @@ import {
 const BONE_COLOR = 0xede3cc;
 const BONE_ROUGHNESS = 0.65;
 
+/** Băm chuỗi nhỏ (ổn định) để biến đổi màu xương theo vùng. */
+function hashString(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+/**
+ * Vật liệu xương màu ngà — mỗi vùng lệch sáng/tối nhẹ (±2,5%) để xương
+ * không trắng toát phẳng một màu như nhựa, vẫn giữ roughness 0.65
+ * (chuẩn đặc tả) và cùng tông ngà với mẫu Oscar thật.
+ */
+function boneMaterial(regionId = 'bone'): THREE.MeshStandardMaterial {
+  const c = new THREE.Color(BONE_COLOR);
+  c.offsetHSL(0, 0, (hashString(regionId) - 0.5) * 0.05);
+  return new THREE.MeshStandardMaterial({
+    color: c,
+    roughness: BONE_ROUGHNESS,
+    metalness: 0.02,
+  });
+}
+
 const DISC_BLUE = 0xa9d6e5;
 const DISC_YELLOW = 0xf2e3a1;
 const METAL_COLOR = 0x9aa3ad;
@@ -64,14 +89,6 @@ export interface SkeletonWorldEntry {
 // ---------------------------------------------------------------------------
 // Helpers dựng hình
 // ---------------------------------------------------------------------------
-
-function boneMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color: BONE_COLOR,
-    roughness: BONE_ROUGHNESS,
-    metalness: 0.02,
-  });
-}
 
 function stdMaterial(color: number, roughness: number, metalness = 0): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -114,15 +131,19 @@ function sph(
   sx = 1,
   sy = 1,
   sz = 1,
+  wSeg = 20,
+  hSeg = 14,
 ): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), mat);
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, wSeg, hSeg), mat);
   m.scale.set(sx, sy, sz);
   m.castShadow = true;
   if (regionId) m.userData.skeletonRegion = regionId;
   return m;
 }
 
-/** Xương dài giữa 2 điểm (trụ + 2 đầu khớp tròn). */
+/** Xương dài giữa 2 điểm: thân trụ + 2 đầu khớp PHÌNH (đầu xương to hơn
+ *  thân ~1,8 lần, dẹt theo trục xương như lồi cầu thật) thay vì đầu tròn
+ *  nhỏ như trước — đọc được ngay là xương dài thật. */
 function limb(
   from: THREE.Vector3,
   to: THREE.Vector3,
@@ -134,20 +155,43 @@ function limb(
   const dir = new THREE.Vector3().subVectors(to, from);
   const len = dir.length();
   const mid = new THREE.Vector3().addVectors(from, to).multiplyScalar(0.5);
-  const shaft = cyl(r, r, len, mat, regionId, 10);
-  shaft.position.copy(mid);
-  shaft.quaternion.setFromUnitVectors(
+  // Nhóm con căn theo trục xương: y = dọc thân, x/z = ngang thân.
+  const align = new THREE.Group();
+  align.position.copy(mid);
+  align.quaternion.setFromUnitVectors(
     new THREE.Vector3(0, 1, 0),
     dir.clone().normalize(),
   );
-  g.add(shaft);
-  const capA = sph(r * 1.25, mat, regionId);
-  capA.position.copy(from);
-  g.add(capA);
-  const capB = sph(r * 1.25, mat, regionId);
-  capB.position.copy(to);
-  g.add(capB);
+  const shaft = cyl(r, r, len, mat, regionId, 10);
+  align.add(shaft);
+  for (const y of [-len / 2, len / 2]) {
+    const cap = sph(r, mat, regionId, 1.8, 0.7, 1.8, 14, 10);
+    cap.position.y = y;
+    align.add(cap);
+  }
+  g.add(align);
   return g;
+}
+
+/**
+ * Ống cong theo đường Catmull-Rom (dùng cho xương sườn): một đoạn ống
+ * tròn uốn cong qua các điểm cho trước, thay cho vòng torus nằm ngang.
+ */
+function tubeAlong(
+  points: THREE.Vector3[],
+  radius: number,
+  mat: THREE.Material,
+  regionId: string,
+  tubularSegments = 20,
+): THREE.Mesh {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const m = new THREE.Mesh(
+    new THREE.TubeGeometry(curve, tubularSegments, radius, 8, false),
+    mat,
+  );
+  m.castShadow = true;
+  m.userData.skeletonRegion = regionId;
+  return m;
 }
 
 function tagGroup(group: THREE.Group, regionId: string): void {
@@ -181,7 +225,7 @@ export function buildSkeletonModel(): THREE.Group {
   const boneMat = (regionId: string): THREE.MeshStandardMaterial => {
     let m = regionMaterials.get(regionId);
     if (!m) {
-      m = boneMaterial();
+      m = boneMaterial(regionId);
       regionMaterials.set(regionId, m);
     }
     return m;
@@ -228,19 +272,29 @@ export function buildSkeletonModel(): THREE.Group {
   faceBox.position.set(0, 1.585, 0.045);
   face.add(faceBox);
   for (const s of [-1, 1]) {
-    const orbit = sph(0.017, orbitMat, 'skull-face');
-    orbit.position.set(s * 0.032, 1.6, 0.078);
+    // Hốc mắt: hình bầu dục TỐI, dẹt theo chiều sâu và chìm ngang mặt
+    // trước của hộp sọ (không phải khối cầu lồi ra ngoài như trước) —
+    // nhìn chính diện đọc được ngay 2 hốc mắt như sọ thật.
+    const orbit = sph(0.019, orbitMat, 'skull-face', 1, 1.15, 0.35);
+    orbit.position.set(s * 0.032, 1.6, 0.075);
     face.add(orbit);
     const cheek = box(0.03, 0.02, 0.02, boneMat('skull-face'), 'skull-face');
     cheek.position.set(s * 0.055, 1.585, 0.06);
     face.add(cheek);
   }
-  const nasal = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.025, 8), boneMat('skull-face'));
-  nasal.castShadow = true;
-  nasal.userData.skeletonRegion = 'skull-face';
-  nasal.position.set(0, 1.575, 0.085);
-  nasal.rotation.x = Math.PI / 2.4;
-  face.add(nasal);
+  // Lỗ mũi: hốc tối hình giọt nước chìm ngang mặt (thay cho chóp nón
+  // nhô ra ngoài như trước); sống mũi là gờ xương mỏng phía trên.
+  const nasalAperture = sph(0.011, orbitMat, 'skull-face', 0.7, 1.25, 0.35);
+  nasalAperture.position.set(0, 1.575, 0.078);
+  face.add(nasalAperture);
+  const nasalBridge = box(0.012, 0.022, 0.01, boneMat('skull-face'), 'skull-face');
+  nasalBridge.position.set(0, 1.593, 0.08);
+  face.add(nasalBridge);
+  // Răng hàm trên: dải mỏng màu sáng hơn xương, ngang miệng.
+  const teethMat = stdMaterial(0xf7f1dd, 0.4);
+  const teeth = box(0.05, 0.013, 0.005, teethMat, 'skull-face');
+  teeth.position.set(0, 1.556, 0.0835);
+  face.add(teeth);
   // Hàm dưới: vòng cung chữ U (xương duy nhất của sọ cử động được).
   const mandible = new THREE.Mesh(
     new THREE.TorusGeometry(0.048, 0.008, 8, 20, Math.PI),
@@ -299,27 +353,37 @@ export function buildSkeletonModel(): THREE.Group {
   spinGroup.add(regionGroup('spine-lumbar'));
 
   // ============================ LỒNG NGỰC ============================
-  // 12 đôi xương sườn: vòng cung hở phía sau (chỗ cột sống), bọc trước ngực.
+  // 12 đôi xương sườn: mỗi sườn là một ống CONG từ cột sống (sau) vòng
+  // ra hông rồi chếch xuống-trước tới xương ức — nhìn chính diện thấy
+  // các đường cong chéo xuống như lồng ngực thật (trước đây là vòng
+  // torus nằm ngang như vành thùng, đọc sai hình lồng ngực). Sườn dưới
+  // dốc xuống nhiều hơn; 2 đôi cuối ngắn, đầu tự do (sườn cụt).
   const ribs = regionGroup('ribs');
   for (let i = 0; i < 12; i++) {
-    const y = 1.455 - i * 0.0195;
-    const radius = i < 6 ? 0.075 + i * 0.008 : 0.123 - (i - 6) * 0.005;
-    const ribGroup = new THREE.Group();
-    ribGroup.name = `skeleton_rib_${i + 1}`;
-    ribGroup.userData.skeletonRegion = 'ribs';
-    const rib = new THREE.Mesh(
-      new THREE.TorusGeometry(radius, 0.0055, 8, 28, Math.PI * 1.25),
-      boneMat('ribs'),
-    );
-    rib.castShadow = true;
-    rib.userData.skeletonRegion = 'ribs';
-    rib.rotation.x = Math.PI / 2;
-    ribGroup.add(rib);
-    ribGroup.position.set(0, y, -0.01);
-    // Xoay khe hở về phía sau (chỗ cột sống), scale thành bầu dục.
-    ribGroup.rotation.y = 0.39;
-    ribGroup.scale.set(1.05, 1, 0.95);
-    ribs.add(ribGroup);
+    const yBack = 1.455 - i * 0.0195;
+    const drop = 0.012 + i * 0.0035;
+    const yFront = yBack - drop;
+    const halfWidth = i < 6 ? 0.085 + i * 0.007 : 0.127 - (i - 6) * 0.004;
+    const floating = i >= 10;
+    for (const s of [-1, 1]) {
+      const pts = floating
+        ? [
+            new THREE.Vector3(s * 0.014, yBack, -0.03),
+            new THREE.Vector3(s * halfWidth * 0.72, yBack - drop * 0.3, -0.005),
+            new THREE.Vector3(s * halfWidth, yBack - drop * 0.6, 0.04),
+            new THREE.Vector3(s * halfWidth * 0.82, yFront, 0.03),
+          ]
+        : [
+            new THREE.Vector3(s * 0.014, yBack, -0.03),
+            new THREE.Vector3(s * halfWidth * 0.72, yBack - drop * 0.25, -0.005),
+            new THREE.Vector3(s * halfWidth, yBack - drop * 0.55, 0.045),
+            new THREE.Vector3(s * halfWidth * 0.6, yFront + 0.002, 0.085),
+            new THREE.Vector3(s * 0.022, yFront, 0.098),
+          ];
+      const rib = tubeAlong(pts, 0.005, boneMat('ribs'), 'ribs');
+      rib.name = `skeleton_rib_${i + 1}_${s < 0 ? 'l' : 'r'}`;
+      ribs.add(rib);
+    }
   }
   spinGroup.add(ribs);
 
@@ -345,11 +409,23 @@ export function buildSkeletonModel(): THREE.Group {
         'shoulder',
       ),
     );
-    const scapula = box(0.095, 0.115, 0.01, boneMat('shoulder'), 'shoulder');
+    // Xương bả vai: phiến chêm thuôn dần xuống dưới (rộng trên, hẹp
+    // dưới) thay cho hộp chữ nhật — đọc được hình tam giác của vai thật.
+    const scapula = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.058, 0.016, 0.115, 4, 1),
+      boneMat('shoulder'),
+    );
+    scapula.castShadow = true;
+    scapula.userData.skeletonRegion = 'shoulder';
     scapula.position.set(s * 0.105, 1.415, -0.095);
     scapula.rotation.x = -0.15;
-    scapula.rotation.y = -s * 0.2;
+    scapula.rotation.y = -s * 0.2 + Math.PI / 4;
     shoulder.add(scapula);
+    // Gờ vai (spine of scapula): gờ mỏng ngang mặt sau bả vai.
+    const scapulaSpine = box(0.085, 0.008, 0.012, boneMat('shoulder'), 'shoulder');
+    scapulaSpine.position.set(s * 0.105, 1.445, -0.1);
+    scapulaSpine.rotation.y = -s * 0.2;
+    shoulder.add(scapulaSpine);
   }
   spinGroup.add(shoulder);
 
@@ -401,15 +477,27 @@ export function buildSkeletonModel(): THREE.Group {
   spinGroup.add(hand);
 
   // ============================ CHẬU + CHÂN ============================
+  // Xương chậu: 2 cánh chậu là phiến cong xòe ra ngoài (rộng trên, ôm
+  // thành hình chậu) + vòm mu phía trước + củ ngồi 2 bên — thay cho 2
+  // khối cầu to + hộp chữ nhật như trước.
   const pelvis = regionGroup('pelvis');
   for (const s of [-1, 1]) {
-    const hip = sph(0.075, boneMat('pelvis'), 'pelvis', 1, 1.15, 0.55);
-    hip.position.set(s * 0.085, 0.97, 0);
-    pelvis.add(hip);
+    const ilium = sph(0.068, boneMat('pelvis'), 'pelvis', 1, 1.3, 0.5);
+    ilium.position.set(s * 0.092, 1.0, -0.005);
+    ilium.rotation.z = -s * 0.38;
+    pelvis.add(ilium);
+    const ischium = sph(0.02, boneMat('pelvis'), 'pelvis', 1, 1.2, 0.6);
+    ischium.position.set(s * 0.055, 0.905, 0.0);
+    pelvis.add(ischium);
   }
-  const pubic = box(0.05, 0.04, 0.02, boneMat('pelvis'), 'pelvis');
-  pubic.position.set(0, 0.93, 0.075);
-  pelvis.add(pubic);
+  const pubicArch = new THREE.Mesh(
+    new THREE.TorusGeometry(0.042, 0.008, 8, 18, Math.PI),
+    boneMat('pelvis'),
+  );
+  pubicArch.castShadow = true;
+  pubicArch.userData.skeletonRegion = 'pelvis';
+  pubicArch.position.set(0, 0.925, 0.06);
+  pelvis.add(pubicArch);
   spinGroup.add(pelvis);
 
   const femur = regionGroup('femur');
@@ -417,6 +505,23 @@ export function buildSkeletonModel(): THREE.Group {
   const lowerLeg = regionGroup('lower-leg');
   const foot = regionGroup('foot');
   for (const s of [-1, 1]) {
+    // Xương đùi: đầu xương hình cầu trên cổ xương chếch vào trong
+    // (khớp với ổ cối của chậu) + mấu chuyển lớn ở ngoài — như đùi thật.
+    const femurHead = sph(0.021, boneMat('femur'), 'femur');
+    femurHead.position.set(s * 0.062, 0.945, 0);
+    femur.add(femurHead);
+    femur.add(
+      limb(
+        new THREE.Vector3(s * 0.088, 0.925, 0),
+        new THREE.Vector3(s * 0.064, 0.943, 0),
+        0.009,
+        boneMat('femur'),
+        'femur',
+      ),
+    );
+    const trochanter = sph(0.016, boneMat('femur'), 'femur', 1, 1.2, 0.8);
+    trochanter.position.set(s * 0.106, 0.925, -0.005);
+    femur.add(trochanter);
     femur.add(
       limb(
         new THREE.Vector3(s * 0.09, 0.93, 0),
@@ -447,12 +552,27 @@ export function buildSkeletonModel(): THREE.Group {
         'lower-leg',
       ),
     );
-    const footBox = box(0.065, 0.035, 0.17, boneMat('foot'), 'foot');
-    footBox.position.set(s * 0.082, 0.022, 0.055);
+    // Mắt cá trong + mắt cá ngoài (2 gờ tròn ở cổ chân).
+    const medialMalleolus = sph(0.011, boneMat('lower-leg'), 'lower-leg');
+    medialMalleolus.position.set(s * 0.066, 0.055, 0.012);
+    lowerLeg.add(medialMalleolus);
+    const lateralMalleolus = sph(0.01, boneMat('lower-leg'), 'lower-leg');
+    lateralMalleolus.position.set(s * 0.096, 0.06, 0);
+    lowerLeg.add(lateralMalleolus);
+    const footBox = box(0.065, 0.03, 0.16, boneMat('foot'), 'foot');
+    footBox.position.set(s * 0.082, 0.022, 0.05);
     foot.add(footBox);
     const heel = sph(0.025, boneMat('foot'), 'foot');
     heel.position.set(s * 0.082, 0.025, -0.01);
     foot.add(heel);
+    // 5 ngón chân: ống nhỏ xòe ra phía trước bàn chân.
+    for (let f = 0; f < 5; f++) {
+      const toe = cyl(0.0042, 0.0038, 0.032, boneMat('foot'), 'foot', 8);
+      toe.position.set(s * (0.058 + f * 0.012), 0.018, 0.132);
+      toe.rotation.x = Math.PI / 2;
+      toe.rotation.z = s * (f - 2) * 0.05;
+      foot.add(toe);
+    }
     for (let t = 0; t < 5; t++) {
       const toe = box(0.011, 0.012, 0.03, boneMat('foot'), 'foot');
       toe.position.set(s * (0.058 + t * 0.012), 0.012, 0.15);
@@ -844,8 +964,40 @@ export function getSkeletonRegionFocusWorld(
   const totalYaw = rt.root.rotation.y + rt.yawRad;
   const local = new THREE.Vector3(focusLocal.x, focusLocal.y, focusLocal.z);
   local.applyAxisAngle(new THREE.Vector3(0, 1, 0), totalYaw);
-  out.copy(rt.root.position).add(local);
+  // LỖI đã sửa (Preview vòng 2, 05/12/2026): trước đây dùng
+  // rt.root.position — đó là vị trí LOCAL của nhóm xương trong (luôn
+  // (0,0,0)), nên điểm ngắm rơi về tâm bàn (0, 0,95, 0) thay vì vị trí
+  // thật của bộ xương (6,6, 0,95, −3,3); camera bay về ngắm bàn, xương
+  // nằm ngoài khung hình bên phải nên "chả thấy bộ xương đâu". Phải lấy
+  // vị trí THẾ GIỚI của root (đã gồm vị trí đặt của instance ngoài scene).
+  rt.root.updateWorldMatrix(true, false);
+  const world = new THREE.Vector3();
+  rt.root.getWorldPosition(world);
+  out.copy(world).add(local);
   return distance;
+}
+
+/**
+ * Hướng nhìn cho toàn thân khi vào chế độ quan sát 360°: camera đứng ở
+ * phía TRƯỚC-chếch của bộ xương (mặt xương hướng +Z xoay theo yaw), hơi
+ * chếch về phía giữa phòng — không dùng hướng nhìn hiện tại của camera
+ * (hướng đó có thể chỉ về phía vách sau, lúc đó kẹp giới hạn phòng sẽ
+ * bóp camera lại sát xương khiến toàn thân không lọt khung hình).
+ * Trả về vector đơn vị (từ điểm ngắm ra camera).
+ */
+export function getSkeletonWholeBodyViewDir(
+  rt: SkeletonRuntime,
+  focus: THREE.Vector3,
+  out: THREE.Vector3,
+): THREE.Vector3 {
+  const totalYaw = rt.root.rotation.y + rt.yawRad;
+  const front = new THREE.Vector3(Math.sin(totalYaw), 0, Math.cos(totalYaw));
+  const toCenter = new THREE.Vector3(-focus.x, 0, 0.6 - focus.z);
+  if (toCenter.lengthSq() < 1e-6) toCenter.set(0, 0, 1);
+  toCenter.normalize();
+  out.copy(front).multiplyScalar(0.75).addScaledVector(toCenter, 0.45);
+  out.y = 0.3;
+  return out.normalize();
 }
 
 /** Đếm số tam giác + số vật liệu riêng của mô hình (để đối chiếu catalog). */

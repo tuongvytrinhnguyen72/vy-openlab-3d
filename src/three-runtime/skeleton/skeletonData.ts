@@ -82,7 +82,10 @@ export const SKELETON_FILTER_LABELS: Record<SkeletonFilter, string> = {
 /** Điểm ngắm + khoảng cách camera cho toàn thân. */
 export const SKELETON_FOCUS_WHOLE = {
   focusLocal: { x: 0, y: 0.95, z: 0 },
-  focusDistanceM: 1.7,
+  // 2,9 m: toàn thân cao 1,77 m lọt khung cả màn hình ngang (FOV 54°) lẫn
+  // màn hình dọc điện thoại (FOV 50°, khung hẹp) với biên an toàn; trước
+  // đây 1,7 m chỉ vừa đủ màn hình ngang, chân đế đã bị cắt mất.
+  focusDistanceM: 2.9,
 } as const;
 
 /** Tốc độ xoay tự động 360° (rad/s) — một vòng mất ~21 s. */

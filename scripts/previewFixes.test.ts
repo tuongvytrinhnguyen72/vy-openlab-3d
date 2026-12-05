@@ -221,5 +221,60 @@ console.log('D. Số đếm 116 vs 129 (lỗi Preview 05/12/2026 — KHÔNG ph�
   );
 }
 
+console.log('E. Đợt 3 — Preview vòng 2 app 40de2d17 (05/12/2026)');
+{
+  const appSrc = readFileSync('src/App.tsx', 'utf8');
+  check(
+    'E1a Đặt món đã có trên bàn thì báo cảnh báo trùng bằng tiếng Việt (không chặn, vẫn đặt thêm)',
+    appSrc.includes('Bàn đã có') &&
+      appSrc.includes('vừa đặt thêm một cái nữa') &&
+      appSrc.includes("'warning'"),
+    'thiếu chuỗi cảnh báo trùng',
+  );
+  const suppressSites = (appSrc.match(/suppressDuplicateNotice: true/g) ?? []).length;
+  check(
+    'E1b 5 đường đặt tự động của hệ thống tắt cảnh báo trùng (xé giấy pH/quỳ, đặt cạnh lọ/bình, batch, đặt đủ bộ bài)',
+    appSrc.includes('suppressDuplicateNotice?: boolean') && suppressSites === 5,
+    `got ${suppressSites} điểm suppress`,
+  );
+  const viewportSrc = readFileSync(
+    'src/three-runtime/LabViewport3D.tsx',
+    'utf8',
+  );
+  check(
+    'E2a Dầu soi hiện ở thanh điều khiển kính trong phòng lab khi ở 100× (dòng trạng thái + nút nhỏ dầu, không popup)',
+    viewportSrc.includes('Dầu soi:') &&
+      viewportSrc.includes('Nhỏ 1 giọt dầu soi') &&
+      viewportSrc.includes("(activeInstance.instanceState.magnification ?? 4) ===\n                        100"),
+  );
+  check(
+    'E2b Dòng dầu soi ở thanh lab chỉ hiện khi vật kính 100×, không hiện ở 4×/10×/40×',
+    viewportSrc.includes('microscopeOilOnSlide') &&
+      !/magnification.{0,80}=== 4 &&[\s\S]{0,200}Dầu soi:/.test(viewportSrc),
+  );
+  // File HTML đã xuất (Cách E): kiểm chứng bằng mã nguồn exporter —
+  // file phải nhúng Three.js + OrbitControls + GLTFLoader dạng base64,
+  // xuất cảnh .glb thật và có mã khởi động trình xem (parse + render).
+  const exporterSrc = readFileSync(
+    'src/services/projectHtmlExporter.ts',
+    'utf8',
+  );
+  check(
+    'E3a Exporter nhúng Three.js + OrbitControls + GLTFLoader base64 (không CDN)',
+    exporterSrc.includes('THREE_B64') &&
+      exporterSrc.includes('ORBIT_B64') &&
+      exporterSrc.includes('GLTF_B64') &&
+      !exporterSrc.includes('unpkg.com') &&
+      !exporterSrc.includes('cdn.jsdelivr'),
+  );
+  check(
+    'E3b Exporter xuất cảnh .glb thật (GLB_B64) + mã khởi động trình xem (GLTFLoader parse + OrbitControls + requestAnimationFrame)',
+    exporterSrc.includes('GLB_B64') &&
+      exporterSrc.includes('GLTFLoader') &&
+      exporterSrc.includes('OrbitControls') &&
+      exporterSrc.includes('requestAnimationFrame'),
+  );
+}
+
 console.log(`\nPreviewFixes: ${checks - failures}/${checks} checks passed, ${failures} failed.`);
 if (failures > 0) process.exit(1);

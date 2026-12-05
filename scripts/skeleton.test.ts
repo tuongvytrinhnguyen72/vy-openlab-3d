@@ -3,7 +3,7 @@
  * Chạy bằng: npx tsx scripts/skeleton.test.ts
  * (File này cũng phải sạch khi `npm run lint`.)
  *
- * Gồm 3 tầng:
+ * Gồm 5 tầng:
  *  A. Test thuần skeletonData.ts: vị trí mặc định (bên phải, sát góc
  *     tường, cách vách phải ~35 cm, mặt hướng về phía trước), kẹp vị trí
  *     trên sàn (không xuyên tường, không lên bàn/kệ, không đè ổ điện),
@@ -14,6 +14,14 @@
  *  C. Catalog + mạng nơ-ron: mục OL3D-EQP-SKL-0001, catalog 129 mục
  *     (116 thiết bị + 13 mẫu vật), demo scene có bộ xương mặc định,
  *     node mạng nơ-ron có 4 cạnh, cụm EXP-SKELETON.
+ *  E. Đợt 3 (Preview vòng 2): điểm ngắm focus dùng vị trí THẾ GIỚI
+ *     (không còn ngắm nhầm tâm bàn), hướng nhìn toàn thân vào trong
+ *     phòng, camera goal nằm trong phòng, khung 360° bao trọn mô hình
+ *     cả màn hình ngang lẫn màn hình dọc (chiếu hộp bao qua camera thật).
+ *  F. Hình dáng giống xương thật (theo mẫu Oscar): tỉ lệ các vùng, hốc
+ *     mắt lõm, sườn cong bằng ống uốn, đầu xương dài phình to hơn thân,
+ *     đầu/cổ/mấu chuyển xương đùi, mắt cá, ngón chân, màu xương lệch
+ *     nhẹ theo vùng.
  */
 
 import * as THREE from 'three';
@@ -58,6 +66,7 @@ import {
   NEURAL_DEVICE_NODES,
   NEURAL_SYNAPSE_EDGES,
 } from '../src/domain/neuralNetworkTopology';
+import { BENCH_SURFACE_Y } from '../src/three-runtime/LabEnvironmentEngine';
 import { OpenLabAssetLoader } from '../src/three-runtime/AssetLoader';
 import { buildProceduralEquipmentGroup } from '../src/three-runtime/ProceduralLabModels';
 import {
@@ -67,6 +76,7 @@ import {
   findSkeletonRegionId,
   getSkeletonRegionFocusWorld,
   getSkeletonRuntime,
+  getSkeletonWholeBodyViewDir,
   reassembleAllSkeletonRegions,
   rollSkeletonWheels,
   setSkeletonRegionHighlight,
@@ -415,7 +425,7 @@ function testModel(): void {
   );
   const distWhole = getSkeletonRegionFocusWorld(rt, null, out);
   check(
-    'B6b Focus toàn thân: khoảng cách 1,7 m, điểm ngắm giữa thân',
+    'B6b Focus toàn thân: khoảng cách 2,9 m, điểm ngắm giữa thân',
     approx(distWhole, SKELETON_FOCUS_WHOLE.focusDistanceM) &&
       approx(out.y, 0.95, 0.01),
     `got dist=${distWhole}, y=${out.y.toFixed(2)}`,
@@ -581,8 +591,8 @@ async function testLoaderPath(): Promise<void> {
   const size1 = new THREE.Vector3();
   box1.getSize(size1);
   check(
-    'D2a Loader dựng được xương (198 mesh, cao ~1,77 m, không rỗng)',
-    meshes1 === 198 && size1.y > 1.7 && size1.y < 1.85,
+    'D2a Loader dựng được xương (240 mesh, cao ~1,77 m, không rỗng)',
+    meshes1 === 240 && size1.y > 1.7 && size1.y < 1.85,
     `meshes=${meshes1} height=${size1.y.toFixed(2)}`,
   );
   const rt1 = getSkeletonRuntime(loaded1.root);
@@ -646,11 +656,289 @@ async function testLoaderPath(): Promise<void> {
   );
 }
 
+/**
+ * E. Đợt 3 — sửa lỗi "chả thấy bộ xương đâu" (Preview vòng 2, 05/12/2026):
+ *    (1) getSkeletonRegionFocusWorld dùng rt.root.position — vị trí LOCAL
+ *        luôn (0,0,0) — nên điểm ngắm rơi về tâm bàn, camera bay về ngắm
+ *        bàn, xương nằm ngoài khung phải. Phải dùng vị trí thế giới.
+ *    (2) Focus toàn thân dùng hướng camera hiện tại (có thể chỉ về vách
+ *        sau) nên kẹp phòng bóp camera sát xương. Giờ dùng hướng cố định
+ *        vào trong phòng.
+ *    (3) Khung 360° cũ lùi camera chưa đủ (6/8 góc desktop, 3/8 portrait).
+ */
+function testFocusFraming(): void {
+  console.log('== E. Đợt 3: focus thế giới + khung 360° bao trọn xương ==');
+  const scene = new THREE.Scene();
+  const outer = new THREE.Group();
+  outer.position.set(6.6, 0, -3.3);
+  const root = buildSkeletonModel();
+  outer.add(root);
+  scene.add(outer);
+  scene.updateMatrixWorld(true);
+  const rt = getSkeletonRuntime(root);
+  check('E0a Runtime tìm được từ model đặt trong scene', rt !== null);
+  if (!rt) return;
+  const focus = new THREE.Vector3();
+  const distWhole = getSkeletonRegionFocusWorld(rt, null, focus);
+  check(
+    'E1a Focus toàn thân ngắm đúng vị trí thế giới của xương (6,6; 0,95; −3,3), không ngắm tâm bàn',
+    approx(focus.x, 6.6, 0.01) &&
+      approx(focus.y, 0.95, 0.01) &&
+      approx(focus.z, -3.3, 0.01),
+    `got (${focus.x.toFixed(2)}, ${focus.y.toFixed(2)}, ${focus.z.toFixed(2)})`,
+  );
+  check(
+    'E1b Khoảng cách focus toàn thân 2,9 m (đủ biên cho màn hình dọc)',
+    approx(distWhole, 2.9),
+    `got ${distWhole}`,
+  );
+  getSkeletonRegionFocusWorld(rt, 'femur', focus);
+  check(
+    'E1c Focus xương đùi ngắm đúng vị trí thế giới (≈ 6,69; 0,72; −3,3)',
+    approx(focus.x, 6.69, 0.02) && approx(focus.y, 0.72, 0.02),
+    `got (${focus.x.toFixed(2)}, ${focus.y.toFixed(2)}, ${focus.z.toFixed(2)})`,
+  );
+  getSkeletonRegionFocusWorld(rt, null, focus);
+  const viewDir = new THREE.Vector3();
+  getSkeletonWholeBodyViewDir(rt, focus, viewDir);
+  check(
+    'E2a Hướng nhìn toàn thân chếch về phía trước + về giữa phòng (x < 0, z > 0, hơi nhìn xuống)',
+    viewDir.x < -0.2 && viewDir.z > 0.7 && viewDir.y > 0.15 && viewDir.y < 0.4,
+    `got (${viewDir.x.toFixed(2)}, ${viewDir.y.toFixed(2)}, ${viewDir.z.toFixed(2)})`,
+  );
+  const camGoal = focus
+    .clone()
+    .addScaledVector(viewDir, SKELETON_FOCUS_WHOLE.focusDistanceM);
+  check(
+    'E2b Camera goal toàn thân nằm trong phòng, không chạm bàn/vách',
+    camGoal.x > -6.6 &&
+      camGoal.x < 6.6 &&
+      camGoal.y > 0.3 &&
+      camGoal.y < 3.0 &&
+      camGoal.z > -3.5 &&
+      camGoal.z < 5.8,
+    `got (${camGoal.x.toFixed(2)}, ${camGoal.y.toFixed(2)}, ${camGoal.z.toFixed(2)})`,
+  );
+
+  // Khung 360°: dựng model như chế độ xem 1 món (scale 0,5, đặt trên mặt
+  // bàn y = 0,82), camera theo framing mới, chiếu 8 góc hộp bao qua
+  // camera thật — cả 8 góc phải nằm trong khung hình.
+  const countInFrame = (fovDeg: number, aspect: number): number => {
+    const model = buildSkeletonModel();
+    model.scale.setScalar(0.5);
+    model.position.set(0, BENCH_SURFACE_Y, 0);
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model);
+    const cam = new THREE.PerspectiveCamera(fovDeg, aspect, 0.05, 50);
+    cam.position.set(0.7, BENCH_SURFACE_Y + 0.6, 1.35);
+    cam.lookAt(0, BENCH_SURFACE_Y + 0.44, 0);
+    cam.updateMatrixWorld(true);
+    const corners = [
+      new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+      new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+      new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+      new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+      new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+      new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+      new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+      new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+    ];
+    let inside = 0;
+    for (const c of corners) {
+      const p = c.clone().project(cam);
+      if (Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && p.z >= -1 && p.z <= 1) {
+        inside += 1;
+      }
+    }
+    return inside;
+  };
+  check(
+    'E3a Khung 360° mới bao trọn xương trên màn hình ngang (FOV 54°, 8/8 góc)',
+    countInFrame(54, 16 / 9) === 8,
+    `got ${countInFrame(54, 16 / 9)}/8`,
+  );
+  check(
+    'E3b Khung 360° mới bao trọn xương trên điện thoại dọc (FOV 50°, 8/8 góc)',
+    countInFrame(50, 0.5) === 8,
+    `got ${countInFrame(50, 0.5)}/8`,
+  );
+
+  // Room-overview mới phải thấy được xương: chiếu hộp bao qua camera
+  // (0; 3,0; 4,8) ngắm (0,8; 0,7; −0,5) — tâm xương trong khung.
+  const roomCam = new THREE.PerspectiveCamera(54, 16 / 9, 0.05, 50);
+  roomCam.position.set(0, 3.0, 4.8);
+  roomCam.lookAt(0.8, 0.7, -0.5);
+  roomCam.updateMatrixWorld(true);
+  const skelCenter = new THREE.Vector3(6.6, 0.95, -3.3).project(roomCam);
+  check(
+    'E4a Góc nhìn toàn phòng mới thấy tâm bộ xương trong khung hình',
+    Math.abs(skelCenter.x) <= 1 && Math.abs(skelCenter.y) <= 1,
+    `NDC=(${skelCenter.x.toFixed(2)}, ${skelCenter.y.toFixed(2)})`,
+  );
+  const viewportSrc = fs.readFileSync(
+    'src/three-runtime/LabViewport3D.tsx',
+    'utf8',
+  );
+  check(
+    'E4b Preset room-overview trong code dùng camera (0; 3,0; 4,8) ngắm (0,8; 0,7; −0,5)',
+    viewportSrc.includes('isPortraitMobile ? 2.35 : 3.0') &&
+      viewportSrc.includes('isPortraitMobile ? 3.35 : 4.8'),
+  );
+  check(
+    'E4c Khung 360° xương trong code dùng camera [0,70; +0,60; 1,35]',
+    viewportSrc.includes('cameraPos: [0.7, BENCH_SURFACE_Y + 0.6, 1.35]'),
+  );
+}
+
+/**
+ * F. Hình dáng giống xương thật (mẫu Erler-Zimmer "Oscar" 178 cm) —
+ *    kiểm tra bằng hình học của model đã dựng, không chỉ bằng mắt.
+ */
+function testRealism(): void {
+  console.log('== F. Hình dáng giống xương thật (mẫu Oscar) ==');
+  const root = buildSkeletonModel();
+  root.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+  });
+  const byRegion = (regionId: string): THREE.Mesh[] =>
+    meshes.filter((m) => m.userData.skeletonRegion === regionId);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  check(
+    'F1a Chiều cao tổng ~1,77 m (mẫu Oscar 178 cm)',
+    size.y > 1.7 && size.y < 1.85,
+    `height=${size.y.toFixed(2)}`,
+  );
+  check(
+    'F1b Bề rộng tổng ~0,62 m, sâu ~0,59 m (đúng boundingBox catalog)',
+    size.x > 0.55 && size.x < 0.7 && size.z > 0.5 && size.z < 0.7,
+    `w=${size.x.toFixed(2)} d=${size.z.toFixed(2)}`,
+  );
+  // Vị trí tương đối các vùng: đầu trên cùng, sườn giữa ngực, chậu ~0,95 m.
+  const regionBox = (regionId: string): THREE.Box3 => {
+    const b = new THREE.Box3();
+    for (const m of byRegion(regionId)) b.expandByObject(m);
+    return b;
+  };
+  const skullTop = regionBox('skull-cranium').max.y;
+  const ribsBox = regionBox('ribs');
+  const pelvisBox = regionBox('pelvis');
+  const footBox = regionBox('foot');
+  check(
+    'F1c Đầu ở trên cùng (~1,66–1,77 m), sườn 1,19–1,46 m, chậu ~0,88–1,11 m, bàn chân sát sàn',
+    skullTop > 1.7 &&
+      ribsBox.min.y > 1.1 &&
+      ribsBox.max.y < 1.5 &&
+      pelvisBox.min.y > 0.85 &&
+      pelvisBox.max.y < 1.15 &&
+      footBox.min.y < 0.01,
+    `skullTop=${skullTop.toFixed(2)} ribs=[${ribsBox.min.y.toFixed(2)}, ${ribsBox.max.y.toFixed(2)}] pelvis=[${pelvisBox.min.y.toFixed(2)}, ${pelvisBox.max.y.toFixed(2)}] footMin=${footBox.min.y.toFixed(3)}`,
+  );
+  // Hốc mắt: vật liệu tối, dẹt theo chiều sâu (scale.z < 0,5), chìm
+  // ngang mặt trước hộp sọ — không phải khối cầu lồi ra ngoài.
+  const orbitColor = 0x3f2d20;
+  const orbits = meshes.filter(
+    (m) =>
+      m.userData.skeletonRegion === 'skull-face' &&
+      (m.material as THREE.MeshStandardMaterial).color?.getHex() ===
+        orbitColor,
+  );
+  check(
+    'F2a Hộp sọ có ít nhất 2 hốc mắt tối (hốc mắt + lỗ mũi) dẹt, chìm ngang mặt',
+    orbits.length >= 2 &&
+      orbits.every((m) => m.scale.z < 0.5 && m.position.z < 0.082),
+    `orbits=${orbits.length}, scales=${orbits.map((m) => m.scale.z.toFixed(2)).join(',')}`,
+  );
+  const teeth = meshes.filter(
+    (m) =>
+      (m.material as THREE.MeshStandardMaterial).color?.getHex() ===
+      0xf7f1dd,
+  );
+  check('F2b Có dải răng hàm trên màu sáng hơn xương', teeth.length >= 1);
+  // Sườn: 24 ống cong (TubeGeometry), không còn vòng torus nằm ngang.
+  const ribMeshes = byRegion('ribs');
+  const ribTubes = ribMeshes.filter(
+    (m) => m.geometry.type === 'TubeGeometry',
+  );
+  check(
+    'F3a 12 đôi sườn = 24 ống cong (TubeGeometry), không còn torus ngang',
+    ribMeshes.length === 24 && ribTubes.length === 24,
+    `ribs=${ribMeshes.length}, tubes=${ribTubes.length}`,
+  );
+  const firstRibBox = new THREE.Box3().setFromObject(ribMeshes[0]);
+  const ribSize = new THREE.Vector3();
+  firstRibBox.getSize(ribSize);
+  check(
+    'F3b Sườn cong thật: ống sườn có chiều sâu (vòng ra hông → ức) > 0,1 m, không phải thanh thẳng',
+    ribSize.z > 0.1 && ribSize.x > 0.05,
+    `ribSize=(${ribSize.x.toFixed(2)}, ${ribSize.y.toFixed(2)}, ${ribSize.z.toFixed(2)})`,
+  );
+  // Đầu xương dài phình: các nắp khớp có scale ngang 1,8× thân.
+  const flaredCaps = meshes.filter(
+    (m) => m.scale.x > 1.5 && m.scale.x < 2.1 && m.scale.y < 1,
+  );
+  check(
+    'F4a Xương dài có đầu khớp phình (≥ 20 nắp khớp dẹt rộng 1,8× thân)',
+    flaredCaps.length >= 20,
+    `caps=${flaredCaps.length}`,
+  );
+  // Xương đùi: đầu cầu + cổ + mấu chuyển ở trên thân đùi.
+  const femurMeshes = byRegion('femur');
+  const femurHead = femurMeshes.filter((m) => m.position.y > 0.94);
+  check(
+    'F4b Xương đùi có đầu xương hình cầu ở trên (y > 0,94 m, khớp ổ cối chậu)',
+    femurHead.length >= 2,
+    `headMeshes=${femurHead.length}`,
+  );
+  const malleoli = byRegion('lower-leg').filter(
+    (m) => m.position.y > 0.04 && m.position.y < 0.07,
+  );
+  check('F4c Cẳng chân có mắt cá trong + ngoài ở cổ chân', malleoli.length >= 4);
+  const footMeshes = byRegion('foot');
+  check(
+    'F4d Bàn chân có 5 ngón chân mỗi bên (≥ 14 mesh/bàn chân: hộp + gót + 5 ngón, 2 bên)',
+    footMeshes.length >= 14,
+    `footMeshes=${footMeshes.length}`,
+  );
+  // Xương chậu: có vòm mu (torus) thay hộp chữ nhật.
+  const pelvisTorus = byRegion('pelvis').filter(
+    (m) => m.geometry.type === 'TorusGeometry',
+  );
+  check('F5a Xương chậu có vòm mu cong (TorusGeometry)', pelvisTorus.length >= 1);
+  // Màu xương: lệch nhẹ theo vùng, không một màu phẳng.
+  const rt = getSkeletonRuntime(root);
+  const boneColors = new Set<string>();
+  if (rt) {
+    for (const mat of rt.regionMaterials.values()) {
+      boneColors.add(mat.color.getHexString());
+    }
+  }
+  check(
+    'F5b Màu xương ngà biến đổi nhẹ theo vùng (≥ 2 sắc độ, roughness 0,65)',
+    boneColors.size >= 2 &&
+      [...(rt?.regionMaterials.values() ?? [])].every(
+        (m) => Math.abs(m.roughness - 0.65) < 0.01,
+      ),
+    `colors=${boneColors.size}`,
+  );
+  const stats = countSkeletonModelStats(root);
+  check(
+    'F5c Tổng tam giác 34.964 (tăng nhẹ so với 32.720 cũ, vẫn dưới ~35k cho 60 FPS)',
+    stats.triangles === 34964,
+    `triangles=${stats.triangles}`,
+  );
+}
+
 async function main(): Promise<void> {
   testData();
   testModel();
   testCatalog();
   await testLoaderPath();
+  testFocusFraming();
+  testRealism();
   console.log(`\nskeleton: ${checks - failures}/${checks} kiểm tra đạt.`);
   if (failures > 0) {
     console.log(`THẤT BẠI: ${failures} kiểm tra.`);

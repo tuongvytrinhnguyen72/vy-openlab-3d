@@ -57,12 +57,26 @@ export const MICROSCOPE_FINE_STEP = 0.5;
 export const MICROSCOPE_COARSE_DEFAULT = 20;
 /** Vị trí ốc nhỏ mặc định. */
 export const MICROSCOPE_FINE_DEFAULT = 0;
+/**
+ * Độ dốc của độ nhòe theo độ lệch khỏi điểm nét (px / đơn vị vặn ốc).
+ * 0,22 px: ở mặc định (lệch 30) ảnh nhòe ~6,6 px — mờ rõ; càng vặn về
+ * gần điểm nét ảnh càng nét dần thấy rõ (trước đây chỉ 0,08 px nên ảnh
+ * gần như không đổi trong lúc dò, học sinh tưởng núm không có tác dụng).
+ */
+export const MICROSCOPE_FOCUS_BLUR_SLOPE_PX = 0.22;
+/**
+ * Ngưỡng nhòe tối đa vẫn gọi là "Ảnh rõ" (px): |tổng ốc − 50| ≤ 3, tức
+ * ốc to 45/50/55 kết hợp ốc nhỏ ±… — 39 tổ hợp chạm tới được, thay vì
+ * trước đây chỉ đúng 3 tổ hợp (45+5, 50+0, 55−5) với ngưỡng 0,15 px.
+ */
+export const MICROSCOPE_SHARP_BLUR_PX_MAX = 0.66;
 
 /** Độ nhòe (px) do lấy nét chưa đúng. */
 export function focusBlurPx(coarse: number, fine: number): number {
   return Number(
     (
-      Math.abs(coarse + fine - MICROSCOPE_FOCUS_SHARP_POINT) * 0.08
+      Math.abs(coarse + fine - MICROSCOPE_FOCUS_SHARP_POINT) *
+      MICROSCOPE_FOCUS_BLUR_SLOPE_PX
     ).toFixed(2),
   );
 }

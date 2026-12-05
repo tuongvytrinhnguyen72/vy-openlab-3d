@@ -1136,7 +1136,9 @@ export interface SceneInstance {
       | 'ph-strip-dip'
       | 'ph-strip-drop'
       | 'litmus-strip-dip'
-      | 'litmus-strip-drop';
+      | 'litmus-strip-drop'
+      | 'tongs-grab-strip'
+      | 'tongs-grab-sodium';
   };
 }
 

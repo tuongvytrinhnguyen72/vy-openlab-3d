@@ -1564,8 +1564,8 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
         widthOrDiameter: { value: 620, unit: 'mm', status: 'measured' },
         depth: { value: 590, unit: 'mm', status: 'measured' },
       },
-      triangleCount: 32720,
-      materialCount: 22,
+      triangleCount: 34964,
+      materialCount: 23,
       namedNodes: [
         { nodeName: 'root', role: 'root', description: 'Tâm chân đế bộ xương' },
         { nodeName: 'skeleton_spin_group', role: 'body', description: 'Nhóm xương xoay quanh trục đứng' },
@@ -6396,9 +6396,9 @@ export const MOCK_EQUIPMENT_ASSETS: AssetDefinition[] = [
       "proceduralArchetype": "chemical-bottle-na-metal",
       "upAxis": "Y",
       "anchor": "base-center",
-      "boundingBoxM": { "width": 0.074, "height": 0.14, "depth": 0.074 },
+      "boundingBoxM": { "width": 0.074, "height": 0.13, "depth": 0.074 },
       "dimensions": {
-        "height": { "value": 140, "unit": "mm", "status": "verified" },
+        "height": { "value": 130, "unit": "mm", "status": "verified" },
         "widthOrDiameter": { "value": 70, "unit": "mm", "status": "verified" },
         "depth": { "value": 70, "unit": "mm", "status": "verified" }
       },

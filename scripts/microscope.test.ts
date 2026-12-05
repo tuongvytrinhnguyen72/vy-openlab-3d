@@ -75,6 +75,7 @@ import {
   MICROSCOPE_FINE_STEP,
   MICROSCOPE_OBJECTIVE_RING_COLORS,
   MICROSCOPE_OBJECTIVES,
+  MICROSCOPE_SHARP_BLUR_PX_MAX,
   MICROSCOPE_SLIDE_IMAGE_SCALE,
   MICROSCOPE_SLIDE_MM,
   MICROSCOPE_SLIDES,
@@ -200,6 +201,44 @@ function testOptics(): void {
     'A4c Ốc nhỏ chỉnh tinh: +0,5 giảm nhòe từng chút khi ốc to còn lệch',
     focusBlurPx(20, 0.5) < focusBlurPx(20, 0) &&
       focusBlurPx(20, 0.5) > focusBlurPx(20, 1),
+  );
+  // Đợt 3 (Preview vòng 2): cửa sổ nét cũ chỉ có đúng 3 tổ hợp chạm
+  // tới được (45+5, 50+0, 55−5) và độ dốc nhòe quá nông (0,08 px) nên
+  // học sinh xoay núm mà ảnh gần như không đổi, tưởng núm hỏng.
+  // Cửa sổ mới |tổng − 50| ≤ 3 (ngưỡng 0,66 px) có 53 tổ hợp chạm được
+  // (ốc to 40/45/50/55/60 kết hợp ốc nhỏ trong tầm); độ dốc 0,22 px
+  // khiến mặc định nhòe rõ 6,6 px và càng vặn về gần điểm nét càng
+  // thấy ảnh nét dần lên.
+  const sharpCombos: Array<[number, number]> = [];
+  for (const coarse of [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]) {
+    for (let fine = -10; fine <= 10; fine += 0.5) {
+      if (focusBlurPx(coarse, fine) <= MICROSCOPE_SHARP_BLUR_PX_MAX) {
+        sharpCombos.push([coarse, fine]);
+      }
+    }
+  }
+  check(
+    'A4d Cửa sổ nét chạm tới được: 53 tổ hợp ốc cho ảnh rõ (không chỉ 3)',
+    sharpCombos.length === 53,
+    `got ${sharpCombos.length}`,
+  );
+  check(
+    'A4e Mặc định (20, 0) nhòe rõ 6,6 px — xoay núm về gần điểm nét thì ảnh nét dần thấy rõ',
+    focusBlurPx(20, 0) === 6.6 &&
+      focusBlurPx(30, 0) === 4.4 &&
+      focusBlurPx(45, 0) === 1.1 &&
+      focusBlurPx(45, 2) === 0.66 &&
+      focusBlurPx(45, 5) === 0,
+    `20→${focusBlurPx(20, 0)}, 30→${focusBlurPx(30, 0)}, 45→${focusBlurPx(45, 0)}, 45+2→${focusBlurPx(45, 2)}, 45+5→${focusBlurPx(45, 5)}`,
+  );
+  const viewportSrc = fs.readFileSync(
+    'src/three-runtime/LabViewport3D.tsx',
+    'utf8',
+  );
+  check(
+    'A4f Nhãn "Ảnh rõ / Ảnh mờ" trong khung thị kính dùng chung ngưỡng MICROSCOPE_SHARP_BLUR_PX_MAX (không còn số 0,15 cứng)',
+    viewportSrc.includes('MICROSCOPE_SHARP_BLUR_PX_MAX') &&
+      !/blurPx <= 0\.15/.test(viewportSrc),
   );
 
   const sharp100 = totalBlurPx({

@@ -1395,6 +1395,7 @@ export default function App() {
       customPosM?: [number, number, number],
       directAssetOverride?: AssetDefinition,
       initialStatePatch?: Partial<SceneInstance['instanceState']>,
+      options?: { suppressDuplicateNotice?: boolean },
     ) => {
       const asset =
         directAssetOverride ??
@@ -1408,6 +1409,15 @@ export default function App() {
         notify(`Không tìm thấy dụng cụ "${assetId}" — không đặt được lên bàn.`, 'error');
         return;
       }
+
+      // Cảnh báo đặt trùng: món đã có trên bàn thì báo rõ bằng tiếng Việt
+      // (vẫn đặt thêm, không chặn) — trước đây bấm "Đặt lên bàn" lần 2
+      // lặng lẽ tạo thêm bản sao "(#2)" khiến người dùng tưởng món đầu
+      // bị mất. Chỉ các đường đặt tự động của hệ thống mới tắt cảnh báo
+      // (suppressDuplicateNotice) vì chúng cố tình tạo thêm instance.
+      const duplicateCount = scene.instances.filter(
+        (i) => i.assetId === asset.assetId,
+      ).length;
 
       // Đợt bỏ panel mạch điện 2026-12-04 — Dây điện là món trong danh mục
       // nhưng KHÔNG tạo instance: dây là vật 3D rời do LabViewport3D quản
@@ -1884,12 +1894,19 @@ export default function App() {
         asset.materialCategory === 'borosilicate-glass' ? 'glass-clink' : 'wood-place',
         { intensity: 0.9 },
       );
-      notify(
-        `Đã đặt "${asset.name.vi}" kèm Bảng điều khiển tương tác vào bàn thí nghiệm 3D.`,
-        'success',
-      );
+      if (duplicateCount > 0 && !options?.suppressDuplicateNotice) {
+        notify(
+          `Bàn đã có "${asset.name.vi}" rồi — vừa đặt thêm một cái nữa (tổng ${duplicateCount + 1} cái).`,
+          'warning',
+        );
+      } else {
+        notify(
+          `Đã đặt "${asset.name.vi}" kèm Bảng điều khiển tương tác vào bàn thí nghiệm 3D.`,
+          'success',
+        );
+      }
     },
-    [assetsMap, notify],
+    [assetsMap, notify, scene.instances],
   );
 
   // Giấy chỉ thị pH vạn năng: xé 1 mẩu giấy từ tập giấy — tạo instance
@@ -1932,6 +1949,7 @@ export default function App() {
           phBleaching: false,
           phSourceBookletId: bookletInstanceId,
         },
+        { suppressDuplicateNotice: true },
       );
       // Trừ số giấy còn lại trong tập (dùng setScene trực tiếp để tránh
       // phụ thuộc vào handleUpdateInstanceState định nghĩa sau).
@@ -1993,6 +2011,7 @@ export default function App() {
           litmusBleaching: false,
           litmusSourceBookletId: bookletInstanceId,
         },
+        { suppressDuplicateNotice: true },
       );
       // Trừ số quỳ còn lại trong tập (dùng setScene trực tiếp để tránh
       // phụ thuộc vào handleUpdateInstanceState định nghĩa sau).
@@ -2042,6 +2061,8 @@ export default function App() {
           Number(Math.max(-0.675, Math.min(0.675, nz + offsetZ)).toFixed(3)),
         ],
         undefined,
+        undefined,
+        { suppressDuplicateNotice: true },
       );
       notify(
         `🧰 Đã đặt ${asset?.name.vi ?? assetId} cạnh ${near.assetId === 'OL3D-EQP-CHM-NA' ? 'lọ natri' : 'bình khí clo'}.`,
@@ -2058,7 +2079,9 @@ export default function App() {
       assetIds.forEach((id, i) => {
         const offsetX = Number((-0.35 + (i % 5) * 0.17).toFixed(3));
         const offsetZ = Number((0.12 + Math.floor(i / 5) * 0.12).toFixed(3));
-        handleAddAssetToScene(id, [offsetX, 0, offsetZ]);
+        handleAddAssetToScene(id, [offsetX, 0, offsetZ], undefined, undefined, {
+          suppressDuplicateNotice: true,
+        });
       });
       notify(`Đã thêm ${assetIds.length} thiết bị vào bàn thí nghiệm.`, 'success');
     },
@@ -2078,7 +2101,9 @@ export default function App() {
     missing.forEach((id, idx) => {
       const offsetX = Number((-0.32 + (idx % 4) * 0.22).toFixed(3));
       const offsetZ = Number((0.08 + Math.floor(idx / 4) * 0.14).toFixed(3));
-      handleAddAssetToScene(id, [offsetX, 0, offsetZ]);
+      handleAddAssetToScene(id, [offsetX, 0, offsetZ], undefined, undefined, {
+        suppressDuplicateNotice: true,
+      });
     });
     notify(`Đã đặt bổ sung ${missing.length} dụng cụ còn thiếu lên bàn.`, 'success');
   }, [activeExperiment, presentAssetIdsSet, handleAddAssetToScene, notify]);
